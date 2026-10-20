@@ -1,0 +1,80 @@
+"""Wspolne fixtury: kopia danych w folderze tymczasowym, aplikacja bez kluczy API i bez sieci.
+
+Testy nigdy nie lacza sie z WaniKani, DeepL, Bunpro, Jisho ani kanjiapi.dev -
+kazda proba zapytania HTTP konczy test bledem.
+"""
+from __future__ import annotations
+
+import shutil
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pytest
+import requests
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+
+@pytest.fixture(autouse=True)
+def offline(monkeypatch):
+    """Bez kluczy z .env i bez internetu."""
+    for key in ("WANIKANI_API_TOKEN", "DEEPL_API_KEY", "DISCORD_BOT_TOKEN"):
+        monkeypatch.setenv(key, "")
+
+    def no_network(self, method, url, *args, **kwargs):
+        raise RuntimeError(f"test probowal polaczyc sie z siecia: {method} {url}")
+
+    monkeypatch.setattr(requests.Session, "request", no_network)
+
+
+@pytest.fixture
+def data_dir(tmp_path) -> Path:
+    """Wlasna gramatyka i listy kanji z repo - bez importu z Bunpro i bez cache."""
+    data = tmp_path / "data"
+    (data / "grammar").mkdir(parents=True)
+    for path in (PROJECT_ROOT / "data" / "grammar").glob("n*.json"):
+        shutil.copy(path, data / "grammar" / path.name)
+    shutil.copytree(PROJECT_ROOT / "data" / "kanji", data / "kanji")
+    return data
+
+
+@pytest.fixture
+def app(data_dir, monkeypatch):
+    from japanese_app.jisho import JishoClient
+    from japanese_app.kanji import KanjiService
+    from japanese_app.web import create_app
+
+    monkeypatch.setattr(
+        KanjiService,
+        "details",
+        lambda self, ch: {"kanji": ch, "meanings": ["test"], "on_readings": ["テ"],
+                          "kun_readings": [], "stroke_count": 4},
+    )
+    monkeypatch.setattr(JishoClient, "search", lambda self, keyword, limit=None: [])
+    application = create_app(data_dir)
+    application.config["TESTING"] = True
+    return application
+
+
+@pytest.fixture
+def client(app):
+    return app.test_client()
+
+
+@pytest.fixture
+def set_progress(app):
+    """Wczytuje do aplikacji sztuczny postep WaniKani: {znak: status}."""
+    from japanese_app.wk_progress import KanjiProgress
+
+    stages = {"known": 5, "apprentice": 2, "lesson": 0, "locked": None}
+
+    def _set(statuses: dict[str, str], user_level: int = 7):
+        progress = app.config["WK_PROGRESS"]
+        progress._kanji = {
+            ch: KanjiProgress(ch, 1, status, stages[status]) for ch, status in statuses.items()
+        }
+        progress._user_level = user_level
+        progress._updated_at = datetime.now(timezone.utc)
+        return progress
+
+    return _set

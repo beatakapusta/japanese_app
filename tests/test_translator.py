@@ -1,0 +1,152 @@
+"""Translator WaniKani: co tlumaczymy, rownolegle tlumaczenie, wyniki na zywo, DeepL."""
+import threading
+import time
+
+import pytest
+import requests
+from fakes import FakeDeepL, FakeWaniKani, kanji_subject
+
+import japanese_app.translator.deepl_client as deepl_module
+from japanese_app.translator.cache import JsonCache
+from japanese_app.translator.pipeline import TranslationPipeline, _strip_wk_markup
+
+
+@pytest.fixture
+def pipeline_factory(tmp_path):
+    def make(wk, deepl):
+        return TranslationPipeline(wk, deepl, JsonCache(tmp_path / "applied.json"))
+    return make
+
+
+def test_strip_wanikani_markup():
+    assert _strip_wk_markup("<kanji>Duży</kanji> to <reading>だい</reading>") == "Duży to だい"
+
+
+def test_only_needed_parts_are_translated():
+    existing = {"data": {"meaning_synonyms": ["a"], "meaning_note": "moja", "reading_note": ""}}
+    parts = TranslationPipeline._parts_to_translate(
+        existing, "kanji", update_synonyms=True, update_meaning_note=True, update_reading_note=True,
+        synonym_strategy="merge", note_strategy="only_if_empty")
+    assert parts == (True, False, True)  # wypelniona notatka zostaje, za nia nie placimy
+    parts = TranslationPipeline._parts_to_translate(
+        None, "radical", update_synonyms=True, update_meaning_note=True, update_reading_note=True,
+        synonym_strategy="merge", note_strategy="only_if_empty")
+    assert parts == (True, True, False)  # radykaly nie maja czytan
+
+
+def test_run_skips_hidden_and_filled_and_shows_results(pipeline_factory):
+    wk = FakeWaniKani(
+        subjects=[kanji_subject(1, "大"), kanji_subject(2, "旧", hidden_at="2020"), kanji_subject(3, "小")],
+        materials=[{"id": 9, "data": {"subject_id": 3, "meaning_synonyms": ["mały"],
+                                      "meaning_note": "moja", "reading_note": "moja"}}],
+    )
+    deepl = FakeDeepL()
+    seen = []
+    result = pipeline_factory(wk, deepl).run(
+        types=("kanji",), levels=[1], ids=None, synonym_strategy="only_if_empty",
+        on_result=lambda r, done, total: seen.append((r.characters, r.action, done, total, r.synonyms)),
+    )
+    assert result["stats"]["created"] == 1 and result["stats"]["skipped"] == 1
+    assert [s[0] for s in seen] == ["大", "小"]  # ukryty element pominiety calkowicie
+    assert seen[0][4] == ["PL:meaning-1"]
+    assert seen[1][4] == ["mały"]  # pominiety pokazuje to, co juz masz
+    assert all("小" not in text for texts, _ in deepl.calls for text in texts)
+    assert deepl.flushed
+    assert wk.material_requests[0] is not None  # notatki pobierane tylko dla wybranych elementow
+
+
+def test_notes_go_in_one_request_without_markup(pipeline_factory):
+    deepl = FakeDeepL()
+    translated = pipeline_factory(FakeWaniKani(), deepl).translate_subject(kanji_subject(1, "大"))
+    assert len(deepl.calls) == 2  # znaczenie + obie notatki razem
+    assert "<" not in translated.meaning_note + translated.reading_note
+
+
+def test_translations_run_in_parallel_and_rerun_skips_everything(pipeline_factory):
+    wk = FakeWaniKani(subjects=[kanji_subject(i, chr(0x4E00 + i)) for i in range(12)])
+    deepl = FakeDeepL(delay=0.1)
+    pipe = pipeline_factory(wk, deepl)
+    start = time.monotonic()
+    pipe.run(types=("kanji",), levels=[1], ids=None)
+    sequential = len(deepl.calls) * 0.1
+    assert time.monotonic() - start < sequential / 2
+
+    wk.writes.clear()
+    rerun = pipe.run(types=("kanji",), levels=[1], ids=None)
+    assert not wk.writes and rerun["stats"]["skipped"] == 12
+
+
+# --- DeepL: ponawianie, wspolna przerwa, limit znakow ---
+
+class Resp:
+    def __init__(self, code, texts=(), retry_after=None):
+        self.status_code = code
+        self.headers = {"Retry-After": str(retry_after)} if retry_after is not None else {}
+        self.text = ""
+        self._texts = texts
+
+    def json(self):
+        return {"translations": [{"text": "PL:" + t} for t in self._texts]}
+
+
+@pytest.fixture
+def deepl_with_script(tmp_path, monkeypatch):
+    """Klient DeepL, ktory dostaje kolejno odpowiedzi ze `script`, potem 200."""
+    monkeypatch.setattr(deepl_module, "MAX_BACKOFF_S", 0.2)
+
+    def make(script):
+        client = deepl_module.DeepLClient("key", "http://deepl.test", "PL", JsonCache(tmp_path / "c.json"))
+        calls = []
+        lock = threading.Lock()
+
+        def post(url, data, timeout):
+            with lock:
+                calls.append(time.monotonic())
+                step = script.pop(0) if script else None
+            if isinstance(step, Exception):
+                raise step
+            return step or Resp(200, [v for k, v in data if k == "text"])
+
+        client._session.post = post
+        return client, calls
+
+    return make
+
+
+def test_deepl_retries_429_respecting_retry_after(deepl_with_script):
+    client, calls = deepl_with_script([Resp(429, retry_after=0.1), Resp(429, retry_after=0.1)])
+    assert client.translate_one("cat") == "PL:cat"
+    assert len(calls) == 3
+    assert calls[1] - calls[0] >= 0.09 and calls[2] - calls[1] >= 0.09
+
+
+def test_deepl_retries_connection_errors_and_5xx(deepl_with_script):
+    client, calls = deepl_with_script([requests.ConnectionError("x"), Resp(503)])
+    assert client.translate_one("dog") == "PL:dog" and len(calls) == 3
+
+
+def test_deepl_gives_clear_error_after_all_attempts(deepl_with_script):
+    client, calls = deepl_with_script([Resp(429)] * deepl_module.MAX_ATTEMPTS)
+    with pytest.raises(deepl_module.DeepLError, match="za dużo zapytań"):
+        client.translate_one("fish")
+    assert len(calls) == deepl_module.MAX_ATTEMPTS
+
+
+def test_deepl_quota_exceeded_is_not_retried(deepl_with_script):
+    client, calls = deepl_with_script([Resp(456)])
+    with pytest.raises(deepl_module.DeepLQuotaExceeded):
+        client.translate_one("x")
+    assert len(calls) == 1
+
+
+def test_deepl_429_pauses_all_threads(deepl_with_script):
+    client, calls = deepl_with_script([Resp(429, retry_after=0.2)])
+    start = time.monotonic()
+    threads = [threading.Thread(target=client.translate_one, args=(f"w{i}",)) for i in range(3)]
+    threads[0].start()
+    time.sleep(0.02)
+    for t in threads[1:]:
+        t.start()
+    for t in threads:
+        t.join()
+    assert all(t - start >= 0.18 for t in calls[1:])

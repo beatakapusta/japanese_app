@@ -80,6 +80,19 @@ copy .env.example .env
 notepad .env   # uzupelnij klucze - tylko jak chcesz uzywac translatora
 ```
 
+## Testy
+
+```powershell
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+Testy (`tests/`) dzialaja bez internetu i bez kluczy API - WaniKani, DeepL,
+Bunpro, Jisho i kanjiapi.dev sa zastapione sztucznymi odpowiednikami
+(`tests/fakes.py`), a kazda proba polaczenia z siecia konczy test bledem.
+Kazdy test pracuje na tymczasowej kopii `data/`, wiec nie rusza Twoich danych
+ani zaimportowanej gramatyki.
+
 ## Uruchomienie
 
 ```powershell
@@ -102,6 +115,7 @@ japanese_app/
 ├── bot.py                  # entry: python bot.py     -> Discord bot motywujacy
 ├── translate_wanikani.py   # CLI: translator WaniKani -> PL
 ├── import_grammar.py       # CLI: import gramatyki z Bunpro
+├── tests/                  # pytest: python -m pytest
 ├── requirements.txt
 ├── .env.example
 ├── README.md

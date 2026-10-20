@@ -3,10 +3,11 @@ from __future__ import annotations
 
 import os
 import secrets
+from pathlib import Path
 
 from flask import Flask
 
-from ..config import CACHE_DIR, GRAMMAR_DIR, JLPT_LEVELS, KANJI_DIR, load_config
+from ..config import DATA_DIR, JLPT_LEVELS, load_config
 from ..grammar import GrammarService
 from ..grammar_runner import GrammarRunner
 from ..jobs import STATUS_LABELS as JOB_STATUS_LABELS
@@ -19,11 +20,15 @@ from ..recommend import READABILITY_MODES
 from .routes import readability_mode, register_routes
 
 
-def create_app() -> Flask:
+def create_app(data_dir: Path = DATA_DIR) -> Flask:
+    """`data_dir` - folder z grammar/, kanji/ i cache/ (testy podaja kopie tymczasowa)."""
     cfg = load_config()
+    grammar_dir, kanji_dir, cache_dir = data_dir / "grammar", data_dir / "kanji", data_dir / "cache"
+    for d in (grammar_dir, kanji_dir, cache_dir):
+        d.mkdir(parents=True, exist_ok=True)
 
     # Jeden klient DeepL (i jeden plik cache) dla calej aplikacji.
-    deepl = build_deepl(cfg, CACHE_DIR / "deepl_cache.json")
+    deepl = build_deepl(cfg, cache_dir / "deepl_cache.json")
 
     app = Flask(__name__, template_folder="templates", static_folder="static")
     # Podpisuje ciasteczko sesji (komunikaty flash). Bez FLASK_SECRET_KEY w .env
@@ -31,17 +36,17 @@ def create_app() -> Flask:
     app.secret_key = os.getenv("FLASK_SECRET_KEY", "").strip() or secrets.token_hex(32)
     app.config["CFG"] = cfg
     app.config["DEEPL"] = deepl
-    app.config["GRAMMAR"] = GrammarService(GRAMMAR_DIR)
-    app.config["KANJI"] = KanjiService(KANJI_DIR, CACHE_DIR)
-    app.config["JISHO"] = JishoClient(CACHE_DIR)
-    app.config["TRANSLATOR"] = TranslatorRunner(cfg, CACHE_DIR / "translator", deepl)
+    app.config["GRAMMAR"] = GrammarService(grammar_dir)
+    app.config["KANJI"] = KanjiService(kanji_dir, cache_dir)
+    app.config["JISHO"] = JishoClient(cache_dir)
+    app.config["TRANSLATOR"] = TranslatorRunner(cfg, cache_dir / "translator", deepl)
     app.config["GRAMMAR_RUNNER"] = GrammarRunner(
-        GRAMMAR_DIR,
+        grammar_dir,
         deepl,
         grammar_service=app.config["GRAMMAR"],
     )
     app.config["WK_PROGRESS"] = WaniKaniProgress(
-        cfg.wanikani_token, CACHE_DIR / "wk_progress.json"
+        cfg.wanikani_token, cache_dir / "wk_progress.json"
     )
     app.config["JLPT_LEVELS"] = JLPT_LEVELS
 

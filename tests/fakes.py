@@ -1,0 +1,90 @@
+"""Sztuczne odpowiedniki zewnetrznych API (WaniKani, DeepL) do testow."""
+from __future__ import annotations
+
+import threading
+import time
+
+
+class FakeDeepL:
+    """Tlumaczy na 'PL:' + tekst i zapisuje kazde zapytanie (z kontekstem)."""
+
+    def __init__(self, delay: float = 0.0, used: int = 0, limit: int = 500_000):
+        self.delay = delay
+        self.used = used
+        self.limit = limit
+        self.calls: list[tuple[list[str], str]] = []
+        self.flushed = False
+        self._lock = threading.Lock()
+
+    def usage(self) -> dict:
+        return {"character_count": self.used, "character_limit": self.limit}
+
+    def translate_many(self, texts, **kwargs) -> list[str]:
+        if self.delay:
+            time.sleep(self.delay)
+        with self._lock:
+            self.calls.append((list(texts), kwargs.get("context") or ""))
+        return ["PL:" + t for t in texts]
+
+    def translate_one(self, text, **kwargs) -> str:
+        return self.translate_many([text], **kwargs)[0]
+
+    def flush(self) -> None:
+        self.flushed = True
+
+
+class FakeWaniKani:
+    """Konto WaniKani w pamieci: subjects, assignmenty, study_materials, statystyki."""
+
+    def __init__(self, subjects=(), assignments=(), materials=(), review_stats=(), user_level=1):
+        self.subjects = list(subjects)
+        self.assignments = list(assignments)  # slowniki "data" assignmentu (z subject_id)
+        self.materials = list(materials)
+        self.review_stats = list(review_stats)
+        self.user_level = user_level
+        self.writes: list[tuple[int, dict]] = []
+        self.material_requests: list[list[int] | None] = []
+
+    def get_user(self) -> dict:
+        return {"level": self.user_level, "username": "test"}
+
+    def get_summary(self) -> dict:
+        return {"reviews": [{"subject_ids": [1, 2, 3]}], "lessons": [{"subject_ids": [9]}]}
+
+    def iter_subjects(self, types=None, levels=None, ids=None):
+        yield from self.subjects
+
+    def iter_assignments(self, subject_types=None, levels=None, subject_ids=None, **_):
+        for data in self.assignments:
+            if subject_ids is None or data["subject_id"] in subject_ids:
+                yield {"data": data}
+
+    def iter_review_statistics(self):
+        for stat in self.review_stats:
+            yield {"data": stat}
+
+    def iter_study_materials(self, subject_ids=None):
+        self.material_requests.append(subject_ids)
+        for m in self.materials:
+            if subject_ids is None or m["data"]["subject_id"] in subject_ids:
+                yield m
+
+    def upsert_study_material(self, subject_id, existing=None, **kwargs):
+        self.writes.append((subject_id, kwargs))
+        return {}, ("updated" if existing else "created")
+
+
+def kanji_subject(subject_id: int, characters: str, level: int = 1, **data) -> dict:
+    """Subject kanji w formacie API WaniKani (do translatora)."""
+    return {
+        "id": subject_id,
+        "object": "kanji",
+        "data": {
+            "characters": characters,
+            "level": level,
+            "meanings": [{"meaning": f"meaning-{subject_id}"}],
+            "meaning_mnemonic": f"<kanji>Mnemonic</kanji> {subject_id}",
+            "reading_mnemonic": f"<reading>よみ</reading> {subject_id}",
+            **data,
+        },
+    }
