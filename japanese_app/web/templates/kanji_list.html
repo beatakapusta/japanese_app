@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "_wanikani.html" as wkui with context %}
 {% block title %}Kanji JLPT {{ level }}{% endblock %}
 
 {% block content %}
@@ -6,16 +7,16 @@
   <a href="{{ url_for('jlpt_overview', level=level) }}"
      class="text-sm text-slate-500 hover:text-slate-800">&larr; JLPT {{ level }}</a>
   <h1 class="text-3xl font-bold mt-2">Kanji {{ level }} ({{ kanji|length }})</h1>
-  <p class="text-slate-600 mt-1">Kliknij znak, by zobaczyc czytania, znaczenia i przyklady.</p>
+  <p class="text-slate-600 mt-1">Kliknij znak, by zobaczyć czytania, znaczenia i przykłady.</p>
 </div>
+
+{{ wkui.status_bar() }}
+{{ wkui.kanji_summary_box(kanji_summary, "kanji " ~ level) }}
 
 {% if kanji %}
   <div class="grid grid-cols-6 sm:grid-cols-10 lg:grid-cols-12 gap-2">
     {% for ch in kanji %}
-      <a href="{{ url_for('kanji_detail', character=ch) }}"
-         class="aspect-square flex items-center justify-center font-jp text-3xl bg-white hover:bg-sakura-100 rounded-md border border-slate-200 shadow-sm hover:shadow transition">
-        {{ ch }}
-      </a>
+      {{ wkui.kanji_tile(ch, "text-3xl shadow-sm") }}
     {% endfor %}
   </div>
 {% else %}

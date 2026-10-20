@@ -15,6 +15,7 @@ import argparse
 import logging
 import sys
 
+from japanese_app.console import setup_console
 from japanese_app.config import CACHE_DIR, load_config
 from japanese_app.translator import (
     SUBJECT_TYPES,
@@ -41,14 +42,14 @@ def parse_ids(value: str) -> list[int]:
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        description="Tlumacz znaczenia i mnemoniki WaniKani przez DeepL.",
+        description="Tłumacz znaczenia i mnemoniki WaniKani przez DeepL.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     p.add_argument(
         "--levels",
         default="current",
         help=(
-            "Poziomy: '1', '1,3,5', '1-10', 'current' (Twoj aktualny, domyslnie) "
+            "Poziomy: '1', '1,3,5', '1-10', 'current' (Twój aktualny, domyślnie) "
             "albo 'all' (wszystkie - uwaga na limit DeepL)."
         ),
     )
@@ -56,17 +57,17 @@ def build_parser() -> argparse.ArgumentParser:
         "--types",
         type=parse_types,
         default=SUBJECT_TYPES,
-        help=f"Typy (po przecinku). Domyslnie: {','.join(SUBJECT_TYPES)}.",
+        help=f"Typy (po przecinku). Domyślnie: {','.join(SUBJECT_TYPES)}.",
     )
     p.add_argument("--ids", type=parse_ids, help="Konkretne ID subject (po przecinku).")
-    p.add_argument("--limit", type=int, help="Ogranicz liczbe przetwarzanych obiektow.")
+    p.add_argument("--limit", type=int, help="Ogranicz liczbę przetwarzanych obiektów.")
     p.add_argument(
-        "--dry-run", action="store_true", help="Tlumacz, ale niczego nie wysylaj na WaniKani."
+        "--dry-run", action="store_true", help="Tłumacz, ale niczego nie wysyłaj na WaniKani."
     )
     p.add_argument(
         "--force",
         action="store_true",
-        help="Pomin cache 'applied' i wymus ponowny zapis kazdego elementu.",
+        help="Pomiń cache 'applied' i wymuś ponowny zapis każdego elementu.",
     )
     p.add_argument("--no-synonyms", action="store_true", help="Nie aktualizuj user synonyms.")
     p.add_argument("--no-meaning-note", action="store_true", help="Nie aktualizuj meaning_note.")
@@ -76,28 +77,29 @@ def build_parser() -> argparse.ArgumentParser:
         choices=("replace", "add", "update", "check"),
         default="replace",
         help=(
-            "replace=pelna synchronizacja (domyslnie), add=tylko nowe, "
-            "update=tylko istniejace, check=podglad bez zapisu."
+            "replace=pełna synchronizacja (domyślnie), add=tylko nowe, "
+            "update=tylko istniejące, check=podgląd bez zapisu."
         ),
     )
     p.add_argument(
         "--synonym-strategy",
         choices=("merge", "replace", "only_if_empty"),
         default="merge",
-        help="Co zrobic z istniejacymi synonimami (domyslnie merge - zachowaj swoje).",
+        help="Co zrobić z istniejącymi synonimami (domyślnie merge - zachowaj swoje).",
     )
     p.add_argument(
         "--note-strategy",
         choices=("replace", "only_if_empty", "append"),
         default="only_if_empty",
-        help="Co zrobic z istniejacymi notatkami (domyslnie only_if_empty).",
+        help="Co zrobić z istniejącymi notatkami (domyślnie only_if_empty).",
     )
-    p.add_argument("--usage", action="store_true", help="Pokaz zuzycie DeepL i zakoncz.")
-    p.add_argument("-v", "--verbose", action="store_true", help="Wlacz logi DEBUG.")
+    p.add_argument("--usage", action="store_true", help="Pokaż zużycie DeepL i zakończ.")
+    p.add_argument("-v", "--verbose", action="store_true", help="Włącz logi DEBUG.")
     return p
 
 
 def main(argv: list[str] | None = None) -> int:
+    setup_console()
     args = build_parser().parse_args(argv)
 
     logging.basicConfig(
@@ -116,7 +118,7 @@ def main(argv: list[str] | None = None) -> int:
         usage = deepl.usage()
         print(
             f"DeepL: {usage.get('character_count', 0):,} / "
-            f"{usage.get('character_limit', 0):,} znakow w tym okresie rozliczeniowym."
+            f"{usage.get('character_limit', 0):,} znaków w tym okresie rozliczeniowym."
         )
         return 0
 
@@ -133,7 +135,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             levels = parse_levels(args.levels)
         except ValueError as exc:
-            print(f"Bledny zapis --levels: {exc}", file=sys.stderr)
+            print(f"Błędny zapis --levels: {exc}", file=sys.stderr)
             return 2
 
     pipeline = build_pipeline(cfg.wanikani_token, deepl, CACHE_DIR / "translator")

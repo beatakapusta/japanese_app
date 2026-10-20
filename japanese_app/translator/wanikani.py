@@ -38,7 +38,7 @@ class WaniKaniError(RuntimeError):
 class WaniKaniClient:
     """Bardzo lekki klient: paginacja, throttling 60 req/min, retry na 429."""
 
-    def __init__(self, token: str, requests_per_minute: int = 55):
+    def __init__(self, token: str, requests_per_minute: int = 60):
         self._session = requests.Session()
         self._session.headers.update(
             {
@@ -241,7 +241,7 @@ class WaniKaniClient:
             if not exc.is_already_exists:
                 raise
             log.info(
-                "Subject %s ma juz study_material - przelaczam na PUT.", subject_id
+                "Subject %s ma już study_material - przełączam na PUT.", subject_id
             )
             material = self.find_study_material(subject_id)
             if not material:
@@ -277,5 +277,5 @@ def parse_levels(value: str) -> list[int] | None:
             out.append(int(part))
     out = sorted({lvl for lvl in out if 1 <= lvl <= WANIKANI_MAX_LEVEL})
     if not out:
-        raise ValueError(f"brak prawidlowych poziomow (1-{WANIKANI_MAX_LEVEL})")
+        raise ValueError(f"brak prawidłowych poziomów (1-{WANIKANI_MAX_LEVEL})")
     return out

@@ -15,6 +15,8 @@ i-przymiotnik daje duzo lepsze wyniki.
 """
 from __future__ import annotations
 
+import random
+import threading
 import time
 from pathlib import Path
 from typing import Iterable
@@ -26,6 +28,11 @@ from .cache import JsonCache, hash_key
 
 NON_TRANSLATABLE_TAGS = ("ja", "reading")
 SPLITTING_TAGS = ("radical", "kanji", "vocabulary", "meaning", "reading", "ja")
+
+# Przy 429 (za duzo zapytan) / 5xx / zerwanym polaczeniu: tyle prob, z rosnaca
+# przerwa (1, 2, 4 ... s, max MAX_BACKOFF_S) - lacznie ok. 2 min cierpliwosci.
+MAX_ATTEMPTS = 8
+MAX_BACKOFF_S = 30.0
 
 
 class DeepLError(RuntimeError):
@@ -57,6 +64,10 @@ class DeepLClient:
         self._cache = cache
         # 'less' / 'more' / 'prefer_less' / 'prefer_more' / None
         self._formality = formality
+        # Wspolna przerwa dla wszystkich watkow: gdy DeepL mowi "za duzo
+        # zapytan", czekaja wszyscy, zamiast dalej go zasypywac.
+        self._cooldown_lock = threading.Lock()
+        self._cooldown_until = 0.0
 
     def _cache_key(
         self,
@@ -114,9 +125,13 @@ class DeepLClient:
                     self._cache_key(orig_text, source_lang, tag_handling, context),
                     out,
                 )
-            self._cache.flush()
+            self._cache.flush_if_due()
 
         return [r if r is not None else "" for r in results]
+
+    def flush(self) -> None:
+        """Zapisuje cache tlumaczen na dysk (na koniec wiekszej partii)."""
+        self._cache.flush()
 
     def translate_one(
         self,
@@ -154,31 +169,66 @@ class DeepLClient:
         for t in texts:
             data.append(("text", t))
 
-        for attempt in range(5):
-            resp = self._session.post(
-                f"{self._base_url}/translate", data=data, timeout=60
-            )
-            if resp.status_code == 429 or resp.status_code == 529:
-                time.sleep(2 ** attempt)
+        last_problem = ""
+        for attempt in range(MAX_ATTEMPTS):
+            self._wait_for_cooldown()
+            try:
+                resp = self._session.post(
+                    f"{self._base_url}/translate", data=data, timeout=60
+                )
+            except (requests.ConnectionError, requests.Timeout) as exc:
+                last_problem = f"brak połączenia: {exc.__class__.__name__}"
+                self._start_cooldown(_backoff(attempt))
                 continue
-            if 500 <= resp.status_code < 600:
-                time.sleep(2 ** attempt)
+            if resp.status_code in (429, 529) or 500 <= resp.status_code < 600:
+                last_problem = (
+                    "za dużo zapytań naraz" if resp.status_code == 429
+                    else f"serwer odpowiada {resp.status_code}"
+                )
+                self._start_cooldown(_retry_after(resp) or _backoff(attempt))
                 continue
             if resp.status_code == 456:
                 raise DeepLQuotaExceeded(
-                    "DeepL: wyczerpany miesieczny limit znakow (456 Quota exceeded)"
+                    "DeepL: wyczerpany miesięczny limit znaków (456 Quota exceeded)"
                 )
             if resp.status_code >= 400:
                 raise DeepLError(f"DeepL {resp.status_code}: {resp.text[:300]}")
             payload = resp.json()
             return [item["text"] for item in payload.get("translations", [])]
-        raise DeepLError("DeepL: przekroczono limit prob")
+        raise DeepLError(
+            f"DeepL nie odpowiada mimo {MAX_ATTEMPTS} prób ({last_problem}) - "
+            "uruchom tłumaczenie jeszcze raz za chwilę, gotowe elementy zostaną pominięte"
+        )
+
+    def _wait_for_cooldown(self) -> None:
+        while True:
+            with self._cooldown_lock:
+                delay = self._cooldown_until - time.monotonic()
+            if delay <= 0:
+                return
+            time.sleep(delay)
+
+    def _start_cooldown(self, seconds: float) -> None:
+        with self._cooldown_lock:
+            self._cooldown_until = max(self._cooldown_until, time.monotonic() + seconds)
 
     def usage(self) -> dict:
         resp = self._session.get(f"{self._base_url}/usage", timeout=30)
         if resp.status_code >= 400:
             raise DeepLError(f"DeepL usage {resp.status_code}: {resp.text[:200]}")
         return resp.json()
+
+
+def _backoff(attempt: int) -> float:
+    return min(MAX_BACKOFF_S, 2.0 ** attempt) + random.uniform(0, 0.5)
+
+
+def _retry_after(resp: requests.Response) -> float | None:
+    """Ile sekund kaze odczekac serwer (naglowek Retry-After), jesli podal."""
+    try:
+        return min(MAX_BACKOFF_S, float(resp.headers.get("Retry-After", "")))
+    except ValueError:
+        return None
 
 
 def build_deepl(cfg: Config, cache_path: Path) -> DeepLClient | None:

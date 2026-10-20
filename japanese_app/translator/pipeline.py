@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import logging
 import re
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Callable, Literal
 
 from tqdm import tqdm
 
@@ -19,6 +20,13 @@ log = logging.getLogger(__name__)
 WANIKANI_NOTE_MAX = 500
 WANIKANI_SYNONYM_MAX = 64
 WANIKANI_SYNONYMS_MAX_COUNT = 8
+
+# Ile subjectow tlumaczymy naraz (DeepL; zapis do WaniKani i tak idzie po kolei).
+# Wiecej watkow = czestsze 429 "za duzo zapytan" na darmowym koncie DeepL.
+TRANSLATE_WORKERS = 3
+# Do tylu subjectow pobieramy study_materials z filtrem subject_ids (mniej stron).
+MATERIALS_FILTER_MAX = 1000
+MATERIALS_IDS_PER_REQUEST = 300
 
 Mode = Literal["replace", "add", "update", "check"]
 SynonymStrategy = Literal["merge", "replace", "only_if_empty"]
@@ -44,18 +52,18 @@ PART_OF_SPEECH_LABELS = {
     "intransitive_verb": "intransitive verb (czasownik nieprzechodni)",
     "i_adjective": "i-adjective (przymiotnik na -i)",
     "na_adjective": "na-adjective (przymiotnik na -na)",
-    "no_adjective": "no-adjective (przymiotnik laczony przez no)",
-    "adverb": "adverb (przyslowek)",
-    "particle": "particle (partykula)",
-    "expression": "expression / set phrase (wyrazenie)",
+    "no_adjective": "no-adjective (przymiotnik łączony przez no)",
+    "adverb": "adverb (przysłówek)",
+    "particle": "particle (partykuła)",
+    "expression": "expression / set phrase (wyrażenie)",
     "prefix": "prefix (przedrostek)",
     "suffix": "suffix (przyrostek)",
-    "conjunction": "conjunction (spojnik)",
+    "conjunction": "conjunction (spójnik)",
     "pronoun": "pronoun (zaimek)",
     "interjection": "interjection (wykrzyknienie)",
     "counter": "counter (klasyfikator licznikowy)",
     "numeral": "numeral (liczebnik)",
-    "auxiliary_verb": "auxiliary verb (czasownik posilkowy)",
+    "auxiliary_verb": "auxiliary verb (czasownik posiłkowy)",
 }
 
 
@@ -92,6 +100,10 @@ class SubjectResult:
     action: Action
     reason: str = ""
     diff: dict[str, Any] = field(default_factory=dict)
+    # Co widac w WaniKani po operacji (do tabeli wynikow w UI).
+    synonyms: list[str] = field(default_factory=list)
+    meaning_note: str = ""
+    reading_note: str = ""
 
 
 def _build_subject_context_prefix(
@@ -299,21 +311,26 @@ class TranslationPipeline:
             "Prefer everyday wording; verbs as infinitives or natural phrasing matching the English sense."
         )
 
-        def translate_note(text_en: str) -> str:
-            translated = self.deepl.translate_one(
-                text_en,
+        # Obie notatki maja ten sam kontekst - jedno zapytanie do DeepL zamiast dwoch.
+        notes_en: dict[str, str] = {}
+        if meaning_note and meaning_explanation_en:
+            notes_en["meaning"] = meaning_explanation_en
+        if reading_note and reading_explanation_en and obj != "radical":
+            notes_en["reading"] = reading_explanation_en
+        notes_pl: dict[str, str] = {}
+        if notes_en:
+            translated = self.deepl.translate_many(
+                list(notes_en.values()),
                 source_lang="EN",
                 tag_handling="xml",
                 context=notes_context,
             )
-            return self._truncate(_strip_wk_markup(translated), WANIKANI_NOTE_MAX)
-
-        meaning_note_pl = ""
-        reading_note_pl = ""
-        if meaning_note and meaning_explanation_en:
-            meaning_note_pl = translate_note(meaning_explanation_en)
-        if reading_note and reading_explanation_en and obj != "radical":
-            reading_note_pl = translate_note(reading_explanation_en)
+            notes_pl = {
+                key: self._truncate(_strip_wk_markup(text), WANIKANI_NOTE_MAX)
+                for key, text in zip(notes_en, translated)
+            }
+        meaning_note_pl = notes_pl.get("meaning", "")
+        reading_note_pl = notes_pl.get("reading", "")
 
         return TranslatedSubject(
             subject_id=sid,
@@ -390,13 +407,13 @@ class TranslationPipeline:
         try:
             usage = self.deepl.usage()
         except Exception as exc:  # noqa: BLE001
-            log.warning("Nie udalo sie odczytac zuzycia DeepL: %s", exc)
+            log.warning("Nie udało się odczytać zużycia DeepL: %s", exc)
             return
         used = usage.get("character_count", 0)
         limit = usage.get("character_limit", 0)
-        log.info("DeepL: zuzyte %s / %s znakow w tym miesiacu.", f"{used:,}", f"{limit:,}")
+        log.info("DeepL: zużyte %s / %s znaków w tym miesiącu.", f"{used:,}", f"{limit:,}")
         if limit and used >= limit:
-            raise DeepLQuotaExceeded("DeepL: miesieczny limit znakow juz wyczerpany")
+            raise DeepLQuotaExceeded("DeepL: miesięczny limit znaków już wyczerpany")
 
     @staticmethod
     def _parts_to_translate(
@@ -424,6 +441,20 @@ class TranslationPipeline:
             and not (keep_notes and has_reading_note),
         )
 
+    def _fetch_existing_materials(self, subject_ids: list[int]) -> dict[int, dict]:
+        """study_materials konta - tylko dla wybranych subjectow, gdy jest ich malo."""
+        if len(subject_ids) > MATERIALS_FILTER_MAX:
+            materials = self.wk.iter_study_materials()
+        else:
+            materials = (
+                m
+                for start in range(0, len(subject_ids), MATERIALS_IDS_PER_REQUEST)
+                for m in self.wk.iter_study_materials(
+                    subject_ids=subject_ids[start : start + MATERIALS_IDS_PER_REQUEST]
+                )
+            )
+        return {m["data"]["subject_id"]: m for m in materials}
+
     def run(
         self,
         types: tuple[str, ...],
@@ -438,10 +469,17 @@ class TranslationPipeline:
         mode: Mode = "replace",
         synonym_strategy: SynonymStrategy = "merge",
         note_strategy: NoteStrategy = "only_if_empty",
+        on_result: Callable[[SubjectResult, int, int], None] | None = None,
     ) -> dict[str, Any]:
+        """Tlumaczy i zapisuje subjecty.
+
+        Tlumaczenia DeepL ida rownolegle w tle (TRANSLATE_WORKERS watkow), a zapis
+        do WaniKani - po kolei, bo tam limitem jest 60 zapytan/min. `on_result`
+        dostaje kazdy wynik od razu (do podgladu na zywo w UI).
+        """
         self._check_deepl_quota()
 
-        log.info("Pobieram liste subjects z WaniKani...")
+        log.info("Pobieram listę subjects z WaniKani...")
         subjects = [
             s
             for s in self.wk.iter_subjects(types=types, levels=levels, ids=ids)
@@ -449,160 +487,143 @@ class TranslationPipeline:
         ]
         if limit:
             subjects = subjects[:limit]
-        log.info("Pobrano %d obiektow do tlumaczenia.", len(subjects))
+        total = len(subjects)
+        log.info("Pobrano %d obiektów do tłumaczenia.", total)
 
-        log.info("Pobieram istniejace study_materials...")
-        existing_materials: dict[int, dict] = {}
-        for m in self.wk.iter_study_materials():
-            existing_materials[m["data"]["subject_id"]] = m
-        log.info("Konto ma %d istniejacych study_materials.", len(existing_materials))
+        log.info("Pobieram Twoje istniejące synonimy i notatki...")
+        existing_materials = self._fetch_existing_materials([s["id"] for s in subjects])
+        log.info("Masz już synonimy/notatki dla %d z nich.", len(existing_materials))
 
         results: list[SubjectResult] = []
         stats = {"created": 0, "updated": 0, "skipped": 0, "errors": 0, "dry_run": 0}
 
-        for subject in tqdm(subjects, desc="Tlumaczenie", unit="obj"):
-            sid = subject["id"]
-            data_for_log = subject.get("data", {})
-            char = data_for_log.get("characters") or data_for_log.get("slug") or "?"
+        def record(result: SubjectResult) -> None:
+            results.append(result)
+            if on_result is not None:
+                on_result(result, len(results), total)
+
+        # Najpierw tanio ustalamy, co trzeba tlumaczyc; tlumaczenia startuja od razu w tle.
+        plan: list[tuple[dict, dict | None, Future | None, str]] = []
+        executor = ThreadPoolExecutor(max_workers=TRANSLATE_WORKERS, thread_name_prefix="deepl")
+        for subject in subjects:
+            existing = existing_materials.get(subject["id"])
             obj = subject.get("object", "?")
-            level = int(data_for_log.get("level", 0))
-
-            existing = existing_materials.get(sid)
-
+            skip_reason = ""
             if mode == "add" and existing:
-                stats["skipped"] += 1
-                results.append(
-                    SubjectResult(sid, obj, char, level, "skipped", "tryb add - juz istnieje")
+                skip_reason = "masz już własne synonimy lub notatki (tryb: tylko nowe)"
+            elif mode == "update" and not existing:
+                skip_reason = "brak Twoich synonimów i notatek (tryb: tylko istniejące)"
+            future = None
+            if not skip_reason:
+                need_syn, need_mnote, need_rnote = self._parts_to_translate(
+                    existing,
+                    obj,
+                    update_synonyms=update_synonyms,
+                    update_meaning_note=update_meaning_note,
+                    update_reading_note=update_reading_note,
+                    synonym_strategy=synonym_strategy,
+                    note_strategy=note_strategy,
                 )
-                log.info("[SKIP] %s (%s, lvl %s) - juz istnieje (tryb=add)", char, obj, level)
-                continue
-            if mode == "update" and not existing:
-                stats["skipped"] += 1
-                results.append(
-                    SubjectResult(sid, obj, char, level, "skipped", "tryb update - brak study_material")
-                )
-                log.info("[SKIP] %s (%s, lvl %s) - brak study_material (tryb=update)", char, obj, level)
-                continue
-
-            need_syn, need_mnote, need_rnote = self._parts_to_translate(
-                existing,
-                obj,
-                update_synonyms=update_synonyms,
-                update_meaning_note=update_meaning_note,
-                update_reading_note=update_reading_note,
-                synonym_strategy=synonym_strategy,
-                note_strategy=note_strategy,
-            )
-            if not (need_syn or need_mnote or need_rnote):
-                stats["skipped"] += 1
-                results.append(
-                    SubjectResult(sid, obj, char, level, "skipped", "wszystko juz wypelnione")
-                )
-                log.info("[SKIP] %s (%s, lvl %s) - wszystko juz wypelnione", char, obj, level)
-                continue
-
-            try:
-                translated = self.translate_subject(
-                    subject,
-                    synonyms=need_syn,
-                    meaning_note=need_mnote,
-                    reading_note=need_rnote,
-                )
-            except DeepLQuotaExceeded:
-                raise
-            except Exception as exc:  # noqa: BLE001
-                log.error("[ERR ] %s (%s, lvl %s) - tlumaczenie: %s", char, obj, level, exc)
-                stats["errors"] += 1
-                results.append(
-                    SubjectResult(sid, obj, char, level, "error", f"tlumaczenie: {exc}")
-                )
-                continue
-
-            kwargs, diff = self._build_payload(
-                translated,
-                existing,
-                update_synonyms=update_synonyms,
-                update_meaning_note=update_meaning_note,
-                update_reading_note=update_reading_note,
-                synonym_strategy=synonym_strategy,
-                note_strategy=note_strategy,
-            )
-
-            if not kwargs:
-                stats["skipped"] += 1
-                results.append(
-                    SubjectResult(sid, obj, char, level, "skipped", "brak zmian")
-                )
-                log.info("[SKIP] %s (%s, lvl %s) - brak zmian", char, obj, level)
-                continue
-
-            if skip_unchanged:
-                last = self.applied.get(str(sid))
-                if last and last.get("fingerprint") == translated.fingerprint:
-                    stats["skipped"] += 1
-                    results.append(
-                        SubjectResult(sid, obj, char, level, "skipped", "fingerprint w cache")
+                if need_syn or need_mnote or need_rnote:
+                    future = executor.submit(
+                        self.translate_subject,
+                        subject,
+                        synonyms=need_syn,
+                        meaning_note=need_mnote,
+                        reading_note=need_rnote,
                     )
+                else:
+                    skip_reason = "wszystko już wypełnione"
+            plan.append((subject, existing, future, skip_reason))
+
+        try:
+            for subject, existing, future, skip_reason in tqdm(plan, desc="Tłumaczenie", unit="obj"):
+                sid = subject["id"]
+                data = subject.get("data", {})
+                char = data.get("characters") or data.get("slug") or "?"
+                obj = subject.get("object", "?")
+                level = int(data.get("level", 0))
+
+                def result(action: Action, reason: str, kwargs: dict | None = None,
+                           diff: dict | None = None) -> SubjectResult:
+                    return SubjectResult(sid, obj, char, level, action, reason, diff or {},
+                                         **_display_values(existing, kwargs or {}))
+
+                if future is None:
+                    stats["skipped"] += 1
+                    record(result("skipped", skip_reason))
+                    log.info("[SKIP] %s (%s, lvl %s) - %s", char, obj, level, skip_reason)
                     continue
 
-            if mode == "check" or dry_run:
-                stats["dry_run"] += 1
-                results.append(
-                    SubjectResult(sid, obj, char, level, "dry_run", "podglad", diff)
+                try:
+                    translated = future.result()
+                except DeepLQuotaExceeded:
+                    raise
+                except Exception as exc:  # noqa: BLE001
+                    log.error("[ERR ] %s (%s, lvl %s) - tłumaczenie: %s", char, obj, level, exc)
+                    stats["errors"] += 1
+                    record(result("error", f"tłumaczenie: {exc}"))
+                    continue
+
+                kwargs, diff = self._build_payload(
+                    translated,
+                    existing,
+                    update_synonyms=update_synonyms,
+                    update_meaning_note=update_meaning_note,
+                    update_reading_note=update_reading_note,
+                    synonym_strategy=synonym_strategy,
+                    note_strategy=note_strategy,
                 )
+                if not kwargs:
+                    stats["skipped"] += 1
+                    record(result("skipped", "bez zmian"))
+                    log.info("[SKIP] %s (%s, lvl %s) - bez zmian", char, obj, level)
+                    continue
+
+                if skip_unchanged:
+                    last = self.applied.get(str(sid))
+                    if last and last.get("fingerprint") == translated.fingerprint:
+                        stats["skipped"] += 1
+                        record(result("skipped", "już wysłane wcześniej", kwargs))
+                        continue
+
+                if mode == "check" or dry_run:
+                    stats["dry_run"] += 1
+                    record(result("dry_run", "podgląd", kwargs, diff))
+                    log.info("[DRY ] %s (%s, lvl %s) | %s", char, obj, level, _summarize_diff(diff))
+                    continue
+
+                try:
+                    _, action = self.wk.upsert_study_material(subject_id=sid, existing=existing, **kwargs)
+                except Exception as exc:  # noqa: BLE001
+                    log.error("[ERR ] %s (%s, lvl %s) - zapis WK: %s", char, obj, level, exc)
+                    stats["errors"] += 1
+                    record(result("error", f"zapis WK: {exc}", kwargs))
+                    continue
+
+                stats[action] += 1
+                record(result(action, "", kwargs, diff))
                 log.info(
-                    "[DRY ] %s (%s, lvl %s) | diff=%s",
+                    "[%s] %s (%s, lvl %s) | %s",
+                    "ADD " if action == "created" else "UPD ",
                     char,
                     obj,
                     level,
                     _summarize_diff(diff),
                 )
-                continue
-
-            try:
-                _, action = self.wk.upsert_study_material(
-                    subject_id=sid,
-                    existing=existing,
-                    **kwargs,
+                self.applied.set(
+                    str(sid),
+                    {
+                        "fingerprint": translated.fingerprint,
+                        "characters": translated.characters,
+                        "object": translated.object_type,
+                    },
                 )
-            except Exception as exc:  # noqa: BLE001
-                log.error("[ERR ] %s (%s, lvl %s) - zapis WK: %s", char, obj, level, exc)
-                stats["errors"] += 1
-                results.append(
-                    SubjectResult(sid, obj, char, level, "error", f"zapis WK: {exc}")
-                )
-                continue
-
-            if action == "created":
-                stats["created"] += 1
-                results.append(SubjectResult(sid, obj, char, level, "created", "POST", diff))
-                log.info(
-                    "[ADD ] %s (%s, lvl %s) | %s",
-                    char,
-                    obj,
-                    level,
-                    _summarize_diff(diff),
-                )
-            elif action == "updated":
-                stats["updated"] += 1
-                results.append(SubjectResult(sid, obj, char, level, "updated", "PUT", diff))
-                log.info(
-                    "[UPD ] %s (%s, lvl %s) | %s",
-                    char,
-                    obj,
-                    level,
-                    _summarize_diff(diff),
-                )
-
-            self.applied.set(
-                str(sid),
-                {
-                    "fingerprint": translated.fingerprint,
-                    "characters": translated.characters,
-                    "object": translated.object_type,
-                },
-            )
+                self.applied.flush_if_due()
+        finally:
+            executor.shutdown(wait=False, cancel_futures=True)
             self.applied.flush()
+            self.deepl.flush()
 
         summary = _summarize_results(results)
         for line in _format_summary_lines(stats, summary):
@@ -617,6 +638,16 @@ class TranslationPipeline:
             "error_chars": summary["error_chars"],
             "dry_run_chars": summary["dry_run_chars"],
         }
+
+
+def _display_values(existing: dict | None, kwargs: dict) -> dict[str, Any]:
+    """Co bedzie widac w WaniKani po tej operacji: nowe wartosci albo dotychczasowe."""
+    data = (existing or {}).get("data", {})
+    return {
+        "synonyms": kwargs.get("meaning_synonyms", data.get("meaning_synonyms") or []),
+        "meaning_note": kwargs.get("meaning_note", data.get("meaning_note") or ""),
+        "reading_note": kwargs.get("reading_note", data.get("reading_note") or ""),
+    }
 
 
 def _summarize_diff(diff: dict[str, Any]) -> str:
@@ -657,7 +688,7 @@ def _summarize_results(results: list[SubjectResult]) -> dict[str, list[str]]:
 
 
 def _format_summary_lines(stats: dict[str, int], summary: dict[str, list[str]]) -> list[str]:
-    lines: list[str] = ["", "=" * 60, "PODSUMOWANIE TLUMACZENIA", "=" * 60]
+    lines: list[str] = ["", "=" * 60, "PODSUMOWANIE TŁUMACZENIA", "=" * 60]
     lines.append(
         f"Created: {stats['created']}  Updated: {stats['updated']}  "
         f"Skipped: {stats['skipped']}  Errors: {stats['errors']}  "

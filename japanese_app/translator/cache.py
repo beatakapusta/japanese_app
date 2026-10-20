@@ -1,9 +1,11 @@
 """Prosty cache w plikach JSON, oszczędza zapytania do DeepL przy ponownych uruchomieniach."""
 from __future__ import annotations
 
+import atexit
 import hashlib
 import json
 import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +15,7 @@ class JsonCache:
         self.path = path
         self._lock = threading.Lock()
         self._dirty = False
+        self._last_flush = time.monotonic()
         if path.exists():
             try:
                 self._data: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
@@ -20,6 +23,8 @@ class JsonCache:
                 self._data = {}
         else:
             self._data = {}
+        # Przy flush_if_due ostatnie wpisy moglyby zostac tylko w pamieci.
+        atexit.register(self.flush)
 
     def get(self, key: str) -> Any | None:
         return self._data.get(key)
@@ -41,6 +46,12 @@ class JsonCache:
             )
             tmp.replace(self.path)
             self._dirty = False
+            self._last_flush = time.monotonic()
+
+    def flush_if_due(self, interval_s: float = 5.0) -> None:
+        """Zapis na dysk najwyzej co `interval_s` - caly plik jest przepisywany."""
+        if self._dirty and time.monotonic() - self._last_flush >= interval_s:
+            self.flush()
 
 
 def hash_key(*parts: str) -> str:

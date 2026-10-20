@@ -1,187 +1,200 @@
 {% extends "base.html" %}
-{% block title %}Translator job {{ job.id }}{% endblock %}
+{% block title %}Translator - postęp{% endblock %}
 
 {% block content %}
 <div class="mb-6">
   <a href="{{ url_for('translator') }}"
      class="text-sm text-slate-500 hover:text-slate-800">&larr; Translator</a>
-  <h1 class="text-3xl font-bold mt-2">Job <code>{{ job.id }}</code></h1>
+  <h1 class="text-3xl font-bold mt-2">
+    Tłumaczenie {% if job.levels %}poziomu {{ job.levels|join(', ') }}{% else %}wszystkich poziomów{% endif %}
+  </h1>
 </div>
 
-<div class="bg-white rounded-xl shadow border border-slate-200 p-5 mb-6">
-  <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
-    <div>
-      <div class="text-slate-500">Status</div>
-      <div id="status" class="text-lg font-semibold">{{ job.status }}</div>
+<section class="bg-white rounded-xl shadow border border-slate-200 p-5 mb-6">
+  <div class="flex flex-wrap items-baseline justify-between gap-2 mb-2">
+    <div class="text-lg font-semibold">
+      <span id="status">{{ JOB_STATUS_LABELS.get(job.status, job.status) }}</span>
+      <span id="counter" class="text-slate-500 font-normal"></span>
     </div>
-    <div>
-      <div class="text-slate-500">Poziomy</div>
-      <div class="font-medium">{{ job.levels or 'wszystkie' }}</div>
-    </div>
-    <div>
-      <div class="text-slate-500">Tryb</div>
-      <div class="font-medium">{% if job.dry_run %}dry-run{% else %}zapis{% endif %}</div>
-    </div>
-    <div>
-      <div class="text-slate-500">Czas</div>
-      <div id="duration" class="font-medium">-</div>
-    </div>
+    <div id="eta" class="text-sm text-slate-500"></div>
   </div>
-
-  <div id="stats" class="mt-4 grid grid-cols-2 sm:grid-cols-5 gap-2 text-sm"></div>
+  <div class="h-3 rounded-full bg-slate-100 overflow-hidden">
+    <div id="bar" class="h-full bg-sakura-500 transition-all duration-500" style="width: 0%"></div>
+  </div>
+  <div id="phase" class="mt-2 text-sm text-slate-500">Łączenie z zadaniem…</div>
   <div id="error" class="mt-3 hidden p-3 rounded bg-red-50 text-red-700 border border-red-200 text-sm"></div>
-</div>
 
-<div id="results-summary" class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6 hidden">
-  <div class="bg-white border border-emerald-200 rounded-xl p-4">
-    <div class="flex justify-between items-baseline mb-2">
-      <h3 class="font-semibold text-emerald-700">Added <span id="added-count" class="text-xs text-slate-500"></span></h3>
-    </div>
-    <div id="added-chars" class="text-2xl leading-relaxed font-japanese"></div>
+  <div class="mt-4 flex flex-wrap gap-2" id="filters">
+    {% for key, label, classes in [
+        ('all', 'Wszystkie', 'bg-slate-800 text-white'),
+        ('saved', 'Zapisane', 'bg-emerald-100 text-emerald-800'),
+        ('skipped', 'Pominięte', 'bg-slate-100 text-slate-700'),
+        ('error', 'Błędy', 'bg-red-100 text-red-700'),
+    ] %}
+      <button type="button" data-filter="{{ key }}"
+              class="filter-btn px-3 py-1.5 rounded-full text-sm font-medium {{ classes }} ring-offset-2 {% if key == 'all' %}ring-2 ring-sakura-500{% endif %}">
+        {{ label }} <span class="count opacity-75" data-count="{{ key }}">0</span>
+      </button>
+    {% endfor %}
   </div>
-  <div class="bg-white border border-sky-200 rounded-xl p-4">
-    <div class="flex justify-between items-baseline mb-2">
-      <h3 class="font-semibold text-sky-700">Updated <span id="updated-count" class="text-xs text-slate-500"></span></h3>
-    </div>
-    <div id="updated-chars" class="text-2xl leading-relaxed font-japanese"></div>
-  </div>
-  <div class="bg-white border border-slate-200 rounded-xl p-4">
-    <div class="flex justify-between items-baseline mb-2">
-      <h3 class="font-semibold text-slate-700">Skipped <span id="skipped-count" class="text-xs text-slate-500"></span></h3>
-    </div>
-    <div id="skipped-chars" class="text-xl leading-relaxed font-japanese text-slate-500"></div>
-  </div>
-  <div class="bg-white border border-amber-200 rounded-xl p-4 hidden" id="dryrun-card">
-    <div class="flex justify-between items-baseline mb-2">
-      <h3 class="font-semibold text-amber-700">Dry-run podglad <span id="dryrun-count" class="text-xs text-slate-500"></span></h3>
-    </div>
-    <div id="dryrun-chars" class="text-xl leading-relaxed font-japanese text-amber-700"></div>
-  </div>
-  <div class="bg-white border border-red-200 rounded-xl p-4 hidden lg:col-span-2" id="errors-card">
-    <div class="flex justify-between items-baseline mb-2">
-      <h3 class="font-semibold text-red-700">Errors <span id="errors-count" class="text-xs text-slate-500"></span></h3>
-    </div>
-    <div id="errors-chars" class="text-xl leading-relaxed font-japanese text-red-600"></div>
-  </div>
-</div>
+</section>
 
-<div class="bg-ink-900 text-slate-100 rounded-xl p-4 font-mono text-xs h-96 overflow-auto" id="logs">
-  <div class="text-slate-400">Łączenie z jobem…</div>
-</div>
+<section class="bg-white rounded-xl shadow border border-slate-200 overflow-hidden mb-6">
+  <table class="w-full text-sm">
+    <thead class="bg-slate-50 text-slate-500 text-xs uppercase tracking-wide">
+      <tr>
+        <th class="text-left px-4 py-2 w-28">Znak</th>
+        <th class="text-left px-4 py-2">Polskie znaczenia i notatki</th>
+        <th class="text-right px-4 py-2 w-36">Status</th>
+      </tr>
+    </thead>
+    <tbody id="rows" class="divide-y divide-slate-100"></tbody>
+  </table>
+  <p id="empty" class="px-4 py-6 text-center text-slate-400">Wyniki pojawią się tutaj w trakcie pracy.</p>
+</section>
+
+<details class="group">
+  <summary class="cursor-pointer select-none mb-2 text-sm font-medium text-slate-500 hover:text-slate-900">Dziennik techniczny</summary>
+  <div class="bg-ink-900 text-slate-100 rounded-xl p-4 font-mono text-xs h-80 overflow-auto" id="logs"></div>
+</details>
 {% endblock %}
 
 {% block scripts %}
 <script>
-const JOB_ID = {{ job.id|tojson }};
-const STATUS = document.getElementById('status');
-const DURATION = document.getElementById('duration');
-const STATS = document.getElementById('stats');
-const LOGS = document.getElementById('logs');
-const ERROR = document.getElementById('error');
-
-const STATUS_COLORS = {
-  pending: 'text-slate-500',
-  running: 'text-amber-500',
-  done: 'text-emerald-600',
-  error: 'text-red-600',
+const JOB_API = {{ url_for('translator_job_api', job_id=job.id)|tojson }};
+const KANJI_URL = {{ url_for('kanji_detail', character='__CH__')|tojson }};
+const STATUS_LABELS = {{ JOB_STATUS_LABELS|tojson }};
+const TYPE_LABELS = {radical: 'radykał', kanji: 'kanji', vocabulary: 'słówko', kana_vocabulary: 'słówko (kana)'};
+const ACTIONS = {
+  created: ['Dodano', 'bg-emerald-100 text-emerald-800', 'saved'],
+  updated: ['Zaktualizowano', 'bg-sky-100 text-sky-800', 'saved'],
+  skipped: ['Pominięto', 'bg-slate-100 text-slate-600', 'skipped'],
+  dry_run: ['Podgląd', 'bg-amber-100 text-amber-800', 'saved'],
+  error: ['Błąd', 'bg-red-100 text-red-700', 'error'],
 };
+const $ = (id) => document.getElementById(id);
+const counts = {all: 0, saved: 0, skipped: 0, error: 0};
+let itemsSeen = 0;
+let logsSeen = 0;
+let activeFilter = 'all';
 
-let lastLogCount = 0;
-
-function renderStats(stats) {
-  STATS.innerHTML = '';
-  const colorMap = {
-    created: 'bg-emerald-100 text-emerald-700',
-    updated: 'bg-sky-100 text-sky-700',
-    skipped: 'bg-slate-100 text-slate-700',
-    errors: 'bg-red-100 text-red-700',
-    dry_run: 'bg-amber-100 text-amber-700',
-  };
-  for (const [k, v] of Object.entries(stats || {})) {
-    const div = document.createElement('div');
-    div.className = `px-3 py-2 rounded ${colorMap[k] || 'bg-slate-100 text-slate-700'}`;
-    div.innerHTML = `<div class="text-xs uppercase">${k}</div><div class="font-bold text-lg">${v}</div>`;
-    STATS.appendChild(div);
-  }
+function esc(text) {
+  const div = document.createElement('div');
+  div.textContent = text == null ? '' : String(text);
+  return div.innerHTML;
 }
+
+function noteBlock(label, text) {
+  if (!text) return '';
+  const short = text.length > 140 ? text.slice(0, 140) + '…' : text;
+  if (short === text) {
+    return `<div class="mt-1 text-slate-600"><span class="text-xs font-semibold text-slate-400">${label}:</span> ${esc(text)}</div>`;
+  }
+  return `<details class="mt-1 text-slate-600"><summary class="cursor-pointer"><span class="text-xs font-semibold text-slate-400">${label}:</span> ${esc(short)}</summary><div class="mt-1 whitespace-pre-line">${esc(text)}</div></details>`;
+}
+
+function addRow(item) {
+  const [label, classes, group] = ACTIONS[item.action] || [item.action, 'bg-slate-100', 'skipped'];
+  counts.all += 1;
+  counts[group] += 1;
+  const synonyms = (item.synonyms || []).map(
+    (s) => `<span class="inline-block mr-1 mb-1 px-2 py-0.5 rounded-full bg-sakura-50 text-sakura-700 border border-sakura-100">${esc(s)}</span>`
+  ).join('') || '<span class="text-slate-400">brak znaczeń</span>';
+  const charCell = item.type === 'kanji'
+    ? `<a href="${KANJI_URL.replace('__CH__', encodeURIComponent(item.chars))}" class="hover:text-sakura-600">${esc(item.chars)}</a>`
+    : esc(item.chars);
+  const tr = document.createElement('tr');
+  tr.dataset.group = group;
+  tr.className = 'align-top';
+  tr.innerHTML = `
+    <td class="px-4 py-3">
+      <div class="font-jp text-3xl leading-tight">${charCell}</div>
+      <div class="text-xs text-slate-400 mt-1">${esc(TYPE_LABELS[item.type] || item.type)} · poz. ${item.level}</div>
+    </td>
+    <td class="px-4 py-3">
+      <div>${synonyms}</div>
+      ${noteBlock('Znaczenie', item.meaning_note)}
+      ${noteBlock('Czytanie', item.reading_note)}
+    </td>
+    <td class="px-4 py-3 text-right">
+      <span class="inline-block px-2 py-0.5 rounded text-xs font-medium ${classes}">${label}</span>
+      ${item.reason && item.action !== 'created' && item.action !== 'updated'
+        ? `<div class="text-xs text-slate-400 mt-1">${esc(item.reason)}</div>` : ''}
+    </td>`;
+  tr.hidden = activeFilter !== 'all' && activeFilter !== group;
+  $('rows').appendChild(tr);
+}
+
+function renderCounts() {
+  document.querySelectorAll('[data-count]').forEach((el) => { el.textContent = counts[el.dataset.count]; });
+  $('empty').hidden = counts.all > 0;
+}
+
+document.querySelectorAll('.filter-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    activeFilter = btn.dataset.filter;
+    document.querySelectorAll('.filter-btn').forEach((b) => b.classList.toggle('ring-2', b === btn));
+    document.querySelectorAll('.filter-btn').forEach((b) => b.classList.toggle('ring-sakura-500', b === btn));
+    $('rows').querySelectorAll('tr').forEach((tr) => {
+      tr.hidden = activeFilter !== 'all' && tr.dataset.group !== activeFilter;
+    });
+  });
+});
 
 function renderLogs(logs) {
-  if (logs.length === lastLogCount) return;
-  if (logs.length < lastLogCount) {
-    LOGS.innerHTML = '';
-    lastLogCount = 0;
-  }
-  for (let i = lastLogCount; i < logs.length; i++) {
+  if (logs.length < logsSeen) { $('logs').innerHTML = ''; logsSeen = 0; }
+  for (let i = logsSeen; i < logs.length; i++) {
     const l = logs[i];
+    const cls = l.level === 'ERROR' ? 'text-red-400' : l.level === 'WARNING' ? 'text-amber-400' : 'text-slate-200';
     const div = document.createElement('div');
-    const levelClass = l.level === 'ERROR' ? 'text-red-400'
-                     : l.level === 'WARNING' ? 'text-amber-400'
-                     : 'text-slate-200';
-    div.innerHTML = `<span class="text-slate-500">${l.time}</span> <span class="${levelClass}">[${l.level}]</span> ${l.message.replace(/</g,'&lt;')}`;
-    LOGS.appendChild(div);
+    div.innerHTML = `<span class="text-slate-500">${l.time}</span> <span class="${cls}">${esc(l.message)}</span>`;
+    $('logs').appendChild(div);
   }
-  LOGS.scrollTop = LOGS.scrollHeight;
-  lastLogCount = logs.length;
+  logsSeen = logs.length;
 }
 
-function renderCharList(elementId, countId, list) {
-  const el = document.getElementById(elementId);
-  const cnt = document.getElementById(countId);
-  if (!list || list.length === 0) {
-    el.textContent = '-';
-    cnt.textContent = '(0)';
-    return false;
-  }
-  el.textContent = list.join('  ');
-  cnt.textContent = `(${list.length})`;
-  return true;
+function formatSeconds(s) {
+  if (s < 60) return `${Math.max(1, Math.round(s))} s`;
+  return `${Math.round(s / 60)} min`;
 }
 
-function renderResults(data) {
-  const wrap = document.getElementById('results-summary');
-  const has = (data.added_chars && data.added_chars.length)
-            || (data.updated_chars && data.updated_chars.length)
-            || (data.skipped_chars && data.skipped_chars.length)
-            || (data.error_chars && data.error_chars.length)
-            || (data.dry_run_chars && data.dry_run_chars.length);
-  if (!has) return;
-  wrap.classList.remove('hidden');
-  renderCharList('added-chars', 'added-count', data.added_chars);
-  renderCharList('updated-chars', 'updated-count', data.updated_chars);
-  renderCharList('skipped-chars', 'skipped-count', data.skipped_chars);
-
-  const dr = data.dry_run_chars || [];
-  if (dr.length) {
-    document.getElementById('dryrun-card').classList.remove('hidden');
-    renderCharList('dryrun-chars', 'dryrun-count', dr);
+function renderProgress(data) {
+  const {done, total} = data.progress;
+  const finished = data.status === 'done' || data.status === 'error';
+  $('status').textContent = STATUS_LABELS[data.status] || data.status;
+  $('counter').textContent = total ? ` · ${done} / ${total}` : '';
+  $('bar').style.width = total ? `${(100 * done / total).toFixed(1)}%` : (finished ? '100%' : '0%');
+  $('bar').classList.toggle('bg-emerald-500', data.status === 'done');
+  $('bar').classList.toggle('bg-red-500', data.status === 'error');
+  const elapsed = data.started_at ? (Date.now() / 1000 - data.started_at) : 0;
+  if (finished) {
+    $('eta').textContent = data.summary.duration ? `czas: ${data.summary.duration}` : '';
+    $('phase').textContent = data.status === 'done' ? 'Gotowe - tłumaczenia są już w WaniKani.' : 'Zadanie przerwane.';
+  } else if (!total) {
+    $('eta').textContent = '';
+    $('phase').textContent = 'Pobieram listę elementów i Twoje notatki z WaniKani…';
+  } else {
+    $('eta').textContent = done > 2 ? `zostało ok. ${formatSeconds(elapsed / done * (total - done))}` : '';
+    $('phase').textContent = 'Tłumaczę i zapisuję (WaniKani przyjmuje maks. 60 zmian na minutę)…';
   }
-  const errs = data.error_chars || [];
-  if (errs.length) {
-    document.getElementById('errors-card').classList.remove('hidden');
-    renderCharList('errors-chars', 'errors-count', errs);
-  }
+  $('error').textContent = data.error || '';
+  $('error').hidden = !data.error;
+  $('error').classList.toggle('hidden', !data.error);
 }
 
 async function poll() {
   try {
-    const r = await fetch(`/api/translator/jobs/${JOB_ID}`);
+    const r = await fetch(`${JOB_API}?since=${itemsSeen}`);
     if (!r.ok) throw new Error('http ' + r.status);
     const data = await r.json();
-    STATUS.textContent = data.status;
-    STATUS.className = 'text-lg font-semibold ' + (STATUS_COLORS[data.status] || '');
-    DURATION.textContent = data.summary.duration || (data.summary.started ? 'startuje...' : '-');
-    renderStats(data.stats);
+    if (data.items_since === itemsSeen) {
+      data.items.forEach(addRow);
+      itemsSeen += data.items.length;
+    }
+    renderCounts();
+    renderProgress(data);
     renderLogs(data.logs);
-    renderResults(data);
-    if (data.error) {
-      ERROR.textContent = data.error;
-      ERROR.classList.remove('hidden');
-    } else {
-      ERROR.classList.add('hidden');
-    }
-    if (data.status === 'running' || data.status === 'pending') {
-      setTimeout(poll, 1500);
-    }
+    if (data.status === 'running' || data.status === 'pending') setTimeout(poll, 1200);
   } catch (e) {
     setTimeout(poll, 4000);
   }

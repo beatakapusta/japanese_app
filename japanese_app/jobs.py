@@ -13,6 +13,14 @@ from collections import deque
 from dataclasses import dataclass, field
 from typing import Any, Generic, TypeVar
 
+# Do wyswietlania w UI (status w kodzie zostaje po angielsku).
+STATUS_LABELS = {
+    "pending": "czeka na start",
+    "running": "w toku",
+    "done": "gotowe",
+    "error": "błąd",
+}
+
 
 @dataclass(kw_only=True)
 class BackgroundJob:
@@ -77,7 +85,7 @@ class JobRunner(Generic[J]):
     Podklasy implementuja `_execute(job)`.
     """
 
-    busy_message = "Poprzednie zadanie jeszcze trwa. Poczekaj na jego zakonczenie."
+    busy_message = "Poprzednie zadanie jeszcze trwa. Poczekaj na jego zakończenie."
     # Wystarczy logger nadrzedny - logi z modulow podrzednych propaguja do niego.
     logger_names: tuple[str, ...] = ()
 
@@ -135,7 +143,7 @@ class JobRunner(Generic[J]):
         except Exception as exc:  # noqa: BLE001
             job.status = "error"
             job.error = str(exc)
-            job.add_log("ERROR", f"Blad: {exc}")
+            job.add_log("ERROR", f"Błąd: {exc}")
         finally:
             job.finished_at = time.time()
             for lg in loggers:

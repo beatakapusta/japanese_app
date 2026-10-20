@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{% block title %}Japanese App{% endblock %}</title>
+  <title>{% block title %}Twoja nauka japońskiego{% endblock %}</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
   <script>
@@ -28,13 +28,17 @@
     <div class="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between flex-wrap gap-3">
       <a href="{{ url_for('home') }}" class="flex items-center gap-3">
         <span class="font-jp text-3xl font-bold text-sakura-500">日本語</span>
-        <span class="text-xl font-semibold tracking-wide">Japanese App</span>
+        <span class="text-xl font-semibold tracking-wide">Twoja nauka japońskiego</span>
       </a>
       <nav class="flex items-center gap-1 text-sm">
         {% for lvl in JLPT_LEVELS %}
           <a href="{{ url_for('jlpt_overview', level=lvl) }}"
              class="px-3 py-1.5 rounded-md hover:bg-ink-800 transition">{{ lvl }}</a>
         {% endfor %}
+        <a href="{{ url_for('plan') }}"
+           class="ml-2 px-3 py-1.5 rounded-md hover:bg-ink-800 transition font-medium">
+          Mój plan
+        </a>
         <a href="{{ url_for('grammar_import') }}"
            class="ml-2 px-3 py-1.5 rounded-md hover:bg-ink-800 transition">
           Bunpro
@@ -86,7 +90,7 @@
     Lokalna aplikacja &middot; dane gramatyki edytowalne w
     <code class="text-slate-700">data/grammar/*.json</code> &middot;
     kanji z <a href="https://kanjiapi.dev" class="underline">kanjiapi.dev</a>,
-    przyklady z <a href="https://jisho.org" class="underline">Jisho</a>.
+    przykłady z <a href="https://jisho.org" class="underline">Jisho</a>.
   </footer>
 
   {% block scripts %}{% endblock %}

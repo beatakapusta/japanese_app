@@ -1,17 +1,70 @@
 {% extends "base.html" %}
-{% block title %}Japanese App &middot; Start{% endblock %}
+{% block title %}Twoja nauka japońskiego{% endblock %}
 
 {% block content %}
-<section class="mb-10">
-  <h1 class="text-4xl font-bold mb-3">
-    <span class="font-jp text-sakura-500">日本語</span>
-    learning hub
-  </h1>
-  <p class="text-lg text-slate-600 max-w-3xl">
-    Wszystko czego potrzebujesz do nauki japońskiego, podzielone na poziomy JLPT
-    od N5 (początek) do N1 (zaawansowany). Wbudowany translator WaniKani → polski
-    przy użyciu DeepL.
-  </p>
+{% set total_grammar = grammar_stats.values()|sum %}
+
+<section class="mb-8 rounded-2xl bg-white border border-sakura-200 shadow p-5 sm:p-6">
+  {% if recs %}
+    {% set first = recs.ready[0].point if recs.ready else (recs.almost_ready[0].point if recs.almost_ready else none) %}
+    <div class="flex flex-wrap items-center justify-between gap-5">
+      <div>
+        <div class="text-sm text-slate-500">Gramatyka na teraz</div>
+        <div class="mt-0.5 text-2xl font-semibold">
+          <span class="text-sakura-600">{{ recs.level }}</span>
+          <span class="text-base font-normal text-slate-600">
+            · {{ recs.ready|length|plural('punkt czytelny', 'punkty czytelne', 'punktów czytelnych') }}
+            {% if recs.almost_ready %}· {{ recs.almost_ready|length|plural('prawie gotowy', 'prawie gotowe', 'prawie gotowych') }}{% endif %}
+          </span>
+        </div>
+        <div class="mt-4 flex flex-wrap gap-2">
+          {% if first %}
+            <a href="{{ url_for('grammar_detail', level=recs.level, point_id=first.id) }}"
+               class="px-4 py-2 rounded-md bg-sakura-500 hover:bg-sakura-600 text-white font-semibold transition">
+              Ucz się: <span class="font-jp">{{ first.display_pattern }}</span> &rarr;
+            </a>
+          {% endif %}
+          <a href="{{ url_for('plan') }}"
+             class="px-4 py-2 rounded-md border border-slate-300 hover:bg-slate-50 font-medium transition">Mój plan</a>
+          <a href="{{ url_for('kanji_list', level=recs.level) }}"
+             class="px-4 py-2 rounded-md border border-slate-300 hover:bg-slate-50 font-medium transition">Kanji {{ recs.level }}</a>
+        </div>
+      </div>
+      <div class="flex gap-3 text-center">
+        <div class="rounded-xl bg-slate-50 border border-slate-200 px-4 py-3">
+          <div class="text-xs text-slate-500">WaniKani</div>
+          <div class="text-2xl font-bold">poz. {{ wk_state.user_level }}</div>
+        </div>
+        <div class="rounded-xl bg-slate-50 border border-slate-200 px-4 py-3">
+          <div class="text-xs text-slate-500">znane kanji</div>
+          <div class="text-2xl font-bold">{{ known_kanji }}</div>
+        </div>
+      </div>
+    </div>
+  {% else %}
+    <h2 class="text-lg font-semibold">Zacznij tutaj</h2>
+    <ol class="mt-3 grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
+      {% for title, desc in [
+          ('Połącz WaniKani', 'Dodaj WANIKANI_API_TOKEN do pliku .env i uruchom aplikację ponownie.'),
+          ('Zobacz swoje kanji', 'Listy JLPT pokolorują się według Twojego postępu w WaniKani.'),
+          ('Ucz się gramatyki', '„Mój plan” podpowie punkty, których przykłady już przeczytasz.'),
+      ] %}
+        <li class="rounded-xl bg-slate-50 border border-slate-200 p-4">
+          <div class="text-sakura-600 font-bold">{{ loop.index }}.</div>
+          <div class="font-semibold">{{ title }}</div>
+          <div class="mt-1 text-slate-600">{{ desc }}</div>
+        </li>
+      {% endfor %}
+    </ol>
+    {% if wk_state.enabled %}
+      <p class="mt-4 text-sm text-slate-500">Pobieram Twój postęp z WaniKani - odśwież stronę za chwilę.</p>
+    {% else %}
+      <a href="{{ url_for('jlpt_overview', level='N5') }}"
+         class="mt-4 inline-block px-4 py-2 rounded-md bg-sakura-500 hover:bg-sakura-600 text-white font-semibold transition">
+        Zacznij od N5 &rarr;
+      </a>
+    {% endif %}
+  {% endif %}
 </section>
 
 <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-10">
@@ -24,10 +77,22 @@
         'N1': 'from-rose-400 to-rose-600',
     } %}
     <a href="{{ url_for('jlpt_overview', level=lvl) }}"
-       class="block rounded-xl bg-gradient-to-br {{ color_map[lvl] }} text-white p-5 shadow-md hover:shadow-xl hover:-translate-y-0.5 transition">
-      <div class="text-3xl font-bold">{{ lvl }}</div>
+       class="block rounded-xl bg-gradient-to-br {{ color_map[lvl] }} text-white p-5 shadow-md hover:shadow-xl hover:-translate-y-0.5 transition
+              {% if recs and recs.level == lvl %}ring-4 ring-sakura-300 ring-offset-2{% endif %}">
+      <div class="flex items-baseline justify-between">
+        <div class="text-3xl font-bold">{{ lvl }}</div>
+        {% if recs and recs.level == lvl %}<span class="text-xs font-semibold uppercase">na teraz</span>{% endif %}
+      </div>
       <div class="mt-2 text-sm opacity-90">
-        <div>{{ kanji_counts[lvl] }} kanji</div>
+        {% set ks = kanji_summaries[lvl] %}
+        {% if ks and ks.total %}
+          <div>znasz {{ ks.known }}/{{ ks.total }} kanji</div>
+          <div class="mt-1 mb-1 h-1.5 rounded-full bg-white/30 overflow-hidden">
+            <div class="h-full bg-white" style="width: {{ (100 * ks.known / ks.total)|round|int }}%"></div>
+          </div>
+        {% else %}
+          <div>{{ kanji_counts[lvl] }} kanji</div>
+        {% endif %}
         <div>{{ grammar_stats[lvl] }} pkt. gramatyki</div>
       </div>
     </a>
@@ -35,32 +100,26 @@
 </section>
 
 <section class="grid grid-cols-1 md:grid-cols-3 gap-4">
-  <div class="bg-white rounded-xl p-5 shadow border border-slate-200">
-    <h3 class="text-lg font-semibold mb-2">Gramatyka</h3>
-    <p class="text-sm text-slate-600 mb-3">
-      Wyjaśnienia gramatyki podzielone na poziomy JLPT. Linkujemy do Bunpro,
-      gdzie znajdziesz dodatkowe ćwiczenia.
+  <a href="{{ url_for('plan') }}" class="block bg-white rounded-xl p-5 shadow border border-slate-200 hover:shadow-md transition">
+    <h3 class="text-lg font-semibold mb-2">Mój plan</h3>
+    <p class="text-sm text-slate-600">
+      Ile kanji z każdego poziomu JLPT znasz i które punkty gramatyki są dla Ciebie
+      „na teraz” albo „prawie gotowe”.
     </p>
-    <a href="{{ url_for('jlpt_overview', level='N5') }}"
-       class="text-sakura-600 hover:underline text-sm font-medium">Zacznij od N5 &rarr;</a>
-  </div>
-  <div class="bg-white rounded-xl p-5 shadow border border-slate-200">
-    <h3 class="text-lg font-semibold mb-2">Kanji per JLPT</h3>
-    <p class="text-sm text-slate-600 mb-3">
-      Listy znaków w podziale na poziomy + szczegółowe info (czytania, znaczenia,
-      przyklady) z Jisho i kanjiapi.dev.
+  </a>
+  <a href="{{ url_for('grammar_list', level=recs.level if recs else 'N5') }}" class="block bg-white rounded-xl p-5 shadow border border-slate-200 hover:shadow-md transition">
+    <h3 class="text-lg font-semibold mb-2">Gramatyka <span class="text-slate-400 font-normal">({{ total_grammar }})</span></h3>
+    <p class="text-sm text-slate-600">
+      Punkty N5–N1 po polsku, ze zdaniami przykładowymi. Furigana pojawia się tylko
+      nad kanji, których jeszcze nie znasz.
     </p>
-    <a href="{{ url_for('kanji_list', level='N5') }}"
-       class="text-sakura-600 hover:underline text-sm font-medium">Zobacz kanji N5 &rarr;</a>
-  </div>
-  <div class="bg-white rounded-xl p-5 shadow border border-slate-200">
-    <h3 class="text-lg font-semibold mb-2">WaniKani Translator</h3>
-    <p class="text-sm text-slate-600 mb-3">
-      Tlumaczy znaczenia i mnemoniki z WaniKani na polski przez DeepL i wpisuje
-      je w user synonyms / notes.
+  </a>
+  <a href="{{ url_for('translator') }}" class="block bg-white rounded-xl p-5 shadow border border-slate-200 hover:shadow-md transition">
+    <h3 class="text-lg font-semibold mb-2">Translator WaniKani</h3>
+    <p class="text-sm text-slate-600">
+      Wpisuje polskie znaczenia i przetłumaczone mnemoniki na Twoje konto WaniKani -
+      w recenzjach odpowiadasz po polsku.
     </p>
-    <a href="{{ url_for('translator') }}"
-       class="text-sakura-600 hover:underline text-sm font-medium">Otworz translator &rarr;</a>
-  </div>
+  </a>
 </section>
 {% endblock %}

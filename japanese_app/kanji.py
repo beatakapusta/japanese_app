@@ -71,6 +71,13 @@ class KanjiService:
         return kanji_chars
 
 
+    def jlpt_level(self, character: str) -> str | None:
+        """Poziom nowego JLPT (listy Wallera, jak w data/kanji/) albo None."""
+        for level in JLPT_TO_KANJIAPI:
+            if character in self.list_for_level(level):
+                return level
+        return None
+
     def details(self, character: str) -> dict | None:
         """Pobiera szczegoly o danym kanji z kanjiapi.dev (z cache)."""
         if not character:

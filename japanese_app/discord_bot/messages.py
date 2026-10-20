@@ -6,39 +6,39 @@ import random
 # (PL, JP) - motywujace ciekawostki / przyslowia
 QUOTES: list[tuple[str, str]] = [
     ("Upadasz siedem razy, wstajesz osiem.", "七転び八起き (nanakorobi yaoki)"),
-    ("Krok po kroku - kamien tez sie kruszy.", "雨垂れ石を穿つ (amadare ishi wo ugatsu)"),
-    ("Z malych ziarenek wyrasta wielkie drzewo.", "塵も積もれば山となる (chiri mo tsumoreba yama to naru)"),
-    ("Ten kto pyta jest gluptasem przez minute. Ten kto nie pyta - przez cale zycie.", "聞くは一時の恥、聞かぬは一生の恥 (kiku wa ittoki no haji)"),
-    ("Wszystko zaczyna sie od pierwszego kroku.", "千里の道も一歩から (senri no michi mo ippo kara)"),
+    ("Krok po kroku - kamień też się kruszy.", "雨垂れ石を穿つ (amadare ishi wo ugatsu)"),
+    ("Z małych ziarenek wyrasta wielkie drzewo.", "塵も積もれば山となる (chiri mo tsumoreba yama to naru)"),
+    ("Ten kto pyta jest głuptasem przez minutę. Ten kto nie pyta - przez całe życie.", "聞くは一時の恥、聞かぬは一生の恥 (kiku wa ittoki no haji)"),
+    ("Wszystko zaczyna się od pierwszego kroku.", "千里の道も一歩から (senri no michi mo ippo kara)"),
     ("Praktyka czyni mistrza.", "習うより慣れろ (narau yori narero)"),
-    ("Czas leci jak strzala.", "光陰矢の如し (kouin ya no gotoshi)"),
-    ("Kto walczy, ten moze przegrac. Kto nie walczy, juz przegral.", "do dziela!"),
-    ("Jutro to kolejny dzien.", "明日は明日の風が吹く (ashita wa ashita no kaze ga fuku)"),
-    ("Nawet droga tysiacleci miala swoj pierwszy krok.", "千里の道も一歩から"),
-    ("Zaden zysk bez wysilku.", "苦は楽の種 (ku wa raku no tane)"),
-    ("Lepszy maly postep niz brak postepu.", "前進あるのみ"),
-    ("Ucz sie od porazek - one ucza wiecej niz sukcesy.", "失敗は成功のもと (shippai wa seikou no moto)"),
-    ("Kropla drazy skale - nie sila, lecz wytrwaloscia.", "石の上にも三年 (ishi no ue ni mo san nen)"),
+    ("Czas leci jak strzała.", "光陰矢の如し (kouin ya no gotoshi)"),
+    ("Kto walczy, ten może przegrać. Kto nie walczy, już przegrał.", "do dzieła!"),
+    ("Jutro to kolejny dzień.", "明日は明日の風が吹く (ashita wa ashita no kaze ga fuku)"),
+    ("Nawet droga tysiącleci miała swój pierwszy krok.", "千里の道も一歩から"),
+    ("Żaden zysk bez wysiłku.", "苦は楽の種 (ku wa raku no tane)"),
+    ("Lepszy mały postęp niż brak postępu.", "前進あるのみ"),
+    ("Ucz się od porażek - one uczą więcej niż sukcesy.", "失敗は成功のもと (shippai wa seikou no moto)"),
+    ("Kropla drąży skałę - nie siłą, lecz wytrwałością.", "石の上にも三年 (ishi no ue ni mo san nen)"),
     ("Ganbare! 頑張れ!", "頑張れ"),
 ]
 
 
 CONGRATS = [
     "Mistrzowska robota!",
-    "Wiedzialam, ze dasz rade!",
+    "Wiedziałam, że dasz radę!",
     "To rozumiem - prawdziwy ninja!",
-    "Imponujace tempo!",
+    "Imponujące tempo!",
     "Tak trzymaj!",
     "Sugoi! すごい!",
     "Yokkata! よかった!",
 ]
 
 GENTLE_PUSH = [
-    "Recenzje czekaja - lepiej je oczyscic, zanim sie nawarstwa.",
-    "Pamietaj: rownomierne tempo lepsze niz sprint co tydzien.",
-    "Dzisiaj nie musisz robic wszystkiego - ale cos zrob.",
-    "Pieciominutowa sesja recenzji to tez dobra sesja.",
-    "Tylko jedna sesja recenzji dziennie - i poziom sam zaczyna pekac.",
+    "Recenzje czekają - lepiej je oczyścić, zanim się nawarstwią.",
+    "Pamiętaj: równomierne tempo lepsze niż sprint co tydzień.",
+    "Dzisiaj nie musisz robić wszystkiego - ale coś zrób.",
+    "Pięciominutowa sesja recenzji to też dobra sesja.",
+    "Tylko jedna sesja recenzji dziennie - i poziom sam zaczyna pękać.",
 ]
 
 
@@ -63,9 +63,9 @@ def contextual_motivation(
 ) -> str:
     """Dobiera ton wiadomosci do biezacej sytuacji."""
     if reviews_available > 100:
-        return f"{random_push()} (Sterta {reviews_available} recenzji - mozesz rozbic na 2-3 sesje.)"
+        return f"{random_push()} (Sterta {reviews_available} recenzji - możesz rozbić na 2-3 sesje.)"
     if streak_days >= 30:
-        return f"30+ dni z rzedu! {random_congrats()} {random_quote()}"
+        return f"30+ dni z rzędu! {random_congrats()} {random_quote()}"
     if streak_days >= 7 and on_track:
         return f"{streak_days} dni streaku - {random_congrats().lower()} {random_quote()}"
     if not on_track:

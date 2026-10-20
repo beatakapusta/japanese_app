@@ -60,22 +60,22 @@ def build_daily_plan(
 
     actions: list[str] = []
     if reviews > 0:
-        actions.append(f"Wykonaj {reviews} recenzji (najlepiej dzis caly stack)")
+        actions.append(f"Wykonaj {reviews} recenzji (najlepiej dziś cały stack)")
     if rec_lessons > 0:
-        actions.append(f"Zrob {rec_lessons} nowych lekcji (z {lessons} dostepnych)")
+        actions.append(f"Zrób {rec_lessons} nowych lekcji (z {lessons} dostępnych)")
     if rec_lessons == 0 and lessons > 0:
         actions.append(
-            f"Wstrzymaj nowe lekcje - masz {apprentice} Apprentice, najpierw oczysc kolejke"
+            f"Wstrzymaj nowe lekcje - masz {apprentice} Apprentice, najpierw oczyść kolejkę"
         )
     if prediction.kanji_needed > 0:
         actions.append(
-            f"Skup sie na kanji poziomu {prediction.level} - "
+            f"Skup się na kanji poziomu {prediction.level} - "
             f"do awansu brakuje {prediction.kanji_needed} kanji na Guru+ "
-            f"(prog: {prediction.threshold_count} z {prediction.kanji_total})"
+            f"(próg: {prediction.threshold_count} z {prediction.kanji_total})"
         )
     if velocity_stats and not velocity_stats.on_track:
         actions.append(
-            "Zwieksz tempo: postaraj sie o min. 1 kanji do Guru dziennie"
+            "Zwiększ tempo: postaraj się o min. 1 kanji do Guru dziennie"
         )
 
     return DailyPlan(
@@ -103,18 +103,18 @@ def build_weekly_plan(
     notes: list[str] = []
     if prediction.confidence == "low":
         notes.append(
-            "Predykcja niepewna - duzo kanji jest jeszcze zablokowanych radikalami. "
-            "Skupiaj sie na radikalach do Guru."
+            "Predykcja niepewna - dużo kanji jest jeszcze zablokowanych radykałami. "
+            "Skupiaj się na radykałach do Guru."
         )
     if velocity_stats and velocity_stats.accuracy_reading is not None:
         if velocity_stats.accuracy_reading < 0.85:
             notes.append(
-                f"Skutecznosc czytan {velocity_stats.accuracy_reading * 100:.0f}% - "
-                "wroc do mnemonikow czytan, dodaj synonimy."
+                f"Skuteczność czytań {velocity_stats.accuracy_reading * 100:.0f}% - "
+                "wróć do mnemoników czytań, dodaj synonimy."
             )
     if prediction.eta_days > 14:
         notes.append(
-            "Poziom potrwa ponad 2 tygodnie - rozwaz robienie wszystkich recenzji 2x dziennie."
+            "Poziom potrwa ponad 2 tygodnie - rozważ robienie wszystkich recenzji 2x dziennie."
         )
 
     return WeeklyPlan(

@@ -5,6 +5,8 @@
 
 # --- Dane prywatne i cache (postep WaniKani, cache DeepL/Jisho, applied.json) ---
 data/cache/
+# Gramatyka zaimportowana z Bunpro - tylko do uzytku wlasnego, nie publikujemy.
+data/grammar/imported/
 *.db
 *.sqlite
 *.sqlite3

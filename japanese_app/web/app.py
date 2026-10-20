@@ -9,11 +9,14 @@ from flask import Flask
 from ..config import CACHE_DIR, GRAMMAR_DIR, JLPT_LEVELS, KANJI_DIR, load_config
 from ..grammar import GrammarService
 from ..grammar_runner import GrammarRunner
+from ..jobs import STATUS_LABELS as JOB_STATUS_LABELS
 from ..jisho import JishoClient
 from ..kanji import KanjiService
 from ..translator.deepl_client import build_deepl
 from ..translator_runner import TranslatorRunner
-from .routes import register_routes
+from ..wk_progress import STATUS_LABELS, WaniKaniProgress
+from ..recommend import READABILITY_MODES
+from .routes import readability_mode, register_routes
 
 
 def create_app() -> Flask:
@@ -37,14 +40,38 @@ def create_app() -> Flask:
         deepl,
         grammar_service=app.config["GRAMMAR"],
     )
+    app.config["WK_PROGRESS"] = WaniKaniProgress(
+        cfg.wanikani_token, CACHE_DIR / "wk_progress.json"
+    )
     app.config["JLPT_LEVELS"] = JLPT_LEVELS
+
+    @app.before_request
+    def refresh_wanikani_progress():
+        # Tani test daty; samo pobieranie idzie w tle i nie blokuje strony.
+        app.config["WK_PROGRESS"].refresh_if_stale()
 
     @app.context_processor
     def inject_globals():
         return {
             "JLPT_LEVELS": JLPT_LEVELS,
             "translator_enabled": cfg.translator_enabled,
+            "wk_progress": app.config["WK_PROGRESS"],
+            "WK_STATUS_LABELS": STATUS_LABELS,
+            "JOB_STATUS_LABELS": JOB_STATUS_LABELS,
+            "readability_mode": readability_mode(),
+            "READABILITY_MODES": READABILITY_MODES,
         }
+
+    app.add_template_filter(plural_pl, "plural")
 
     register_routes(app)
     return app
+
+
+def plural_pl(n: int, one: str, few: str, many: str) -> str:
+    """Polska odmiana po liczebniku: 1 punkt, 2 punkty, 5 punktów (22 punkty, 12 punktów)."""
+    if n == 1:
+        return f"{n} {one}"
+    if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14):
+        return f"{n} {few}"
+    return f"{n} {many}"

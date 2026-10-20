@@ -9,6 +9,11 @@ w ``<script id="__NEXT_DATA__">``. Czytamy ten JSON zamiast parsowac HTML:
   (struktura, niuans) + ``pageProps.included.writeups`` (objasnienie)
   + ``pageProps.included.studyQuestions`` (zdania przykladowe z furigana).
 
+Punkty zapisuja sie do data/grammar/imported/ (git je pomija). Przy imporcie
+tlumaczymy tylko krotkie znaczenia; objasnienia i zdania przykladowe tlumaczy
+`translate_for_view` dopiero przy otwarciu punktu (wynik zostaje w cache DeepL),
+zeby import calosci nie zjadal miesiecznego limitu DeepL.
+
 UWAGA na warunki Bunpro: pobieramy publicznie dostepne strony do uzytku
 WLASNEGO (offline notatnik). Nie redystrybuuj wynikow.
 """
@@ -26,6 +31,7 @@ from urllib.parse import quote
 import requests
 
 from .config import JLPT_LEVELS
+from .grammar import IMPORTED_SUBDIR, GrammarPoint
 from .throttle import Throttle
 from .translator.deepl_client import DeepLClient
 
@@ -59,6 +65,19 @@ EXPLANATION_CONTEXT = (
     "Match parts of speech when glossing: English verbs → Polish infinitives; "
     "English adjectives → Polish adjectives; do not swap verbs for nouns."
 )
+
+EXAMPLE_CONTEXT = (
+    "English translations of Japanese example sentences from a grammar textbook. "
+    "Translate each to natural, short Polish with diacritics (ą ę ł ó ś ć ń ż ź). "
+    "Keep any Japanese unchanged."
+)
+
+SPEAKER_HINTS = {
+    "female": "When the speaker talks about themselves (I, me), use feminine Polish forms "
+              "(np. byłam, zrobiłam, chciałabym, jestem studentką).",
+    "male": "When the speaker talks about themselves (I, me), use masculine Polish forms "
+            "(np. byłem, zrobiłem, chciałbym, jestem studentem).",
+}
 
 # Angielskie etykiety w strukturach Bunpro ("Noun + だ", "Verb[ます] + ...").
 _STRUCTURE_TERMS = {
@@ -101,16 +120,18 @@ class BunproPoint:
     explanation_en: str = ""
     examples: list[dict] = field(default_factory=list)  # {"jp","kana","en","pl"}
     polish_meaning: str = ""
-    polish_explanation: str = ""
 
     def to_grammar_entry(self) -> dict:
-        """Konwertuje do formatu data/grammar/*.json."""
+        """Konwertuje do formatu data/grammar/imported/*.json."""
         return {
             "id": self.slug,
             "title": self._build_title(),
+            "pattern": self.japanese,
             "structure": self.structure,
             "meaning": self.polish_meaning or self.english_meaning,
-            "explanation": self.polish_explanation or self.explanation_en,
+            "meaning_en": self.english_meaning,
+            "explanation": "",  # polskie objasnienie powstaje przy otwarciu punktu
+            "explanation_en": self.explanation_en,
             "examples": self.examples,
             "bunpro_url": self.full_url or BUNPRO_DETAIL_URL_TPL.format(slug=quote(self.slug)),
             "lesson": self.lesson,
@@ -131,7 +152,7 @@ class BunproPoint:
 def _page_props(page_html: str) -> dict:
     m = _NEXT_DATA_RE.search(page_html)
     if not m:
-        raise BunproFormatError("Bunpro: brak danych __NEXT_DATA__ - strona zmienila format")
+        raise BunproFormatError("Bunpro: brak danych __NEXT_DATA__ - strona zmieniła format")
     return json.loads(m.group(1)).get("props", {}).get("pageProps", {})
 
 
@@ -249,26 +270,26 @@ class BunproImporter:
 
     def _require_deepl(self) -> DeepLClient:
         if self.deepl is None:
-            raise RuntimeError("Brak DEEPL_API_KEY w .env - wlacz 'bez tlumaczenia'.")
+            raise RuntimeError("Brak DEEPL_API_KEY w .env - włącz 'bez tłumaczenia'.")
         return self.deepl
 
     def fetch_listing(self) -> list[BunproPoint]:
         """Pobiera liste punktow N5..N1 z Bunpro."""
-        log.info("Bunpro: pobieram liste z %s", self._listing_url)
+        log.info("Bunpro: pobieram listę z %s", self._listing_url)
         points = _parse_listing(self._get_props(self._listing_url))
         if not points:
-            raise BunproFormatError("Bunpro: lista punktow jest pusta - strona zmienila format")
-        log.info("Bunpro: znaleziono %d punktow", len(points))
+            raise BunproFormatError("Bunpro: lista punktów jest pusta - strona zmieniła format")
+        log.info("Bunpro: znaleziono %d punktów", len(points))
         return points
 
     def fetch_detail(self, point: BunproPoint) -> None:
         """Dociaga strukture, objasnienie i zdania przykladowe danego punktu."""
         url = point.full_url or BUNPRO_DETAIL_URL_TPL.format(slug=quote(point.slug))
-        log.debug("Bunpro: pobieram szczegoly %s", point.japanese)
+        log.debug("Bunpro: pobieram szczegóły %s", point.japanese)
         try:
             props = self._get_props(url)
         except (requests.RequestException, BunproFormatError) as exc:
-            log.warning("Bunpro: nie udalo sie pobrac %s -> %s", url, exc)
+            log.warning("Bunpro: nie udało się pobrać %s -> %s", url, exc)
             return
         point.structure, point.explanation_en, point.examples = _parse_detail(props)
 
@@ -276,7 +297,7 @@ class BunproImporter:
         """Tlumaczy krotkie znaczenie kazdego punktu na polski (DeepL z kontekstem)."""
         deepl = self._require_deepl()
         todo = [p for p in points if p.english_meaning and not p.polish_meaning]
-        log.info("DeepL: tlumacze %d krotkich opisow gramatyki", len(todo))
+        log.info("DeepL: tłumaczę %d krótkich opisów gramatyki", len(todo))
         for p in todo:
             ctx = (
                 f"{GRAMMAR_TRANSLATION_CONTEXT} "
@@ -287,23 +308,34 @@ class BunproImporter:
                 p.english_meaning, source_lang="EN", context=ctx
             ).strip()
 
-    def translate_details(self, points: list[BunproPoint]) -> None:
-        """Tlumaczy objasnienie i zdania przykladowe na polski (DeepL z kontekstem)."""
-        deepl = self._require_deepl()
-        for p in points:
-            if p.explanation_en and not p.polish_explanation:
-                p.polish_explanation = deepl.translate_one(
-                    p.explanation_en, source_lang="EN", context=EXPLANATION_CONTEXT
-                ).strip()
-            for e in p.examples:
-                if not e.get("en") or e.get("pl"):
-                    continue
-                ctx = (
-                    f"{EXPLANATION_CONTEXT} "
-                    f"Example sentence (keep Japanese as-is): {e.get('jp', '')}. "
-                    "Translate only the English gloss line to Polish."
-                )
-                e["pl"] = deepl.translate_one(e["en"], source_lang="EN", context=ctx).strip()
+
+def translate_for_view(
+    point: GrammarPoint,
+    deepl: DeepLClient,
+    speaker_gender: str = "female",
+) -> tuple[str, list[str]]:
+    """Polskie objasnienie i tlumaczenia zdan punktu do wyswietlenia.
+
+    Tlumaczy tylko brakujace teksty (jedno zapytanie na objasnienie, jedno na
+    wszystkie zdania); wynik zostaje w cache DeepL, wiec kolejne otwarcie jest
+    natychmiastowe. Zwraca (objasnienie, [tlumaczenie zdania i]).
+    """
+    explanation = point.explanation
+    if not explanation and point.explanation_en:
+        explanation = deepl.translate_one(
+            point.explanation_en, source_lang="EN", context=EXPLANATION_CONTEXT
+        ).strip()
+
+    translations = [ex.pl for ex in point.examples]
+    missing = [i for i, ex in enumerate(point.examples) if not ex.pl and ex.en]
+    if missing:
+        context = f"{EXAMPLE_CONTEXT} {SPEAKER_HINTS.get(speaker_gender, SPEAKER_HINTS['female'])}"
+        polish = deepl.translate_many(
+            [point.examples[i].en for i in missing], source_lang="EN", context=context
+        )
+        for i, text in zip(missing, polish):
+            translations[i] = text.strip()
+    return explanation, translations
 
 
 def collect_points(
@@ -314,10 +346,10 @@ def collect_points(
     details: bool = False,
     translate: bool = True,
 ) -> list[BunproPoint]:
-    """Caly przebieg importu bez zapisu: lista -> filtr -> limit -> tlumaczenia -> detale."""
+    """Caly przebieg importu bez zapisu: lista -> filtr -> limit -> znaczenia PL -> detale."""
     levels = list(levels)
     points = [p for p in importer.fetch_listing() if p.level in levels]
-    log.info("Po filtrze poziomow (%s): %d", ",".join(levels), len(points))
+    log.info("Po filtrze poziomów (%s): %d", ",".join(levels), len(points))
 
     if limit:
         by_level: dict[str, list[BunproPoint]] = {}
@@ -330,14 +362,11 @@ def collect_points(
         importer.translate_meanings(points)
 
     if details:
-        log.info("Pobieram szczegoly dla %d punktow (~1s/req)...", len(points))
+        log.info("Pobieram szczegóły dla %d punktów (~1s/req)...", len(points))
         for idx, p in enumerate(points, 1):
             importer.fetch_detail(p)
             if idx % 25 == 0:
-                log.info("  szczegoly: %d/%d", idx, len(points))
-        if translate:
-            log.info("Tlumacze objasnienia i przyklady DeepL-em...")
-            importer.translate_details(points)
+                log.info("  szczegóły: %d/%d", idx, len(points))
 
     return points
 
@@ -347,7 +376,8 @@ def merge_into_grammar_files(
     grammar_dir: Path,
     overwrite: bool = False,
 ) -> dict[str, int]:
-    """Zapisuje punkty do data/grammar/{level}.json. Mergeuje po `id` z istniejacymi."""
+    """Zapisuje punkty do {grammar_dir}/imported/{level}.json. Mergeuje po `id`."""
+    grammar_dir = grammar_dir / IMPORTED_SUBDIR
     grammar_dir.mkdir(parents=True, exist_ok=True)
     by_level: dict[str, list[BunproPoint]] = {lvl: [] for lvl in JLPT_LEVELS}
     for p in points:
@@ -382,12 +412,12 @@ def merge_into_grammar_files(
                 stats["kept"] += 1
 
         data["level"] = lvl
-        # Reczne punkty (bez "order") na poczatku, potem kolejnosc nauki Bunpro.
+        data["source"] = "Bunpro (import do użytku własnego - nie publikować)"
         data["points"] = sorted(
             existing_by_id.values(),
             key=lambda e: (e.get("order", 0), e.get("id", "")),
         )
         path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-        log.info("Zapisano %d punktow do %s", len(data["points"]), path.name)
+        log.info("Zapisano %d punktów do %s", len(data["points"]), path.name)
 
     return stats

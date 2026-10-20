@@ -12,6 +12,7 @@ import sys
 import webbrowser
 from threading import Timer
 
+from japanese_app.console import setup_console
 from japanese_app.web import create_app
 
 
@@ -23,14 +24,15 @@ def _open_browser(url: str) -> None:
 
 
 def main() -> int:
+    setup_console()
     app = create_app()
     cfg = app.config["CFG"]
     url = f"http://{cfg.flask_host}:{cfg.flask_port}/"
     print()
     print("=" * 60)
-    print(f"  Japanese App startuje na {url}")
+    print(f"  Twoja nauka japońskiego startuje na {url}")
     if not cfg.translator_enabled:
-        print("  (Translator wylaczony - brak tokenow w .env)")
+        print("  (Translator wyłączony - brak tokenów w .env)")
     print("=" * 60)
     print()
 

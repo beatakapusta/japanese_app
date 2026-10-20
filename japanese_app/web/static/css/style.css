@@ -16,3 +16,23 @@ body { font-family: 'Inter', system-ui, sans-serif; }
 #logs::-webkit-scrollbar { width: 8px; }
 #logs::-webkit-scrollbar-track { background: #1e293b; }
 #logs::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+
+/* Postep WaniKani w przykladach: furigana tylko nad nieznanymi kanji. */
+/* Kanji w przykladach: czytanie schowane, pokazuje sie po kliknieciu w znak.
+   visibility zamiast display - miejsce na czytanie zostaje, tekst nie skacze. */
+ruby.wk-kanji {
+  ruby-position: over;
+  cursor: pointer;
+  border-radius: 0.2em;
+}
+ruby.wk-kanji:hover,
+ruby.wk-kanji:focus-visible { background: #fdf2f8; outline: none; }
+ruby.wk-kanji rt {
+  visibility: hidden;
+  font-size: 0.5em;
+  color: #b45309;
+  letter-spacing: 0;
+}
+ruby.wk-kanji.show rt { visibility: visible; }
+ruby.wk-unknown { border-bottom: 2px dotted #f59e0b; }
+ruby.wk-known { color: #047857; }

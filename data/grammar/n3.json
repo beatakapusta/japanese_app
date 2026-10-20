@@ -1,88 +1,88 @@
 {
   "level": "N3",
-  "source": "Curated starter set - mozesz dopisywac wlasne punkty",
+  "source": "Curated starter set - możesz dopisywać własne punkty",
   "points": [
     {
       "id": "n3-001",
       "title": "~ばかり (tylko / dopiero co)",
       "structure": "Rzeczownik + ばかり | Czasownik (-ta) + ばかり",
-      "meaning": "'Tylko', 'sama...' albo 'dopiero co' (zaleznie od formy poprzedzajacej).",
-      "explanation": "Po rzeczowniku: 'tylko, same' (z odcieniem zniecierpliwienia, np. 漫画ばかり読む 'czytam tylko mange'). Po czasowniku w formie -ta: 'dopiero co cos zrobil/-am' (np. 食べたばかり 'wlasnie zjadlam'). Inne formy: ~ばかりでなく ('nie tylko'), ~ばかりに ('tylko dlatego, ze').",
+      "meaning": "'Tylko', 'sama...' albo 'dopiero co' (zależnie od formy poprzedzającej).",
+      "explanation": "Po rzeczowniku: 'tylko, same' (z odcieniem zniecierpliwienia, np. 漫画ばかり読む 'czytam tylko mangę'). Po czasowniku w formie -ta: 'dopiero co coś zrobił/-am' (np. 食べたばかり 'właśnie zjadłam'). Inne formy: ~ばかりでなく ('nie tylko'), ~ばかりに ('tylko dlatego, że').",
       "examples": [
-        {"jp": "彼はゲームばかりしている。", "kana": "かれはゲームばかりしている。", "pl": "On ciagle tylko gra w gry."},
-        {"jp": "今、ご飯を食べたばかりです。", "kana": "いま、ごはんをたべたばかりです。", "pl": "Wlasnie skonczylem jesc."}
+        {"jp": "彼はゲームばかりしている。", "kana": "かれはゲームばかりしている。", "pl": "On ciągle tylko gra w gry."},
+        {"jp": "今、ご飯を食べたばかりです。", "kana": "いま、ごはんをたべたばかりです。", "pl": "Właśnie skończyłam jeść."}
       ],
       "bunpro_url": "https://bunpro.jp/grammar_points/-bakari"
     },
     {
       "id": "n3-002",
-      "title": "~らしい (wyglada na / podobno)",
-      "structure": "Rzeczownik / forma slownikowa + らしい",
-      "meaning": "'Wyglada na to, ze...', 'podobno', a takze 'typowy/-a dla...'",
-      "explanation": "Z rzeczownikiem: 'jak na typowego/-a...' (np. 男らしい - 'meski, jak na faceta'). Po formach predykatywnych: 'wnioskuje z tego, co slysze/widze, ze...'. Mniej pewne niz そうだ (hearsay). Czesto wymienne z ようだ, ale らしい odnosi sie bardziej do informacji z zewnatrz.",
+      "title": "~らしい (wygląda na / podobno)",
+      "structure": "Rzeczownik / forma słownikowa + らしい",
+      "meaning": "'Wygląda na to, że...', 'podobno', a także 'typowy/-a dla...'",
+      "explanation": "Z rzeczownikiem: 'jak na typowego/-ą...' (np. 男らしい - 'męski, jak na faceta'). Po formach predykatywnych: 'wnioskuję z tego, co słyszę/widzę, że...'. Mniej pewne niż そうだ (hearsay). Często wymienne z ようだ, ale らしい odnosi się bardziej do informacji z zewnątrz.",
       "examples": [
         {"jp": "彼は来ないらしい。", "kana": "かれはこないらしい。", "pl": "Podobno on nie przyjdzie."},
-        {"jp": "学生らしい行動をしてください。", "kana": "がくせいらしいこうどうをしてください。", "pl": "Zachowuj sie jak (przystaje na) student."}
+        {"jp": "学生らしい行動をしてください。", "kana": "がくせいらしいこうどうをしてください。", "pl": "Zachowuj się jak (przystaje na) student."}
       ],
       "bunpro_url": "https://bunpro.jp/grammar_points/-rashii"
     },
     {
       "id": "n3-003",
-      "title": "~わけではない (to nie znaczy, ze)",
-      "structure": "Forma slownikowa + わけではない",
-      "meaning": "'Nie jest tak, ze...', 'to wcale nie znaczy, ze...'",
-      "explanation": "Lagodne, czesciowe zaprzeczenie - czyli prostowanie blednego wniosku rozmowcy. Forma uprzejma: ~わけではありません. Pokrewne: ~わけがない ('nie ma mowy, zeby'), ~わけにはいかない ('nie moge sobie pozwolic, zeby').",
+      "title": "~わけではない (to nie znaczy, że)",
+      "structure": "Forma słownikowa + わけではない",
+      "meaning": "'Nie jest tak, że...', 'to wcale nie znaczy, że...'",
+      "explanation": "Łagodne, częściowe zaprzeczenie - czyli prostowanie błędnego wniosku rozmówcy. Forma uprzejma: ~わけではありません. Pokrewne: ~わけがない ('nie ma mowy, żeby'), ~わけにはいかない ('nie mogę sobie pozwolić, żeby').",
       "examples": [
-        {"jp": "嫌いなわけではないが、あまり食べない。", "kana": "きらいなわけではないが、あまりたべない。", "pl": "Nie zeby mi nie smakowalo, ale rzadko to jem."},
-        {"jp": "全部知っているわけではない。", "kana": "ぜんぶしっているわけではない。", "pl": "Nie zeby wiedziec wszystko."}
+        {"jp": "嫌いなわけではないが、あまり食べない。", "kana": "きらいなわけではないが、あまりたべない。", "pl": "Nie żeby mi nie smakowało, ale rzadko to jem."},
+        {"jp": "全部知っているわけではない。", "kana": "ぜんぶしっているわけではない。", "pl": "Nie żeby wiedzieć wszystko."}
       ],
       "bunpro_url": "https://bunpro.jp/grammar_points/-wakedehanai"
     },
     {
       "id": "n3-004",
-      "title": "~うちに (dopoki / podczas gdy)",
-      "structure": "Forma slownikowa + うちに",
-      "meaning": "'Dopoki', 'zanim', 'podczas gdy' - okno czasowe, w ktorym warto cos zrobic.",
-      "explanation": "Czesto z odcieniem 'lepiej zrobic to teraz, dopoki sytuacja na to pozwala'. Z forma negatywna ~ないうちに = 'zanim cos sie wydarzy'. Z forma -te iru / przymiotnikiem mozliwa jest tez interpretacja zmiany ('w trakcie czego nieswiadomie sie cos stalo').",
+      "title": "~うちに (dopóki / podczas gdy)",
+      "structure": "Forma słownikowa + うちに",
+      "meaning": "'Dopóki', 'zanim', 'podczas gdy' - okno czasowe, w którym warto coś zrobić.",
+      "explanation": "Często z odcieniem 'lepiej zrobić to teraz, dopóki sytuacja na to pozwala'. Z formą negatywną ~ないうちに = 'zanim coś się wydarzy'. Z formą -te iru / przymiotnikiem możliwa jest też interpretacja zmiany ('w trakcie czego nieświadomie się coś stało').",
       "examples": [
-        {"jp": "若いうちに勉強しろ。", "kana": "わかいうちにべんきょうしろ。", "pl": "Ucz sie, dopoki jestes mlody."},
-        {"jp": "暗くならないうちに帰ろう。", "kana": "くらくならないうちにかえろう。", "pl": "Wracajmy, zanim zrobi sie ciemno."}
+        {"jp": "若いうちに勉強しろ。", "kana": "わかいうちにべんきょうしろ。", "pl": "Ucz się, dopóki jesteś młody."},
+        {"jp": "暗くならないうちに帰ろう。", "kana": "くらくならないうちにかえろう。", "pl": "Wracajmy, zanim zrobi się ciemno."}
       ],
       "bunpro_url": "https://bunpro.jp/grammar_points/-uchini"
     },
     {
       "id": "n3-005",
-      "title": "~ても (nawet jesli / mimo ze)",
+      "title": "~ても (nawet jeśli / mimo że)",
       "structure": "Czasownik-te / przymiotnik-kute / rzeczownik-de + も",
-      "meaning": "'Nawet jesli...', 'choc...', 'pomimo, ze...'",
-      "explanation": "Tworzy zdanie warunkowe ze sprzeciwem - czynnosc po ても zachodzi mimo warunku. Z pytajnikami (なに, だれ, どこ + ても) oznacza 'cokolwiek/ktokolwiek/gdziekolwiek'. Wzmocnione formy: ~としても, ~たとしても.",
+      "meaning": "'Nawet jeśli...', 'choć...', 'pomimo, że...'",
+      "explanation": "Tworzy zdanie warunkowe ze sprzeciwem - czynność po ても zachodzi mimo warunku. Z pytajnikami (なに, だれ, どこ + ても) oznacza 'cokolwiek/ktokolwiek/gdziekolwiek'. Wzmocnione formy: ~としても, ~たとしても.",
       "examples": [
-        {"jp": "雨が降っても行きます。", "kana": "あめがふってもいきます。", "pl": "Pojde, nawet jesli bedzie padac."},
-        {"jp": "何があっても諦めない。", "kana": "なにがあってもあきらめない。", "pl": "Cokolwiek by sie stalo, nie poddam sie."}
+        {"jp": "雨が降っても行きます。", "kana": "あめがふってもいきます。", "pl": "Pójdę, nawet jeśli będzie padać."},
+        {"jp": "何があっても諦めない。", "kana": "なにがあってもあきらめない。", "pl": "Cokolwiek by się stało, nie poddam się."}
       ],
       "bunpro_url": "https://bunpro.jp/grammar_points/-temo"
     },
     {
       "id": "n3-006",
-      "title": "~による / によって (zaleznie od / przez)",
+      "title": "~による / によって (zależnie od / przez)",
       "structure": "Rzeczownik + による / によって",
-      "meaning": "'Zaleznie od...', 'na skutek...', 'przez...' (sprawca w stronie biernej).",
-      "explanation": "(1) Zaleznosc: '~ niesie ze soba zmiane' (np. 国によって違う - 'rozni sie zaleznie od kraju'). (2) Przyczyna/sposob: 'z powodu' (火事による損害). (3) Sprawca w stronie biernej: 'przez' (~によって書かれた - 'napisane przez'). Wariant ~によると ('wedlug').",
+      "meaning": "'Zależnie od...', 'na skutek...', 'przez...' (sprawca w stronie biernej).",
+      "explanation": "(1) Zależność: '~ niesie ze sobą zmianę' (np. 国によって違う - 'różni się zależnie od kraju'). (2) Przyczyna/sposób: 'z powodu' (火事による損害). (3) Sprawca w stronie biernej: 'przez' (~によって書かれた - 'napisane przez'). Wariant ~によると ('według').",
       "examples": [
-        {"jp": "国によって文化が違う。", "kana": "くにによってぶんかがちがう。", "pl": "Kultura rozni sie zaleznie od kraju."},
-        {"jp": "天気によって決めよう。", "kana": "てんきによってきめよう。", "pl": "Zadecydujmy zaleznie od pogody."}
+        {"jp": "国によって文化が違う。", "kana": "くにによってぶんかがちがう。", "pl": "Kultura różni się zależnie od kraju."},
+        {"jp": "天気によって決めよう。", "kana": "てんきによってきめよう。", "pl": "Zadecydujmy zależnie od pogody."}
       ],
       "bunpro_url": "https://bunpro.jp/grammar_points/-niyoru"
     },
     {
       "id": "n3-007",
       "title": "~ば~ほど (im bardziej, tym bardziej)",
-      "structure": "Forma -ba + ta sama forma slownikowa + ほど",
-      "meaning": "Wyraza proporcjonalna zaleznosc - 'im wiecej..., tym bardziej...'.",
-      "explanation": "Konstrukcja podwojna - laczy forme warunkowa -ba z ta sama leksema w ほど. Z przymiotnikami-na: ~であればあるほど lub ~なほど. Bardzo czesta w opisach, narracji.",
+      "structure": "Forma -ba + ta sama forma słownikowa + ほど",
+      "meaning": "Wyraża proporcjonalną zależność - 'im więcej..., tym bardziej...'.",
+      "explanation": "Konstrukcja podwójna - łączy formę warunkową -ba z tą samą leksemą w ほど. Z przymiotnikami-na: ~であればあるほど lub ~なほど. Bardzo częsta w opisach, narracji.",
       "examples": [
-        {"jp": "勉強すればするほど面白くなる。", "kana": "べんきょうすればするほどおもしろくなる。", "pl": "Im wiecej sie ucze, tym bardziej mnie to wciaga."},
-        {"jp": "値段が高ければ高いほどいい。", "kana": "ねだんがたかければたかいほどいい。", "pl": "Im drozsze, tym lepsze."}
+        {"jp": "勉強すればするほど面白くなる。", "kana": "べんきょうすればするほどおもしろくなる。", "pl": "Im więcej się uczę, tym bardziej mnie to wciąga."},
+        {"jp": "値段が高ければ高いほどいい。", "kana": "ねだんがたかければたかいほどいい。", "pl": "Im droższe, tym lepsze."}
       ],
       "bunpro_url": "https://bunpro.jp/grammar_points/-bahodo"
     },
@@ -90,22 +90,22 @@
       "id": "n3-008",
       "title": "~として (jako)",
       "structure": "Rzeczownik + として",
-      "meaning": "'Jako', 'w roli...' - okreslenie roli/statusu.",
-      "explanation": "Wprowadza role, perspektywe lub kategorie. Wzmocnione formy: ~としては ('jak na...'), ~としても ('nawet jako...'). Pokrewne ~とすれば / ~としたら ('zakladajac, ze...').",
+      "meaning": "'Jako', 'w roli...' - określenie roli/statusu.",
+      "explanation": "Wprowadza rolę, perspektywę lub kategorię. Wzmocnione formy: ~としては ('jak na...'), ~としても ('nawet jako...'). Pokrewne ~とすれば / ~としたら ('zakładając, że...').",
       "examples": [
-        {"jp": "留学生として日本に来た。", "kana": "りゅうがくせいとしてにほんにきた。", "pl": "Przyjechalem do Japonii jako student wymiany."},
-        {"jp": "趣味として絵を描く。", "kana": "しゅみとしてえをかく。", "pl": "Maluje jako hobby."}
+        {"jp": "留学生として日本に来た。", "kana": "りゅうがくせいとしてにほんにきた。", "pl": "Przyjechałam do Japonii jako studentka wymiany."},
+        {"jp": "趣味として絵を描く。", "kana": "しゅみとしてえをかく。", "pl": "Maluję jako hobby."}
       ],
       "bunpro_url": "https://bunpro.jp/grammar_points/-toshite"
     },
     {
       "id": "n3-009",
-      "title": "~に違いない (z pewnoscia)",
-      "structure": "Forma slownikowa + に違いない",
-      "meaning": "'Na pewno', 'z cala pewnoscia...', 'nie ma watpliwosci, ze...'",
-      "explanation": "Wyraza silne przekonanie mowiacego (oparte na dowodach lub intuicji). Forma uprzejma: ~に違いありません. Pokrewne: ~に決まっている (rownie mocne), ~はずだ (slabsze, oparte na logicznym wnioskowaniu).",
+      "title": "~に違いない (z pewnością)",
+      "structure": "Forma słownikowa + に違いない",
+      "meaning": "'Na pewno', 'z całą pewnością...', 'nie ma wątpliwości, że...'",
+      "explanation": "Wyraża silne przekonanie mówiącego (oparte na dowodach lub intuicji). Forma uprzejma: ~に違いありません. Pokrewne: ~に決まっている (równie mocne), ~はずだ (słabsze, oparte na logicznym wnioskowaniu).",
       "examples": [
-        {"jp": "彼は嘘をついているに違いない。", "kana": "かれはうそをついているにちがいない。", "pl": "On na pewno klamie."},
+        {"jp": "彼は嘘をついているに違いない。", "kana": "かれはうそをついているにちがいない。", "pl": "On na pewno kłamie."},
         {"jp": "あれは田中さんに違いない。", "kana": "あれはたなかさんにちがいない。", "pl": "To na pewno pan Tanaka."}
       ],
       "bunpro_url": "https://bunpro.jp/grammar_points/-nichigainai"
@@ -113,12 +113,12 @@
     {
       "id": "n3-010",
       "title": "~ようにする / ~ようになる",
-      "structure": "Forma slownikowa + ようにする / ようになる",
-      "meaning": "'Staram sie cos robic' / 'doszlo do tego, ze potrafie/robie...'",
-      "explanation": "~ようにする: swiadome staranie sie - 'zaczynam sie pilnowac, zeby...'. ~ようになる: zmiana stanu/zdolnosci, czesto z czasownikiem potencjalnym ('osiagnalem stan, w ktorym mozna/robie...'). Rozumiana jako naturalny lub stopniowy proces.",
+      "structure": "Forma słownikowa + ようにする / ようになる",
+      "meaning": "'Staram się coś robić' / 'doszło do tego, że potrafię/robię...'",
+      "explanation": "~ようにする: świadome staranie się - 'zaczynam się pilnować, żeby...'. ~ようになる: zmiana stanu/zdolności, często z czasownikiem potencjalnym ('osiągnęłam stan, w którym mogę/robię...'). Rozumiana jako naturalny lub stopniowy proces.",
       "examples": [
-        {"jp": "毎朝走るようにしている。", "kana": "まいあさはしるようにしている。", "pl": "Staram sie biegac co rano."},
-        {"jp": "日本語が話せるようになった。", "kana": "にほんごがはなせるようになった。", "pl": "Doszedlem do tego, ze potrafie mowic po japonsku."}
+        {"jp": "毎朝走るようにしている。", "kana": "まいあさはしるようにしている。", "pl": "Staram się biegać co rano."},
+        {"jp": "日本語が話せるようになった。", "kana": "にほんごがはなせるようになった。", "pl": "Doszłam do tego, że potrafię mówić po japońsku."}
       ],
       "bunpro_url": "https://bunpro.jp/grammar_points/-younisuru"
     }

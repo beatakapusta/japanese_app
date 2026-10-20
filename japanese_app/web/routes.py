@@ -15,11 +15,14 @@ from flask import (
 
 from ..config import JLPT_LEVELS
 from ..grammar import GrammarService
+from ..grammar_importer import translate_for_view
 from ..grammar_runner import GrammarRunner
 from ..jisho import JishoClient, polish_jisho_search_entries, polish_kanjiapi_meanings
 from ..kanji import KanjiService
+from ..recommend import MODE_SENTENCES, READABILITY_MODES, readability_by_id, recommend
 from ..translator import parse_levels
 from ..translator_runner import TranslatorRunner
+from ..wk_progress import WaniKaniProgress
 
 
 def _grammar() -> GrammarService:
@@ -42,6 +45,27 @@ def _grammar_runner() -> GrammarRunner:
     return current_app.config["GRAMMAR_RUNNER"]
 
 
+def _wk() -> WaniKaniProgress:
+    return current_app.config["WK_PROGRESS"]
+
+
+READABILITY_COOKIE = "czytelnosc"
+
+
+def readability_mode() -> str:
+    """Tryb czytelnosci gramatyki wybrany w "Moim planie" (ciasteczko)."""
+    mode = request.cookies.get(READABILITY_COOKIE, MODE_SENTENCES)
+    return mode if mode in READABILITY_MODES else MODE_SENTENCES
+
+
+def _safe_next(default_endpoint: str = "home") -> str:
+    """Adres powrotu z formularza - tylko sciezki lokalne, bez przekierowan na inne domeny."""
+    next_url = request.form.get("next", "")
+    if not next_url.startswith("/") or next_url.startswith("//"):
+        return url_for(default_endpoint)
+    return next_url
+
+
 def _validate_level(level: str) -> str:
     upper = level.upper()
     if upper not in JLPT_LEVELS:
@@ -53,12 +77,29 @@ def register_routes(app: Flask) -> None:
     @app.route("/")
     def home():
         grammar_stats = _grammar().stats()
-        kanji_counts = {lvl: len(_kanji().list_for_level(lvl)) for lvl in JLPT_LEVELS}
+        kanji_by_level = {lvl: _kanji().list_for_level(lvl) for lvl in JLPT_LEVELS}
         return render_template(
             "index.html",
             grammar_stats=grammar_stats,
-            kanji_counts=kanji_counts,
+            kanji_counts={lvl: len(k) for lvl, k in kanji_by_level.items()},
+            kanji_summaries={lvl: _wk().summary(k) for lvl, k in kanji_by_level.items()},
+            recs=recommend(_grammar(), _kanji(), _wk(), readability_mode()),
+            wk_state=_wk().public_state(),
+            known_kanji=_wk().known_total(),
         )
+
+    @app.route("/plan")
+    def plan():
+        return render_template(
+            "plan.html", recs=recommend(_grammar(), _kanji(), _wk(), readability_mode())
+        )
+
+    @app.route("/plan/tryb/<mode>", methods=["POST"])
+    def set_readability_mode(mode: str):
+        response = redirect(_safe_next("plan"))
+        if mode in READABILITY_MODES:
+            response.set_cookie(READABILITY_COOKIE, mode, max_age=365 * 86400, samesite="Lax")
+        return response
 
     @app.route("/jlpt/<level>")
     def jlpt_overview(level: str):
@@ -70,13 +111,19 @@ def register_routes(app: Flask) -> None:
             level=level,
             grammar=grammar,
             kanji_list=kanji_list,
+            kanji_summary=_wk().summary(kanji_list),
         )
 
     @app.route("/jlpt/<level>/kanji")
     def kanji_list(level: str):
         level = _validate_level(level)
         kanji = _kanji().list_for_level(level)
-        return render_template("kanji_list.html", level=level, kanji=kanji)
+        return render_template(
+            "kanji_list.html",
+            level=level,
+            kanji=kanji,
+            kanji_summary=_wk().summary(kanji),
+        )
 
     @app.route("/kanji/<path:character>")
     def kanji_detail(character: str):
@@ -95,13 +142,21 @@ def register_routes(app: Flask) -> None:
             character=character,
             details=details,
             examples=examples,
+            wk_kanji=_wk().get(character),
+            jlpt_level=_kanji().jlpt_level(character),
         )
 
     @app.route("/jlpt/<level>/grammar")
     def grammar_list(level: str):
         level = _validate_level(level)
         grammar = _grammar().by_level(level)
-        return render_template("grammar_list.html", level=level, grammar=grammar)
+        return render_template(
+            "grammar_list.html",
+            level=level,
+            grammar=grammar,
+            groups=_grammar().grouped(level),
+            readability=readability_by_id(grammar, _wk(), readability_mode()),
+        )
 
     @app.route("/jlpt/<level>/grammar/<path:point_id>")
     def grammar_detail(level: str, point_id: str):
@@ -109,7 +164,46 @@ def register_routes(app: Flask) -> None:
         point = _grammar().get(level, point_id)
         if not point:
             abort(404)
-        return render_template("grammar_detail.html", level=level, point=point)
+        # Punkty z Bunpro: polskie objasnienie i zdania tlumaczymy przy otwarciu (cache DeepL).
+        explanation = point.explanation
+        translations = [ex.pl for ex in point.examples]
+        translation_error = ""
+        deepl = current_app.config.get("DEEPL")
+        needs_translation = (not explanation and point.explanation_en) or any(
+            not ex.pl and ex.en for ex in point.examples
+        )
+        if deepl and needs_translation:
+            try:
+                explanation, translations = translate_for_view(
+                    point, deepl, current_app.config["CFG"].speaker_gender
+                )
+            except Exception as exc:  # noqa: BLE001
+                translation_error = str(exc)
+        wk = _wk()
+        examples = [
+            (
+                ex,
+                wk.annotate(ex.jp, ex.kana),
+                translations[i] or ex.en,
+                bool(translations[i]),
+            )
+            for i, ex in enumerate(point.examples)
+        ]
+        prev_point, next_point, position, total = _grammar().neighbors(level, point_id)
+        return render_template(
+            "grammar_detail.html",
+            level=level,
+            point=point,
+            prev_point=prev_point,
+            next_point=next_point,
+            position=position,
+            total=total,
+            explanation=explanation or point.explanation_en,
+            explanation_is_english=not explanation and bool(point.explanation_en),
+            translation_error=translation_error,
+            examples=examples,
+            kanji_summary=wk.summary_for_texts([ex.jp for ex in point.examples]),
+        )
 
     @app.route("/search")
     def search():
@@ -149,7 +243,7 @@ def register_routes(app: Flask) -> None:
             try:
                 levels = parse_levels(request.form.get("levels", ""))
             except ValueError as exc:
-                flash(f"Bledny zapis poziomow: {exc}", "error")
+                flash(f"Błędny zapis poziomów: {exc}", "error")
                 return redirect(url_for("translator"))
 
             types_raw = request.form.getlist("types") or [
@@ -193,6 +287,7 @@ def register_routes(app: Flask) -> None:
             translator_enabled=cfg.translator_enabled,
             target_lang=cfg.target_lang,
             last_job=last_job,
+            current_level=_wk().public_state()["user_level"],
         )
 
     @app.route("/translator/jobs/<job_id>")
@@ -207,7 +302,8 @@ def register_routes(app: Flask) -> None:
         job = _runner().get(job_id)
         if not job:
             return jsonify({"error": "not_found"}), 404
-        return jsonify(job.public_state())
+        since = _parse_int(request.args.get("since", "")) or 0
+        return jsonify(job.public_state(items_since=since))
 
     @app.route("/grammar/import", methods=["GET", "POST"])
     def grammar_import():
@@ -256,12 +352,24 @@ def register_routes(app: Flask) -> None:
             return jsonify({"error": "not_found"}), 404
         return jsonify(job.public_state())
 
+    @app.route("/wanikani/refresh", methods=["POST"])
+    def wanikani_refresh():
+        if _wk().refresh_async():
+            flash("Pobieram Twój postęp z WaniKani - strona odświeży się sama.", "info")
+        elif not _wk().enabled:
+            flash("Brakuje WANIKANI_API_TOKEN w .env", "error")
+        return redirect(_safe_next())
+
+    @app.route("/api/wanikani/status")
+    def wanikani_status_api():
+        return jsonify(_wk().public_state())
+
     @app.route("/grammar/reload", methods=["POST"])
     def grammar_reload():
         """Po imporcie - czysci cache GrammarService zeby zobaczyc nowe wpisy."""
         gs: GrammarService = current_app.config["GRAMMAR"]
         gs.reload()
-        flash("Gramatyka przeladowana z dysku.", "info")
+        flash("Gramatyka przeładowana z dysku.", "info")
         return redirect(url_for("grammar_import"))
 
 

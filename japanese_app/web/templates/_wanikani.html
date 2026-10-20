@@ -1,0 +1,167 @@
+{# Wspolne elementy postepu WaniKani. Uzycie: {% import "_wanikani.html" as wkui with context %} #}
+
+{% set TILE_CLASSES = {
+    'known': 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100',
+    'apprentice': 'bg-pink-50 border-pink-300 text-pink-700 hover:bg-pink-100',
+    'lesson': 'bg-sky-50 border-sky-300 text-sky-800 hover:bg-sky-100',
+    'locked': 'bg-white border-slate-200 text-slate-400 hover:bg-slate-50',
+    'not_in_wk': 'bg-white border-dashed border-slate-300 text-slate-500 hover:bg-slate-50',
+} %}
+{% set DOT_CLASSES = {
+    'known': 'bg-emerald-400',
+    'apprentice': 'bg-pink-400',
+    'lesson': 'bg-sky-400',
+    'locked': 'bg-slate-300',
+    'not_in_wk': 'border border-dashed border-slate-400',
+} %}
+
+{% macro kanji_tile(ch, size_classes) %}
+  {% set kp = wk_progress.get(ch) %}
+  {% set st = wk_progress.status(ch) %}
+  <a href="{{ url_for('kanji_detail', character=ch) }}"
+     {% if kp %}title="WaniKani poz. {{ kp.level }} · {{ kp.stage_name }}"
+     {% elif st == 'not_in_wk' %}title="Tego kanji nie ma w WaniKani"{% endif %}
+     class="aspect-square flex items-center justify-center font-jp rounded-md border transition hover:shadow {{ size_classes }}
+            {{ TILE_CLASSES.get(st, 'bg-white border-slate-200 hover:bg-sakura-100') }}">
+    {{ ch }}
+  </a>
+{% endmacro %}
+
+{% macro status_bar() %}
+  {% set s = wk_progress.public_state() %}
+  <div id="wk-status" class="mb-4 text-sm flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-600">
+    {% if not s.enabled %}
+      <span>Dodaj <code>WANIKANI_API_TOKEN</code> do <code>.env</code>, żeby widzieć tu swój postęp z WaniKani.</span>
+    {% elif s.refreshing %}
+      <span>Pobieram Twój postęp z WaniKani… strona odświeży się sama.</span>
+      <script>
+        (function poll() {
+          setTimeout(async () => {
+            try {
+              const r = await fetch({{ url_for('wanikani_status_api')|tojson }});
+              const state = await r.json();
+              if (!state.refreshing) { location.reload(); return; }
+            } catch (e) { /* sprobuj ponownie */ }
+            poll();
+          }, 2000);
+        })();
+      </script>
+    {% else %}
+      {% if s.loaded %}
+        <span>WaniKani: poziom <strong>{{ s.user_level }}</strong> · dane z {{ s.updated_at }}</span>
+      {% endif %}
+      {% if s.error %}
+        <span class="text-red-700">Nie udało się pobrać postępu: {{ s.error[:160] }}</span>
+      {% endif %}
+      <form method="post" action="{{ url_for('wanikani_refresh') }}" class="inline">
+        <input type="hidden" name="next" value="{{ request.full_path if request.query_string else request.path }}">
+        <button type="submit" class="text-sakura-600 hover:underline">Odśwież</button>
+      </form>
+    {% endif %}
+  </div>
+{% endmacro %}
+
+{% macro kanji_summary_box(summary, what) %}
+  {% if summary and summary.total %}
+    {% set pct = (100 * summary.known / summary.total)|round|int %}
+    <div class="mb-6 bg-white rounded-xl shadow border border-slate-200 p-4">
+      <div class="flex items-baseline justify-between gap-3 flex-wrap">
+        <div class="text-slate-800">
+          Znasz <strong>{{ summary.known }}</strong> z {{ summary.total }} {{ what }}
+          <span class="text-slate-500">({{ pct }}%, Guru lub wyżej w WaniKani)</span>
+        </div>
+      </div>
+      <div class="mt-2 h-2 rounded-full bg-slate-100 overflow-hidden">
+        <div class="h-full bg-emerald-400" style="width: {{ pct }}%"></div>
+      </div>
+      <div class="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
+        {% for key, label in WK_STATUS_LABELS.items() %}
+          {% if summary.counts[key] %}
+            <span class="inline-flex items-center gap-1.5">
+              <span class="inline-block w-3 h-3 rounded-sm {{ DOT_CLASSES[key] }}"></span>
+              {{ label }}: {{ summary.counts[key] }}
+            </span>
+          {% endif %}
+        {% endfor %}
+      </div>
+    </div>
+  {% endif %}
+{% endmacro %}
+
+{# Zdanie: czytanie kazdego bloku kanji schowane - pokazuje sie po kliknieciu w znak.
+   Nieznane kanji sa podkreslone, znane - zielone (bez danych WaniKani: bez podzialu). #}
+{% macro sentence(text, segments) %}
+  {%- if segments -%}
+    {%- for seg in segments -%}
+      {%- if seg.reading -%}
+        <ruby class="wk-kanji {% if seg.known == false %}wk-unknown{% elif seg.known %}wk-known{% endif %}"
+              tabindex="0" role="button" aria-pressed="false"
+              title="{% if seg.known == false %}Jeszcze nie znasz - kliknij, żeby zobaczyć czytanie{% else %}Kliknij, żeby zobaczyć czytanie{% endif %}"
+        >{{ seg.text }}<rt>{{ seg.reading }}</rt></ruby>
+      {%- else -%}
+        {{ seg.text }}
+      {%- endif -%}
+    {%- endfor -%}
+  {%- else -%}
+    {{ text }}
+  {%- endif -%}
+{% endmacro %}
+
+{# Ile kanji z przykladow punktu gramatyki juz znasz. #}
+{% macro readability_badge(r) %}
+  {% if r %}
+    {% set label %}
+      {%- if r.mode == 'kanji' -%}
+        znasz {{ r.pct }}% kanji
+      {%- else -%}
+        czytasz {{ r.sentences_readable }}/{{ r.sentences_total }} zdań
+      {%- endif -%}
+    {% endset %}
+    {% if r.kanji_total == 0 %}
+      <span class="text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-600" title="Przykłady bez kanji">bez kanji</span>
+    {% elif r.ready %}
+      <span class="text-xs px-2 py-0.5 rounded bg-emerald-100 text-emerald-800" title="Gotowe do nauki">{{ label }}</span>
+    {% else %}
+      <span class="text-xs px-2 py-0.5 rounded {% if r.to_learn|length <= 2 %}bg-amber-100 text-amber-800{% else %}bg-slate-100 text-slate-600{% endif %}"
+            title="Do progu brakuje: {% for m in r.to_learn %}{{ m.character }}{% endfor %}">
+        {{ label }} · brakuje {{ r.to_learn|length }}
+      </span>
+    {% endif %}
+  {% endif %}
+{% endmacro %}
+
+{# Przelacznik trybu czytelnosci (zapamietywany w ciasteczku). #}
+{% macro readability_switch() %}
+  <div class="inline-flex flex-wrap items-center gap-2 text-sm">
+    <span class="text-slate-500">Czytelny punkt to taki, w którym</span>
+    {% for mode, label in READABILITY_MODES.items() %}
+      <form method="post" action="{{ url_for('set_readability_mode', mode=mode) }}" class="inline">
+        <input type="hidden" name="next" value="{{ request.full_path if request.query_string else request.path }}">
+        <button type="submit"
+                class="px-3 py-1 rounded-full border transition
+                       {% if mode == readability_mode %}bg-sakura-500 border-sakura-500 text-white font-medium
+                       {% else %}bg-white border-slate-300 text-slate-600 hover:border-sakura-400{% endif %}">
+          {{ label }}
+        </button>
+      </form>
+    {% endfor %}
+  </div>
+{% endmacro %}
+
+{# Kanji, ktorych nauka odblokuje punkt (do progu czytelnosci), z poziomem WaniKani. #}
+{% macro missing_kanji(r) %}
+  <div class="flex flex-wrap gap-2">
+    {% for m in r.to_learn %}
+      <a href="{{ url_for('kanji_detail', character=m.character) }}"
+         class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md border text-sm hover:shadow transition {{ TILE_CLASSES.get(m.status, 'bg-white border-slate-200') }}">
+        <span class="font-jp text-lg">{{ m.character }}</span>
+        <span class="text-xs">
+          {% if m.status == 'apprentice' %}uczysz się
+          {% elif m.status == 'lesson' %}czeka na lekcję
+          {% elif m.wk_level %}WK poz. {{ m.wk_level }}
+          {% else %}spoza WK{% endif %}
+        </span>
+      </a>
+    {% endfor %}
+  </div>
+{% endmacro %}

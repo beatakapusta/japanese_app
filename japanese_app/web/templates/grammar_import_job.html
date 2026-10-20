@@ -1,27 +1,27 @@
 {% extends "base.html" %}
-{% block title %}Import gramatyki - job {{ job.id }}{% endblock %}
+{% block title %}Import gramatyki - wynik{% endblock %}
 
 {% block content %}
 <div class="mb-6">
   <a href="{{ url_for('grammar_import') }}"
      class="text-sm text-slate-500 hover:text-slate-800">&larr; Import gramatyki</a>
-  <h1 class="text-3xl font-bold mt-2">Job <code>{{ job.id }}</code></h1>
+  <h1 class="text-3xl font-bold mt-2">Import gramatyki</h1>
 </div>
 
 <div class="bg-white rounded-xl shadow border border-slate-200 p-5 mb-6">
   <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
     <div>
       <div class="text-slate-500">Status</div>
-      <div id="status" class="text-lg font-semibold">{{ job.status }}</div>
+      <div id="status" class="text-lg font-semibold">{{ JOB_STATUS_LABELS.get(job.status, job.status) }}</div>
     </div>
     <div>
       <div class="text-slate-500">Poziomy</div>
       <div class="font-medium">{{ job.levels|join(', ') }}</div>
     </div>
     <div>
-      <div class="text-slate-500">Tryb</div>
+      <div class="text-slate-500">Zakres</div>
       <div class="font-medium">
-        {% if job.details %}detale{% else %}skrocony{% endif %}
+        {% if job.details %}pełne opisy{% else %}krótkie opisy{% endif %}
         {% if job.no_translate %} / EN{% else %} / PL{% endif %}
       </div>
     </div>
@@ -37,13 +37,14 @@
 </div>
 
 <div class="bg-ink-900 text-slate-100 rounded-xl p-4 font-mono text-xs h-96 overflow-auto" id="logs">
-  <div class="text-slate-400">Łączenie z jobem…</div>
+  <div class="text-slate-400">Łączenie z zadaniem…</div>
 </div>
 {% endblock %}
 
 {% block scripts %}
 <script>
-const JOB_ID = {{ job.id|tojson }};
+const JOB_API = {{ url_for('grammar_import_job_api', job_id=job.id)|tojson }};
+const STATUS_LABELS = {{ JOB_STATUS_LABELS|tojson }};
 const STATUS = document.getElementById('status');
 const DURATION = document.getElementById('duration');
 const STATS = document.getElementById('stats');
@@ -62,15 +63,16 @@ let lastLogCount = 0;
 
 function renderStats(stats) {
   STATS.innerHTML = '';
-  const colorMap = {
-    added: 'bg-emerald-100 text-emerald-700',
-    updated: 'bg-sky-100 text-sky-700',
-    kept: 'bg-slate-100 text-slate-700',
+  const labels = {
+    added: ['Dodane', 'bg-emerald-100 text-emerald-700'],
+    updated: ['Zaktualizowane', 'bg-sky-100 text-sky-700'],
+    kept: ['Bez zmian', 'bg-slate-100 text-slate-700'],
   };
   for (const [k, v] of Object.entries(stats || {})) {
+    const [label, classes] = labels[k] || [k, 'bg-slate-100 text-slate-700'];
     const div = document.createElement('div');
-    div.className = `px-3 py-2 rounded ${colorMap[k] || 'bg-slate-100 text-slate-700'}`;
-    div.innerHTML = `<div class="text-xs uppercase">${k}</div><div class="font-bold text-lg">${v}</div>`;
+    div.className = `px-3 py-2 rounded ${classes}`;
+    div.innerHTML = `<div class="text-xs">${label}</div><div class="font-bold text-lg">${v}</div>`;
     STATS.appendChild(div);
   }
 }
@@ -98,7 +100,7 @@ function renderLogs(logs) {
     const levelClass = l.level === 'ERROR' ? 'text-red-400'
                      : l.level === 'WARNING' ? 'text-amber-400'
                      : 'text-slate-200';
-    div.innerHTML = `<span class="text-slate-500">${l.time}</span> <span class="${levelClass}">[${l.level}]</span> ${(l.message||'').replace(/</g,'&lt;')}`;
+    div.innerHTML = `<span class="text-slate-500">${l.time}</span> <span class="${levelClass}">${(l.message||'').replace(/</g,'&lt;')}</span>`;
     LOGS.appendChild(div);
   }
   LOGS.scrollTop = LOGS.scrollHeight;
@@ -107,12 +109,12 @@ function renderLogs(logs) {
 
 async function poll() {
   try {
-    const r = await fetch(`/api/grammar/import/jobs/${JOB_ID}`);
+    const r = await fetch(JOB_API);
     if (!r.ok) throw new Error('http ' + r.status);
     const data = await r.json();
-    STATUS.textContent = data.status;
+    STATUS.textContent = STATUS_LABELS[data.status] || data.status;
     STATUS.className = 'text-lg font-semibold ' + (STATUS_COLORS[data.status] || '');
-    DURATION.textContent = data.summary.duration || (data.summary.started ? 'startuje...' : '-');
+    DURATION.textContent = data.summary.duration || (data.summary.started ? 'trwa…' : '-');
     renderStats(data.stats);
     renderCounts(data.counts_by_level);
     renderLogs(data.logs);

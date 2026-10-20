@@ -28,6 +28,8 @@ class Config:
     assistant_name: str
     assistant_title: str
     assistant_emoji: str
+    # Forma 1. osoby w tlumaczeniach zdan przykladowych: 'female' / 'male'
+    speaker_gender: str = "female"
 
     @property
     def deepl_is_free(self) -> bool:
@@ -64,8 +66,11 @@ def load_config() -> Config:
         formality = ""
 
     assistant_name = os.getenv("ASSISTANT_NAME", "Sensei").strip() or "Sensei"
-    assistant_title = os.getenv("ASSISTANT_TITLE", "Twoj asystent nauki japonskiego").strip()
+    assistant_title = os.getenv("ASSISTANT_TITLE", "Twój asystent nauki japońskiego").strip()
     assistant_emoji = os.getenv("ASSISTANT_EMOJI", "🦊").strip() or "🦊"
+    speaker_gender = os.getenv("TRANSLATION_SPEAKER_GENDER", "female").strip().lower()
+    if speaker_gender not in ("female", "male"):
+        speaker_gender = "female"
 
     for d in (DATA_DIR, GRAMMAR_DIR, KANJI_DIR, CACHE_DIR):
         d.mkdir(parents=True, exist_ok=True)
@@ -81,4 +86,5 @@ def load_config() -> Config:
         assistant_name=assistant_name,
         assistant_title=assistant_title,
         assistant_emoji=assistant_emoji,
+        speaker_gender=speaker_gender,
     )

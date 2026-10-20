@@ -1,14 +1,39 @@
 {% extends "base.html" %}
+{% import "_wanikani.html" as wkui with context %}
 {% block title %}{{ point.title }} ({{ level }}){% endblock %}
 
 {% block content %}
+{% macro nav_button(target, direction) %}
+  {% if target %}
+    <a href="{{ url_for('grammar_detail', level=level, point_id=target.id) }}"
+       id="{{ direction }}-link" title="{{ target.display_pattern }} - {{ target.short_meaning }}"
+       class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-200 bg-white hover:bg-sakura-50 hover:border-sakura-300 transition">
+      {% if direction == 'prev' %}&larr; <span class="font-jp">{{ target.display_pattern }}</span>
+      {% else %}<span class="font-jp">{{ target.display_pattern }}</span> &rarr;{% endif %}
+    </a>
+  {% else %}
+    <span class="inline-flex px-3 py-1.5 rounded-md border border-slate-100 text-slate-300">
+      {% if direction == 'prev' %}&larr; początek{% else %}koniec &rarr;{% endif %}
+    </span>
+  {% endif %}
+{% endmacro %}
+
 <div class="mb-6">
-  <a href="{{ url_for('grammar_list', level=level) }}"
-     class="text-sm text-slate-500 hover:text-slate-800">&larr; Gramatyka {{ level }}</a>
-  <div class="flex items-baseline gap-3 mt-2 flex-wrap">
-    <h1 class="font-jp text-4xl font-bold">{{ point.title }}</h1>
-    <span class="text-sm bg-sakura-100 text-sakura-600 px-2 py-1 rounded font-medium">JLPT {{ level }}</span>
+  <div class="flex flex-wrap items-center justify-between gap-3 text-sm">
+    <a href="{{ url_for('grammar_list', level=level) }}"
+       class="text-slate-500 hover:text-slate-800">&larr; Lista gramatyki {{ level }}</a>
+    <div class="flex items-center gap-2">
+      {{ nav_button(prev_point, 'prev') }}
+      <span class="px-2 tabular-nums text-slate-500" title="Strzałki ← → na klawiaturze">{{ position }} / {{ total }}</span>
+      {{ nav_button(next_point, 'next') }}
+    </div>
   </div>
+  <div class="flex items-baseline gap-3 mt-4 flex-wrap">
+    <h1 class="font-jp text-4xl font-bold">{{ point.display_pattern }}</h1>
+    <span class="text-sm bg-sakura-100 text-sakura-600 px-2 py-1 rounded font-medium">JLPT {{ level }}</span>
+    {% if point.lesson %}<span class="text-sm text-slate-400">{{ point.lesson }}</span>{% endif %}
+  </div>
+  <p class="mt-1 text-lg text-slate-600">{{ point.short_meaning }}</p>
 </div>
 
 <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -27,17 +52,25 @@
     {% if point.bunpro_url %}
       <a href="{{ point.bunpro_url }}" target="_blank" rel="noopener"
          class="block text-center px-4 py-2 rounded-md bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-medium">
-        Otworz na Bunpro &rarr;
+        Otwórz na Bunpro &rarr;
       </a>
     {% endif %}
   </aside>
 
   <section class="md:col-span-2 space-y-6">
-    {% if point.explanation %}
+    {% if translation_error %}
+      <div class="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-sm">
+        Nie udało się przetłumaczyć tego punktu ({{ translation_error[:160] }}) - pokazuję wersję angielską.
+      </div>
+    {% endif %}
+    {% if explanation %}
       <div class="bg-white rounded-xl shadow border border-slate-200 p-6">
-        <h2 class="text-lg font-semibold mb-3 text-slate-800">Wyjaśnienie</h2>
+        <h2 class="text-lg font-semibold mb-3 text-slate-800">
+          Wyjaśnienie
+          {% if explanation_is_english %}<span class="text-xs font-normal text-slate-400">(po angielsku - dodaj DEEPL_API_KEY, żeby tłumaczyć)</span>{% endif %}
+        </h2>
         <div class="prose prose-slate max-w-none text-slate-700 leading-relaxed space-y-3">
-          {% for paragraph in point.explanation.split('\n\n') %}
+          {% for paragraph in explanation.split('\n\n') %}
             {% if paragraph.strip() %}
               <p>{{ paragraph.strip() }}</p>
             {% endif %}
@@ -47,13 +80,21 @@
     {% endif %}
 
     {% if point.examples %}
+      {{ wkui.status_bar() }}
+      {{ wkui.kanji_summary_box(kanji_summary, "kanji w przykładach") }}
       <div class="bg-white rounded-xl shadow border border-slate-200 p-6">
         <div class="flex items-center justify-between mb-4">
-          <h2 class="text-lg font-semibold text-slate-800">Przyklady</h2>
-          <span class="text-xs text-slate-400">{{ point.examples|length }} {% if point.examples|length == 1 %}przyklad{% elif point.examples|length < 5 %}przyklady{% else %}przykladow{% endif %}</span>
+          <div>
+            <h2 class="text-lg font-semibold text-slate-800">Przykłady</h2>
+            <p class="text-xs text-slate-500 mt-0.5">
+              Kliknij kanji, żeby zobaczyć czytanie{% if wk_progress.loaded %} - podkreślone jeszcze nie znasz{% endif %}.
+              <button type="button" id="toggle-readings" class="ml-1 text-sakura-600 hover:underline">Pokaż wszystkie</button>
+            </p>
+          </div>
+          <span class="text-xs text-slate-400">{{ point.examples|length }} {% if point.examples|length == 1 %}przykład{% elif point.examples|length < 5 %}przykłady{% else %}przykładów{% endif %}</span>
         </div>
         <ol class="space-y-4">
-          {% for ex in point.examples %}
+          {% for ex, segments, translation, is_polish in examples %}
             <li class="relative pl-12 pr-2 py-3 rounded-lg bg-gradient-to-r from-sakura-50/60 to-transparent border-l-4 border-sakura-500 group hover:from-sakura-50 transition">
               <span class="absolute left-3 top-3 w-7 h-7 flex items-center justify-center rounded-full bg-sakura-500 text-white text-xs font-bold">
                 {{ loop.index }}
@@ -61,20 +102,21 @@
 
               <div class="flex items-start gap-2 mb-1">
                 <span class="shrink-0 mt-1 text-[10px] font-bold uppercase tracking-wider text-sakura-600 bg-white border border-sakura-200 rounded px-1.5 py-0.5">JP</span>
-                <span class="font-jp text-xl text-slate-900 leading-snug">{{ ex.jp }}</span>
+                <span class="font-jp text-xl text-slate-900 leading-loose">{{ wkui.sentence(ex.jp, segments) }}</span>
               </div>
 
-              {% if ex.kana %}
+              {# Czytania sa pod kliknieciem w kanji; kana tylko gdy nie dalo sie ich dopasowac. #}
+              {% if ex.kana and not segments %}
                 <div class="flex items-start gap-2 mb-1">
                   <span class="shrink-0 mt-1 text-[10px] font-bold uppercase tracking-wider text-sky-600 bg-white border border-sky-200 rounded px-1.5 py-0.5">KANA</span>
                   <span class="font-jp text-base text-slate-500">{{ ex.kana }}</span>
                 </div>
               {% endif %}
 
-              {% if ex.pl %}
+              {% if translation %}
                 <div class="flex items-start gap-2">
-                  <span class="shrink-0 mt-1 text-[10px] font-bold uppercase tracking-wider text-emerald-600 bg-white border border-emerald-200 rounded px-1.5 py-0.5">PL</span>
-                  <span class="text-base text-slate-700 italic">{{ ex.pl }}</span>
+                  <span class="shrink-0 mt-1 text-[10px] font-bold uppercase tracking-wider text-emerald-600 bg-white border border-emerald-200 rounded px-1.5 py-0.5">{{ 'PL' if is_polish else 'EN' }}</span>
+                  <span class="text-base text-slate-700 italic">{{ translation }}</span>
                 </div>
               {% endif %}
             </li>
@@ -85,4 +127,62 @@
   </section>
 
 </div>
+
+<nav class="mt-8 grid grid-cols-2 gap-4">
+  {% for target, direction, label in [(prev_point, 'prev', 'Poprzedni'), (next_point, 'next', 'Następny')] %}
+    {% if target %}
+      <a href="{{ url_for('grammar_detail', level=level, point_id=target.id) }}"
+         class="block rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:shadow-md hover:border-sakura-300 transition {% if direction == 'next' %}text-right{% endif %}">
+        <div class="text-xs text-slate-400">{% if direction == 'prev' %}&larr; {{ label }}{% else %}{{ label }} &rarr;{% endif %}</div>
+        <div class="font-jp text-xl font-semibold">{{ target.display_pattern }}</div>
+        <div class="text-sm text-slate-500 truncate">{{ target.short_meaning }}</div>
+      </a>
+    {% else %}
+      <div></div>
+    {% endif %}
+  {% endfor %}
+</nav>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // Czytania kanji w przykladach: klikniecie (lub Enter/spacja) pokazuje/chowa.
+  function toggleReading(ruby) {
+    ruby.classList.toggle('show');
+    ruby.setAttribute('aria-pressed', ruby.classList.contains('show'));
+  }
+  document.querySelectorAll('ruby.wk-kanji').forEach((ruby) => {
+    ruby.addEventListener('click', () => toggleReading(ruby));
+    ruby.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        toggleReading(ruby);
+      }
+    });
+  });
+  const toggleAll = document.getElementById('toggle-readings');
+  if (toggleAll) {
+    toggleAll.addEventListener('click', () => {
+      const rubies = document.querySelectorAll('ruby.wk-kanji');
+      const showAll = [...rubies].some((r) => !r.classList.contains('show'));
+      rubies.forEach((r) => {
+        r.classList.toggle('show', showAll);
+        r.setAttribute('aria-pressed', showAll);
+      });
+      toggleAll.textContent = showAll ? 'Schowaj wszystkie' : 'Pokaż wszystkie';
+    });
+  }
+
+  // Strzalki na klawiaturze: poprzedni / nastepny punkt (poza polami tekstowymi).
+  document.addEventListener('keydown', (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const tag = (event.target.tagName || '').toLowerCase();
+    if (['input', 'textarea', 'select'].includes(tag) || event.target.isContentEditable) return;
+    const link = document.getElementById(event.key === 'ArrowLeft' ? 'prev-link' : event.key === 'ArrowRight' ? 'next-link' : '');
+    if (link) {
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  });
+</script>
 {% endblock %}

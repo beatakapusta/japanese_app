@@ -8,6 +8,7 @@ from typing import Any
 from .config import Config
 from .jobs import BackgroundJob, JobRunner
 from .translator import DeepLClient, build_pipeline
+from .translator.pipeline import SubjectResult
 
 
 @dataclass(kw_only=True)
@@ -29,10 +30,33 @@ class TranslationJob(BackgroundJob):
     skipped_chars: list[str] = field(default_factory=list)
     error_chars: list[str] = field(default_factory=list)
     dry_run_chars: list[str] = field(default_factory=list)
+    progress_done: int = 0
+    progress_total: int = 0
+    # Wyniki per element na zywo (znak, polskie znaczenia, notatki, status).
+    items: list[dict[str, Any]] = field(default_factory=list)
 
-    def public_state(self) -> dict[str, Any]:
+    def add_item(self, result: SubjectResult, done: int, total: int) -> None:
+        self.items.append(
+            {
+                "chars": result.characters,
+                "type": result.object_type,
+                "level": result.level,
+                "action": result.action,
+                "reason": result.reason,
+                "synonyms": result.synonyms,
+                "meaning_note": result.meaning_note,
+                "reading_note": result.reading_note,
+            }
+        )
+        self.progress_done, self.progress_total = done, total
+
+    def public_state(self, items_since: int = 0) -> dict[str, Any]:
+        """`items_since` - UI dociaga tylko nowe wiersze tabeli wynikow."""
         return {
             **super().public_state(),
+            "progress": {"done": self.progress_done, "total": self.progress_total},
+            "items_since": items_since,
+            "items": self.items[items_since:],
             "levels": self.levels,
             "types": list(self.types),
             "dry_run": self.dry_run,
@@ -50,7 +74,7 @@ class TranslationJob(BackgroundJob):
 
 
 class TranslatorRunner(JobRunner[TranslationJob]):
-    busy_message = "Translator juz pracuje. Poczekaj na zakonczenie biezacego jobu."
+    busy_message = "Translator już pracuje. Poczekaj na zakończenie bieżącego zadania."
     logger_names = ("japanese_app.translator",)
 
     def __init__(self, cfg: Config, data_dir: Path, deepl: DeepLClient | None):
@@ -65,7 +89,7 @@ class TranslatorRunner(JobRunner[TranslationJob]):
     def _execute(self, job: TranslationJob) -> None:
         job.add_log(
             "INFO",
-            f"Start jobu {job.id} (mode={job.mode}, syn={job.synonym_strategy}, "
+            f"Start zadania {job.id} (mode={job.mode}, syn={job.synonym_strategy}, "
             f"note={job.note_strategy})",
         )
         if not self._cfg.translator_enabled or self._deepl is None:
@@ -85,6 +109,7 @@ class TranslatorRunner(JobRunner[TranslationJob]):
             mode=job.mode,  # type: ignore[arg-type]
             synonym_strategy=job.synonym_strategy,  # type: ignore[arg-type]
             note_strategy=job.note_strategy,  # type: ignore[arg-type]
+            on_result=job.add_item,
         )
         job.stats = result.get("stats", {})
         job.added_chars = result.get("added_chars", [])
@@ -92,4 +117,4 @@ class TranslatorRunner(JobRunner[TranslationJob]):
         job.skipped_chars = result.get("skipped_chars", [])
         job.error_chars = result.get("error_chars", [])
         job.dry_run_chars = result.get("dry_run_chars", [])
-        job.add_log("INFO", f"Zakonczono. {job.stats}")
+        job.add_log("INFO", f"Zakończono. {job.stats}")

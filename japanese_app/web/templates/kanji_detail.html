@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "_wanikani.html" as wkui with context %}
 {% block title %}{{ character }} - Kanji{% endblock %}
 
 {% block content %}
@@ -13,17 +14,41 @@
     {% if details %}
       <div class="text-sm text-slate-500 space-y-1 text-center">
         {% if details.grade %}<div>Klasa szkolna: <strong>{{ details.grade }}</strong></div>{% endif %}
-        {% if details.jlpt %}<div>JLPT (stary): <strong>N{{ details.jlpt }}</strong></div>{% endif %}
+        {% if jlpt_level %}
+          <div>JLPT: <a href="{{ url_for('jlpt_overview', level=jlpt_level) }}" class="font-semibold text-sakura-600 hover:underline">{{ jlpt_level }}</a></div>
+        {% else %}
+          <div>JLPT: <strong>poza listami N5–N1</strong></div>
+        {% endif %}
         {% if details.stroke_count %}<div>Liczba kresek: <strong>{{ details.stroke_count }}</strong></div>{% endif %}
         {% if details.unicode %}<div>Unicode: <code>U+{{ details.unicode|upper }}</code></div>{% endif %}
       </div>
     {% else %}
       <p class="text-slate-500 text-sm text-center">Brak danych z kanjiapi.dev (pierwsze pobranie wymaga internetu).</p>
     {% endif %}
-    <a href="https://jisho.org/search/{{ character }}%23kanji" target="_blank"
-       class="mt-4 px-4 py-2 rounded-md bg-sakura-500 text-white text-sm font-medium hover:bg-sakura-600">
-      Otworz na Jisho
-    </a>
+    {% if wk_kanji %}
+      <div class="mt-4 w-full rounded-lg border p-3 text-center text-sm
+                  {% if wk_kanji.known %}bg-emerald-50 border-emerald-200 text-emerald-800
+                  {% elif wk_kanji.status == 'apprentice' %}bg-pink-50 border-pink-200 text-pink-800
+                  {% elif wk_kanji.status == 'lesson' %}bg-sky-50 border-sky-200 text-sky-800
+                  {% else %}bg-slate-50 border-slate-200 text-slate-600{% endif %}">
+        <div class="font-semibold">WaniKani: poziom {{ wk_kanji.level }}</div>
+        <div>Twój etap: {{ wk_kanji.stage_name }}</div>
+      </div>
+    {% elif wk_progress.loaded %}
+      <p class="mt-4 text-sm text-slate-500 text-center">Tego kanji nie ma w WaniKani.</p>
+    {% endif %}
+    <div class="mt-4 flex flex-wrap justify-center gap-2">
+      <a href="https://jisho.org/search/{{ character }}%23kanji" target="_blank" rel="noopener"
+         class="px-4 py-2 rounded-md bg-sakura-500 text-white text-sm font-medium hover:bg-sakura-600">
+        Otwórz na Jisho
+      </a>
+      {% if wk_kanji %}
+        <a href="{{ wk_kanji.url }}" target="_blank" rel="noopener"
+           class="px-4 py-2 rounded-md bg-ink-800 text-white text-sm font-medium hover:bg-ink-700">
+          Otwórz na WaniKani
+        </a>
+      {% endif %}
+    </div>
   </section>
 
   <section class="md:col-span-2 space-y-6">
@@ -59,7 +84,7 @@
 
       {% if details.name_readings %}
         <div class="bg-white rounded-xl shadow border border-slate-200 p-5">
-          <h3 class="text-sm font-semibold text-slate-500 uppercase tracking-wide mb-2">Nazwy wlasne (名乗り)</h3>
+          <h3 class="text-sm font-semibold text-slate-500 uppercase tracking-wide mb-2">Nazwy własne (名乗り)</h3>
           <div class="font-jp text-base space-x-2">
             {% for r in details.name_readings %}<span class="inline-block bg-slate-100 px-2 py-1 rounded">{{ r }}</span>{% endfor %}
           </div>

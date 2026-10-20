@@ -17,15 +17,17 @@ from __future__ import annotations
 
 import sys
 
+from japanese_app.console import setup_console
 from japanese_app.discord_bot import run_bot
 
 
 def main() -> int:
+    setup_console()
     try:
         run_bot()
     except RuntimeError as exc:
         print(f"\nBlad konfiguracji: {exc}", file=sys.stderr)
-        print("Sprawdz README.md, sekcja 'Discord bot'.", file=sys.stderr)
+        print("Sprawdź README.md, sekcja 'Discord bot'.", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         print("\nZatrzymano bota.")

@@ -72,9 +72,9 @@ class LevelPrediction:
         if self.eta_at is None:
             return "brak danych"
         if self.kanji_needed == 0:
-            return "prog osiagniety - awans lada chwila"
+            return "próg osiągnięty - awans lada chwila"
         if self.eta_seconds < 3600:
-            return "mniej niz 1h"
+            return "mniej niż 1h"
         if self.eta_days < 1:
             hours = self.eta_seconds / 3600
             return f"{hours:.1f}h"

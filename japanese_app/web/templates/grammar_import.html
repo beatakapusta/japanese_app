@@ -3,19 +3,21 @@
 
 {% block content %}
 <h1 class="text-3xl font-bold mb-2">Import gramatyki z Bunpro</h1>
-<p class="text-slate-600 mb-6">
-  Pobiera publiczna liste punktow gramatyki z
+<p class="text-slate-600 mb-6 max-w-3xl">
+  Pobiera publiczną listę punktów gramatyki z
   <a href="https://bunpro.jp/grammar_points" target="_blank" rel="noopener"
      class="text-sakura-600 hover:underline">bunpro.jp/grammar_points</a>
-  (~945 pozycji, podzielone na N5..N1) i tlumaczy krotkie opisy na
+  (ok. 945 pozycji, N5–N1) i tłumaczy krótkie opisy na
   <strong>{{ target_lang }}</strong> przez DeepL.
-  Twoje recznie dodane punkty <strong>nie zostana nadpisane</strong> (chyba ze zaznaczysz "Overwrite").
+  Zaimportowane punkty trafiają do <code>data/grammar/imported/</code>, który git pomija -
+  treści Bunpro są tylko do użytku własnego i nie trafią do Twojego repozytorium.
+  Twoje własne punkty zostają nietknięte.
 </p>
 
 {% if not deepl_enabled %}
-  <div class="mb-6 p-4 rounded-md bg-yellow-50 border border-yellow-200 text-yellow-800">
-    Brak <code>DEEPL_API_KEY</code> w <code>.env</code>. Mozesz uruchomic z opcja
-    "bez tlumaczenia" - zaciagnie tylko angielskie opisy.
+  <div class="mb-6 p-4 rounded-lg bg-amber-50 border border-amber-200 text-amber-800">
+    Brak <code>DEEPL_API_KEY</code> w <code>.env</code>. Możesz uruchomić import z opcją
+    „Bez tłumaczenia” - pobierze tylko angielskie opisy.
   </div>
 {% endif %}
 
@@ -24,7 +26,7 @@
     <div class="bg-white rounded-md border border-slate-200 p-3 text-center">
       <div class="text-xs text-slate-500">{{ lvl }}</div>
       <div class="text-2xl font-bold text-slate-700">{{ count }}</div>
-      <div class="text-xs text-slate-400">punktow</div>
+      <div class="text-xs text-slate-400">punktów</div>
     </div>
   {% endfor %}
 </div>
@@ -33,7 +35,7 @@
       class="bg-white rounded-xl shadow border border-slate-200 p-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
 
   <fieldset class="space-y-4">
-    <legend class="font-semibold text-slate-700 mb-2">Co pobrac</legend>
+    <legend class="font-semibold text-slate-700 mb-2">Co pobrać</legend>
 
     <div>
       <span class="text-sm font-medium text-slate-600">Poziomy JLPT</span>
@@ -52,7 +54,7 @@
       <span class="text-sm font-medium text-slate-600">Limit na poziom (opcjonalny)</span>
       <input type="number" name="limit" min="1" placeholder="np. 50"
              class="mt-1 w-full px-3 py-2 rounded-md border border-slate-300 focus:ring-2 focus:ring-sakura-500 focus:outline-none">
-      <span class="text-xs text-slate-500">Przycina liczbe na poziom (do testow). Bez wartosci - wszystko (~945 lacznie).</span>
+      <span class="text-xs text-slate-500">Przycina liczbę punktów na poziom (do testów). Bez wartości - wszystko (ok. 945 łącznie).</span>
     </label>
   </fieldset>
 
@@ -62,11 +64,12 @@
     <label class="flex items-center gap-3">
       <input type="checkbox" name="details" class="rounded text-sakura-500 focus:ring-sakura-500">
       <div>
-        <div class="text-sm font-medium">Pobierz pelne opisy + przyklady</div>
+        <div class="text-sm font-medium">Pobierz pełne opisy i przykłady</div>
         <div class="text-xs text-slate-500">
-          Dla kazdego punktu pobierze z <code>bunpro.jp/grammar_points/...</code>
-          strukture, objasnienie i do 8 zdan przykladowych z furigana
-          (~1s/req, czyli ~16 min dla wszystkich ~945). Bez tego: tylko tytul + krotki opis.
+          Dla każdego punktu pobierze z <code>bunpro.jp/grammar_points/...</code>
+          strukturę, objaśnienie i do 8 zdań przykładowych z furiganą
+          (ok. 1 s na punkt, czyli ok. 16 min dla wszystkich). Bez tego: tylko tytuł i krótki opis.
+          Objaśnienia i zdania przetłumaczą się dopiero przy pierwszym otwarciu punktu.
         </div>
       </div>
     </label>
@@ -74,9 +77,9 @@
     <label class="flex items-center gap-3">
       <input type="checkbox" name="overwrite" class="rounded text-amber-500 focus:ring-amber-500">
       <div>
-        <div class="text-sm font-medium">Nadpisz istniejace punkty</div>
+        <div class="text-sm font-medium">Odśwież już zaimportowane</div>
         <div class="text-xs text-slate-500">
-          Bez zaznaczenia: Twoje recznie dodane / poprawione punkty zostaja, importer dodaje tylko nowe.
+          Bez zaznaczenia importer dodaje tylko punkty, których jeszcze nie ma.
         </div>
       </div>
     </label>
@@ -84,8 +87,8 @@
     <label class="flex items-center gap-3">
       <input type="checkbox" name="no_translate" class="rounded text-amber-500 focus:ring-amber-500">
       <div>
-        <div class="text-sm font-medium">Bez tlumaczenia (tylko EN)</div>
-        <div class="text-xs text-slate-500">Pomin DeepL - tytuly i opisy zostana po angielsku.</div>
+        <div class="text-sm font-medium">Bez tłumaczenia (tylko po angielsku)</div>
+        <div class="text-xs text-slate-500">Pomija DeepL - tytuły i opisy zostaną po angielsku.</div>
       </div>
     </label>
   </fieldset>
@@ -94,7 +97,7 @@
     {# Formularz przeladowania lezy ponizej - zagniezdzone <form> przegladarka ignoruje. #}
     <button type="submit" form="reload-form"
             class="px-4 py-2 rounded-md border border-slate-300 hover:bg-slate-100 text-slate-700 text-sm">
-      Przeladuj z dysku
+      Przeładuj z dysku
     </button>
     <button type="submit"
             class="px-6 py-3 rounded-md bg-sakura-500 hover:bg-sakura-600 text-white font-semibold">
@@ -108,29 +111,29 @@
   <div class="mt-6">
     <a href="{{ url_for('grammar_import_job', job_id=last_job.id) }}"
        class="text-sakura-600 hover:underline">
-      Ostatni job: <code>{{ last_job.id }}</code> &middot; status: <strong>{{ last_job.status }}</strong> &rarr;
+      Ostatni import: <strong>{{ JOB_STATUS_LABELS.get(last_job.status, last_job.status) }}</strong> &rarr;
     </a>
   </div>
 {% endif %}
 
 <div class="mt-8 p-4 rounded-lg bg-slate-50 border border-slate-200 text-sm text-slate-700">
-  <h3 class="font-semibold mb-2">Wskazowki</h3>
+  <h3 class="font-semibold mb-2">Wskazówki</h3>
   <ul class="list-disc ml-5 space-y-1">
     <li>
-      Pierwsze uruchomienie z <code>limit=10</code> i <code>--no-translate</code> to dobry sprawdzian -
-      pokaze, ile punktow Bunpro publikuje i jaki ma format.
+      Na początek spróbuj z limitem 10 i bez tłumaczenia - zobaczysz, jak wyglądają
+      zaimportowane punkty.
     </li>
     <li>
-      Wszystkie ~945 krotkich opisow z DeepL: ~30K znakow tlumaczenia (DeepL Free ma 500K/mc).
-      Z opcja "Pobierz pelne opisy" - okolo 1-2 mln znakow dla calosci, wiec na Free
-      importuj po jednym poziomie albo z limitem.
+      Import tłumaczy tylko krótkie opisy - dla wszystkich to ok. 30 tys. znaków DeepL
+      (darmowy DeepL ma 500 tys. na miesiąc). Objaśnienia i zdania tłumaczą się przy otwarciu
+      punktu, więc płacisz tylko za to, co czytasz.
     </li>
     <li>
-      Importer szanuje rate-limit: 1 sek miedzy zapytaniami do Bunpro.
+      Importer odczekuje 1 s między zapytaniami do Bunpro.
     </li>
     <li>
-      Punkty zapisuja sie do <code>data/grammar/{level}.json</code>. Mozesz je
-      potem recznie poprawiac - ponowny import po prostu doloze tylko nowe (chyba ze zaznaczysz "Overwrite").
+      Jeśli Bunpro ma ten sam wzorzec co Twój własny punkt (np. は), zostaje Twój opis,
+      a zdania przykładowe z Bunpro są do niego dokładane.
     </li>
   </ul>
 </div>

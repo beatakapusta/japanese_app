@@ -36,7 +36,7 @@ class GrammarJob(BackgroundJob):
 
 
 class GrammarRunner(JobRunner[GrammarJob]):
-    busy_message = "Importer juz pracuje. Poczekaj na zakonczenie biezacego jobu."
+    busy_message = "Importer już pracuje. Poczekaj na zakończenie bieżącego zadania."
     logger_names = ("japanese_app.grammar_importer",)
 
     def __init__(
@@ -76,7 +76,7 @@ class GrammarRunner(JobRunner[GrammarJob]):
         )
         if not job.no_translate and self._deepl is None:
             raise RuntimeError(
-                "Brak DEEPL_API_KEY w .env. Zaznacz 'bez tlumaczenia' albo uzupelnij klucz."
+                "Brak DEEPL_API_KEY w .env. Zaznacz 'bez tłumaczenia' albo uzupełnij klucz."
             )
 
         importer = BunproImporter(deepl=self._deepl, request_delay_s=1.0)
@@ -98,7 +98,7 @@ class GrammarRunner(JobRunner[GrammarJob]):
 
         job.add_log(
             "INFO",
-            f"Zakonczono. Added: {stats['added']}, Updated: {stats['updated']}, "
+            f"Zakończono. Added: {stats['added']}, Updated: {stats['updated']}, "
             f"Kept: {stats['kept']}",
         )
         if self._grammar_service is not None:

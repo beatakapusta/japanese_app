@@ -7,10 +7,23 @@ Co umie:
 
 - **Gramatyka** podzielona na poziomy JLPT (N5–N1) – po polsku, z przykladami,
   z linkami do Bunpro do dalszych cwiczen.
-- **Kanji** dla kazdego poziomu JLPT – lista z [kanjiapi.dev](https://kanjiapi.dev),
+- **Kanji** dla kazdego poziomu JLPT – listy "nowego" JLPT Jonathana Wallera
+  (tanos.co.uk, de facto standard od 2010 r.) pobierane z [kanjiapi.dev](https://kanjiapi.dev),
   szczegoly (czytania on/kun, znaczenia, liczba kresek) takze z kanjiapi.dev,
   przykladowe slowa z [Jisho.org](https://jisho.org).
 - **Wyszukiwarka** – przeszukuje lokalna baze gramatyki i Jisho jednoczesnie.
+- **Twoj postep z WaniKani** (wymaga `WANIKANI_API_TOKEN`) – kanji na listach
+  JLPT sa pokolorowane wg Twojego etapu SRS (znane = Guru+, Apprentice, do lekcji,
+  zablokowane, spoza WaniKani), z licznikiem "znasz X z Y". W przykladach
+  gramatyki furigana pojawia sie tylko nad kanji, ktorych jeszcze nie znasz.
+  Dane pobieraja sie w tle (co 6h lub przyciskiem "Odswiez") do
+  `data/cache/wk_progress.json`.
+- **Moj plan** (`/plan`) – laczy kanji z WaniKani z gramatyka: pokazuje, jaki
+  procent kanji kazdego poziomu JLPT znasz, wybiera poziom "na teraz"
+  (najwyzszy z pokryciem >= 60%) i poleca punkty gramatyki, ktorych przyklady
+  przeczytasz w calosci. Sekcja "prawie gotowe" pokazuje punkty, ktorym brakuje
+  1-2 kanji, razem z poziomem WaniKani tych znakow. Na liscie gramatyki kazdy
+  punkt ma znaczek "czytasz X%".
 - **WaniKani translator** – dostepny w UI i z terminala (`translate_wanikani.py`).
   Tlumaczy znaczenia i mnemoniki na polski (DeepL) i wpisuje je w
   user synonyms / meaning note / reading note.
@@ -99,6 +112,9 @@ japanese_app/
 └── japanese_app/           # paczka Pythona
     ├── config.py           # ladowanie .env
     ├── grammar.py          # loader/wyszukiwarka gramatyki
+    ├── wk_progress.py      # Twoj postep kanji z WaniKani (cache + odswiezanie w tle)
+    ├── furigana.py         # dopasowanie czytan kana do blokow kanji
+    ├── recommend.py        # plan: pokrycie kanji JLPT + czytelnosc gramatyki
     ├── grammar_importer.py # import z Bunpro (__NEXT_DATA__) + tlumaczenie
     ├── jobs.py             # wspolna baza zadan w tle (translator, import)
     ├── throttle.py         # wspolny limiter zapytan HTTP
@@ -181,13 +197,18 @@ Bunpro jest aplikacja Next.js - kazda strona ma swoje dane w JSON-ie
 
 ```powershell
 python import_grammar.py --levels N5 --limit 5 --no-translate --dry-run   # test
-python import_grammar.py --levels N5 --details                            # caly N5
+python import_grammar.py --details                                        # wszystko
 ```
 
-Punkty mergeuja sie po `id` z `data/grammar/*.json` - Twoje reczne wpisy zostaja
-(chyba ze `--overwrite`). Limit DeepL: krotkie opisy calosci to ~30K znakow,
-pelne objasnienia + przyklady to ~1-2 mln - na DeepL Free importuj poziomami.
-Uzytek wlasny - nie redystrybuuj tresci Bunpro.
+- **Osobny folder:** zaimportowane punkty trafiaja do `data/grammar/imported/`,
+  ktory jest w `.gitignore` - tresci Bunpro sa tylko do uzytku wlasnego i nie
+  trafiaja do repozytorium. Wlasne punkty w `data/grammar/*.json` zostaja nietkniete.
+- **Duplikaty:** gdy Bunpro ma ten sam wzorzec co wlasny punkt (np. は), zostaje
+  wlasny opis, a zdania przykladowe z Bunpro sa do niego dokladane.
+- **DeepL:** import tlumaczy tylko krotkie znaczenia (~30K znakow dla calosci).
+  Objasnienia i zdania tlumacza sie przy pierwszym otwarciu punktu i zostaja
+  w cache - placisz tylko za to, co czytasz. Zdania w 1. osobie DeepL tlumaczy
+  w formie zenskiej (`TRANSLATION_SPEAKER_GENDER=female`, mozna zmienic na `male`).
 
 ## Translator – jak dziala
 
