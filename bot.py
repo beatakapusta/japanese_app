@@ -1,0 +1,37 @@
+"""Discord bot motywujacy do nauki WaniKani.
+
+Uzycie:
+    python bot.py
+
+Wymaga w .env:
+    WANIKANI_API_TOKEN
+    DISCORD_BOT_TOKEN
+    DISCORD_USER_ID  (twoj userid Discord, do DM-ow)
+
+Opcjonalnie:
+    DISCORD_GUILD_ID         - serwer, na ktorym rejestrujemy slash commandy (szybciej)
+    DAILY_MORNING_HOUR_UTC=8
+    DAILY_EVENING_HOUR_UTC=20
+"""
+from __future__ import annotations
+
+import sys
+
+from japanese_app.discord_bot import run_bot
+
+
+def main() -> int:
+    try:
+        run_bot()
+    except RuntimeError as exc:
+        print(f"\nBlad konfiguracji: {exc}", file=sys.stderr)
+        print("Sprawdz README.md, sekcja 'Discord bot'.", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print("\nZatrzymano bota.")
+        return 0
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

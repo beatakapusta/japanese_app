@@ -1,0 +1,162 @@
+"""Klient nieoficjalnego Jisho.org API. Klucz nie jest wymagany.
+
+Endpoint: https://jisho.org/api/v1/search/words?keyword=...
+Wynik to JSON zgodny z dokumentacja https://jisho.org/api/v1/search/words
+
+Wspiera tagi w wyszukiwaniu, m.in. #jlpt-n5, #kanji, #common, #wanikani-1.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import requests
+
+from .throttle import Throttle
+from .translator.cache import JsonCache, hash_key
+from .translator.deepl_client import DeepLClient
+
+JISHO_BASE = "https://jisho.org/api/v1/search/words"
+
+JISHO_EXAMPLE_GLOSS_CONTEXT = (
+    "Jisho.org English sense line for a Japanese word. Translate to Polish for a learner. "
+    "Rules: each English gloss separated by comma → Polish equivalents in same order; "
+    "English verb glosses → Polish infinitives (bezokolicznik); "
+    "English adjectives → Polish adjective m.sg. when one word (np. irytujący); "
+    "nouns → Polish nouns. Use Polish diacritics (ą ę ł ó ś ć ń ż ź). "
+    "Keep commas between items; no extra explanation."
+)
+
+
+def polish_kanjiapi_meanings(meanings_en: list[str], kanji: str, deepl: DeepLClient) -> str:
+    """Jedna linia znaczen kanji (kanjiapi.dev) po angielsku → polski."""
+    if not meanings_en:
+        return ""
+    line = ", ".join(meanings_en[:16])
+    ctx = (
+        f"Comma-separated English meanings for single kanji '{kanji}'. "
+        "Translate to Polish glossary: short noun phrases or adjectives as appropriate; "
+        "verb-like English words → Polish infinitives. Preserve order and comma separation. "
+        "Use Polish diacritics. No English left in output."
+    )
+    return deepl.translate_one(line, source_lang="EN", context=ctx).strip()
+
+
+def _enrich_jisho_examples_with_polish(
+    examples: list[dict], deepl: DeepLClient
+) -> list[dict]:
+    out: list[dict] = []
+    for ex in examples:
+        row = dict(ex)
+        glosses = row.get("meanings") or []
+        if glosses:
+            word = row.get("word", "")
+            reading = row.get("reading", "")
+            line = ", ".join(glosses)
+            ctx = (
+                f"{JISHO_EXAMPLE_GLOSS_CONTEXT} "
+                f"Lemma: '{word}' (reading: {reading})."
+            )
+            row["meanings_pl"] = deepl.translate_one(line, source_lang="EN", context=ctx).strip()
+        out.append(row)
+    return out
+
+
+def polish_jisho_search_entries(entries: list[dict], deepl: DeepLClient, max_senses: int = 3) -> None:
+    """Dopisuje pole polish_definitions do pierwszych senses kazdego wpisu (in-place)."""
+    for entry in entries:
+        jp = entry.get("japanese", [{}])[0]
+        word = jp.get("word") or jp.get("reading") or ""
+        reading = jp.get("reading") or ""
+        for s in (entry.get("senses") or [])[:max_senses]:
+            defs = s.get("english_definitions") or []
+            if not defs:
+                continue
+            line = "; ".join(defs[:6])
+            ctx = (
+                "Jisho dictionary sense for Japanese. "
+                f"Lemma '{word}' (reading {reading}). "
+                "Translate English definitions to one Polish line; "
+                "verbs → infinitives; adjectives → m.sg. form; use Polish diacritics. "
+                "Separate sub-senses with '; '."
+            )
+            s["polish_definitions"] = deepl.translate_one(line, source_lang="EN", context=ctx).strip()
+
+
+class JishoClient:
+    def __init__(self, cache_dir: Path, timeout: float = 20.0):
+        self._session = requests.Session()
+        self._session.headers["User-Agent"] = "japanese_app/0.1 (+local)"
+        self._cache = JsonCache(cache_dir / "jisho.json")
+        self._timeout = timeout
+        self._throttle = Throttle(0.4)
+
+
+    def search(self, keyword: str, limit: int | None = None) -> list[dict]:
+        key = hash_key("search", keyword)
+        cached = self._cache.get(key)
+        if cached is not None:
+            return cached if limit is None else cached[:limit]
+
+        self._throttle.wait()
+        resp = self._session.get(
+            JISHO_BASE, params={"keyword": keyword}, timeout=self._timeout
+        )
+        if resp.status_code != 200:
+            raise RuntimeError(f"Jisho {resp.status_code}: {resp.text[:200]}")
+        data = resp.json().get("data", [])
+        self._cache.set(key, data)
+        self._cache.flush()
+        return data if limit is None else data[:limit]
+
+    def lookup_kanji(self, character: str) -> dict[str, Any] | None:
+        """Zwraca pierwszy wpis Jisho zawierajacy znak `character` w polu word/kanji.
+
+        Jisho nie ma osobnego endpointu kanji w API, ale searchem dostajemy
+        slowa zawierajace ten kanji + jego czytania.
+        """
+        results = self.search(character, limit=10)
+        if not results:
+            return None
+        for entry in results:
+            for jp in entry.get("japanese", []):
+                if jp.get("word") == character or jp.get("reading") == character:
+                    return entry
+        return results[0]
+
+    def example_words_with(
+        self,
+        character: str,
+        limit: int = 6,
+        deepl: DeepLClient | None = None,
+    ) -> list[dict]:
+        """Slowa zawierajace dany znak (z podstawowymi czytaniami i znaczeniami).
+
+        Jesli podasz ``deepl``, dopisuje ``meanings_pl`` (tlumaczenie glossow Jisho).
+        """
+        results = self.search(character, limit=30)
+        out: list[dict] = []
+        for entry in results:
+            jp = entry.get("japanese", [{}])[0]
+            word = jp.get("word") or jp.get("reading", "")
+            if not word or character not in word:
+                continue
+            reading = jp.get("reading") or ""
+            senses = entry.get("senses", [])
+            glosses: list[str] = []
+            for s in senses[:2]:
+                glosses.extend(s.get("english_definitions", []))
+            out.append(
+                {
+                    "word": word,
+                    "reading": reading,
+                    "meanings": glosses[:4],
+                    "is_common": entry.get("is_common", False),
+                    "jlpt": entry.get("jlpt", []),
+                }
+            )
+            if len(out) >= limit:
+                break
+        if deepl and out:
+            return _enrich_jisho_examples_with_polish(out, deepl)
+        return out

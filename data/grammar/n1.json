@@ -1,0 +1,102 @@
+{
+  "level": "N1",
+  "source": "Curated starter set - mozesz dopisywac wlasne punkty",
+  "points": [
+    {
+      "id": "n1-001",
+      "title": "~ところを (w momencie, gdy)",
+      "structure": "Forma slownikowa + ところを",
+      "meaning": "'Wlasnie wtedy, gdy...', 'akurat w trakcie...' - przerwanie sytuacji.",
+      "explanation": "Wyraza moment, w ktorym ktos byl zajety czyms innym i nastapilo zewnetrzne wydarzenie (czesto przeszkadzajace lub negatywne). Czesto w grzecznych formulach typu お忙しいところを ('mimo, ze jest pan/pani zajety'). Bardzo formalne.",
+      "examples": [
+        {"jp": "お忙しいところを失礼します。", "kana": "おいそがしいところをしつれいします。", "pl": "Przepraszam, ze przeszkadzam, gdy jest pan/pani zajety."},
+        {"jp": "歩いているところを見かけた。", "kana": "あるいているところをみかけた。", "pl": "Widzialem, jak (akurat) szedl ulica."}
+      ],
+      "bunpro_url": "https://bunpro.jp/grammar_points/-tokorowo"
+    },
+    {
+      "id": "n1-002",
+      "title": "~まじき (niedopuszczalny, niegodny)",
+      "structure": "Czasownik (forma slownikowa) + まじき + Rzeczownik",
+      "meaning": "'Nie powinno sie...', 'niegodny...', 'niedopuszczalny dla...'",
+      "explanation": "Bardzo formalna, archaizujaca konstrukcja - typowo w kontekscie zachowan zawodowych lub etyki. Najczestsza fraza: あるまじき行為 ('zachowanie niegodne...'). Pojawia sie w prasie, kazaniach, krytycznej publicystyce.",
+      "examples": [
+        {"jp": "教師としてあるまじき行為だ。", "kana": "きょうしとしてあるまじきこういだ。", "pl": "To zachowanie niegodne nauczyciela."},
+        {"jp": "プロにあるまじきミス。", "kana": "プロにあるまじきミス。", "pl": "Blad niegodny zawodowca."}
+      ],
+      "bunpro_url": "https://bunpro.jp/grammar_points/-majiki"
+    },
+    {
+      "id": "n1-003",
+      "title": "~を皮切りに (poczynajac od)",
+      "structure": "Rzeczownik + を皮切りに(して)",
+      "meaning": "'Zaczynajac od...', 'rozpoczynajac od...' - poczatek serii wydarzen.",
+      "explanation": "Wprowadza pierwsze wydarzenie z calej serii. Czesto pojawia sie w kontekscie tras koncertowych, kampanii, sprzedazy. Bardzo formalne, typowe dla mediow i komunikatow biznesowych.",
+      "examples": [
+        {"jp": "東京を皮切りに、全国ツアーを行う。", "kana": "とうきょうをかわきりに、ぜんこくツアーをおこなう。", "pl": "Zaczynajac od Tokio, odbedzie sie ogolnokrajowa trasa koncertowa."},
+        {"jp": "今回の発表を皮切りに、議論が始まった。", "kana": "こんかいのはっぴょうをかわきりに、ぎろんがはじまった。", "pl": "Tym razem to wystapienie zapoczatkowalo dyskusje."}
+      ],
+      "bunpro_url": "https://bunpro.jp/grammar_points/-wokawakirini"
+    },
+    {
+      "id": "n1-004",
+      "title": "~んがため(に) (po to, by)",
+      "structure": "Czasownik (-nai bez 'i') + んがため(に)",
+      "meaning": "'Po to, zeby...', 'aby...' - bardzo formalny cel.",
+      "explanation": "Archaizujace, formalne ~ために. Z 'する' uzywa sie nieregularnej formy せん: せんがため. Pojawia sie w przemowieniach, literackich tekstach, oficjalnych deklaracjach.",
+      "examples": [
+        {"jp": "勝たんがために必死に練習した。", "kana": "かたんがためにひっしにれんしゅうした。", "pl": "Cwiczyl zawziecie, by zwyciezyc."},
+        {"jp": "成功せんがための努力。", "kana": "せいこうせんがためのどりょく。", "pl": "Wysilek poniesiony po to, by odniesc sukces."}
+      ],
+      "bunpro_url": "https://bunpro.jp/grammar_points/-ngatameni"
+    },
+    {
+      "id": "n1-005",
+      "title": "~を限りに (poczawszy od / po raz ostatni)",
+      "structure": "Rzeczownik + を限りに",
+      "meaning": "'Od dnia/momentu X', 'jako ostatni raz' - granica/cezura czasowa.",
+      "explanation": "Wskazuje moment, od ktorego cos sie zaczyna lub konczy - czesto w kontekscie zakonczenia. Typowe w komunikatach: 'kara od dzisiaj nie obowiazuje', 'koncze prace z dniem...'.",
+      "examples": [
+        {"jp": "今日を限りにタバコをやめる。", "kana": "きょうをかぎりにタバコをやめる。", "pl": "Od dzis koncze z paleniem."},
+        {"jp": "今月を限りに退職する。", "kana": "こんげつをかぎりにたいしょくする。", "pl": "Z koncem tego miesiaca odchodze z pracy."}
+      ],
+      "bunpro_url": "https://bunpro.jp/grammar_points/-wokagirini"
+    },
+    {
+      "id": "n1-006",
+      "title": "~に至るまで (az do)",
+      "structure": "Rzeczownik + に至るまで",
+      "meaning": "'Az do...', 'wlacznie z...' - rozszerza zakres do skrajnego elementu.",
+      "explanation": "Podkresla, ze cos obejmuje takze elementy, ktorych mozna by sie nie spodziewac. Czesto z elementami niewielkimi/nieoczywistymi. Pokrewna konstrukcja: ~から~に至るまで ('od... az do...').",
+      "examples": [
+        {"jp": "服から靴に至るまで、全部黒だった。", "kana": "ふくからくつにいたるまで、ぜんぶくろだった。", "pl": "Od ubrania az po buty - wszystko czarne."},
+        {"jp": "細部に至るまで気を配る。", "kana": "さいぶにいたるまできをくばる。", "pl": "Dbac o najdrobniejsze szczegoly."}
+      ],
+      "bunpro_url": "https://bunpro.jp/grammar_points/-niitarumade"
+    },
+    {
+      "id": "n1-007",
+      "title": "~なくして(は) (bez)",
+      "structure": "Rzeczownik + なくして(は)",
+      "meaning": "'Bez...', 'gdyby nie...' - silne, formalne 'bez czegos nie da sie'.",
+      "explanation": "Zwykle w polaczeniu z negatywnym predykatem na koncu. Pisemny styl - czesto w esejach, prasie, oficjalnych przemowieniach. Pokrewne: ~なしには, ~ないことには.",
+      "examples": [
+        {"jp": "努力なくして成功はない。", "kana": "どりょくなくしてせいこうはない。", "pl": "Bez wysilku nie ma sukcesu."},
+        {"jp": "皆様の支援なくしては、達成できなかった。", "kana": "みなさまのしえんなくしては、たっせいできなかった。", "pl": "Bez panstwa wsparcia nie dalibysmy rady."}
+      ],
+      "bunpro_url": "https://bunpro.jp/grammar_points/-nakushite"
+    },
+    {
+      "id": "n1-008",
+      "title": "~極まりない (nadzwyczaj / w najwyzszym stopniu)",
+      "structure": "Przymiotnik-na (rdzen) + 極まりない",
+      "meaning": "'Niezmiernie...', 'w najwyzszym stopniu...' - emocjonalne wzmocnienie cechy.",
+      "explanation": "Bardzo formalne, czesto z negatywnymi przymiotnikami (gniew, oburzenie, smutek). Forma ~極まりない i ~極まる sa rownoznaczne. Pojawia sie w pisemnych komentarzach, listach do redakcji, przemowach.",
+      "examples": [
+        {"jp": "失礼極まりない態度。", "kana": "しつれいきわまりないたいど。", "pl": "Skrajnie niegrzeczna postawa."},
+        {"jp": "残念極まる結果だ。", "kana": "ざんねんきわまるけっかだ。", "pl": "Niezwykle przykry rezultat."}
+      ],
+      "bunpro_url": "https://bunpro.jp/grammar_points/-kiwamarinai"
+    }
+  ]
+}

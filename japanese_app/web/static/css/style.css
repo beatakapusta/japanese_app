@@ -1,0 +1,18 @@
+/* Drobne zmiany ponad Tailwinda. */
+body { font-family: 'Inter', system-ui, sans-serif; }
+
+.font-jp {
+  font-feature-settings: "palt";
+  letter-spacing: 0.01em;
+}
+
+.prose code {
+  background: rgba(15, 23, 42, 0.05);
+  padding: 0.1em 0.3em;
+  border-radius: 0.25rem;
+  font-size: 0.9em;
+}
+
+#logs::-webkit-scrollbar { width: 8px; }
+#logs::-webkit-scrollbar-track { background: #1e293b; }
+#logs::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }

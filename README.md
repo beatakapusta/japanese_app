@@ -1,0 +1,371 @@
+# japanese_app
+
+Lokalna aplikacja webowa do nauki japonskiego JLPT z wbudowanym translatorem
+WaniKani -> polski.
+
+Co umie:
+
+- **Gramatyka** podzielona na poziomy JLPT (N5–N1) – po polsku, z przykladami,
+  z linkami do Bunpro do dalszych cwiczen.
+- **Kanji** dla kazdego poziomu JLPT – lista z [kanjiapi.dev](https://kanjiapi.dev),
+  szczegoly (czytania on/kun, znaczenia, liczba kresek) takze z kanjiapi.dev,
+  przykladowe slowa z [Jisho.org](https://jisho.org).
+- **Wyszukiwarka** – przeszukuje lokalna baze gramatyki i Jisho jednoczesnie.
+- **WaniKani translator** – dostepny w UI i z terminala (`translate_wanikani.py`).
+  Tlumaczy znaczenia i mnemoniki na polski (DeepL) i wpisuje je w
+  user synonyms / meaning note / reading note.
+- **Import gramatyki z Bunpro** – w UI (`/grammar/import`) i z terminala
+  (`import_grammar.py`): ~945 punktow N5–N1 z tlumaczeniem DeepL.
+
+Wszystko dziala lokalnie w przegladarce. Wystarczy `python run.py`.
+
+## Klucze API – co i skad
+
+| Co | Wymagany? | Skad | Bezplatne? |
+|---|---|---|---|
+| **WaniKani Personal Access Token** | translator + bot | <https://www.wanikani.com/settings/personal_access_tokens> | tak (do limitu konta) |
+| **DeepL API key** | tylko translator | <https://www.deepl.com/account/summary> | tak (Free, 500 000 zn./mc) |
+| **Discord Bot Token** | tylko bot motywujacy | <https://discord.com/developers/applications> &rarr; New Application &rarr; Bot | tak |
+| **Discord User ID** | tylko bot motywujacy | Discord Settings &rarr; Advanced &rarr; Developer Mode, prawy klik avatara &rarr; Copy User ID | – |
+| **Jisho.org** | nie (brak klucza) | – | tak |
+| **kanjiapi.dev** | nie (brak klucza) | – | tak |
+| **Bunpro** | nie | (linki publiczne) | tak |
+
+> Bunpro nie ma publicznego API. Tresc gramatyki trzymamy lokalnie w
+> `data/grammar/*.json` (kuratorowany zestaw N5–N1 + to, co zaimportujesz
+> z publicznych stron Bunpro - patrz nizej). Z UI linkujemy do Bunpro do
+> dalszego cwiczenia.
+
+### Tworzenie tokenu WaniKani – krok po kroku
+
+1. Zaloguj sie na <https://www.wanikani.com>.
+2. Wejdz w **Account &rarr; API Tokens** (lub bezposrednio
+   <https://www.wanikani.com/settings/personal_access_tokens>).
+3. Kliknij **Generate a new token**.
+4. Zaznacz uprawnienia: `study_materials:create`, `study_materials:update`.
+5. Skopiuj token (juz go nie zobaczysz powtornie) i wklej do `.env` jako
+   `WANIKANI_API_TOKEN`.
+
+### Tworzenie klucza DeepL – krok po kroku
+
+1. Zaloz konto na <https://www.deepl.com/pro-api> (DeepL API Free wystarczy).
+2. Po zalogowaniu wejdz w **Account &rarr; Account Summary** lub
+   <https://www.deepl.com/account/summary>.
+3. W sekcji **Authentication Key for DeepL API** skopiuj klucz.
+4. Wklej do `.env` jako `DEEPL_API_KEY`.
+5. Klucze konta Free koncza sie na `:fx` – aplikacja sama wykrywa, ze ma uderzac
+   na `api-free.deepl.com`.
+
+## Instalacja
+
+```powershell
+cd <sciezka-do-projektu>\japanese_app
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+copy .env.example .env
+notepad .env   # uzupelnij klucze - tylko jak chcesz uzywac translatora
+```
+
+## Uruchomienie
+
+```powershell
+python run.py
+```
+
+Skrypt:
+
+- startuje serwer Flask na <http://127.0.0.1:5000>,
+- po sekundzie otwiera Twoja domyslna przegladarke,
+- pokazuje w terminalu czy translator jest aktywny (zalezy od tokenow w `.env`).
+
+Aby zatrzymac aplikacje – Ctrl+C w terminalu.
+
+## Struktura projektu
+
+```
+japanese_app/
+├── run.py                  # entry: python run.py     -> webapp na :5000
+├── bot.py                  # entry: python bot.py     -> Discord bot motywujacy
+├── translate_wanikani.py   # CLI: translator WaniKani -> PL
+├── import_grammar.py       # CLI: import gramatyki z Bunpro
+├── requirements.txt
+├── .env.example
+├── README.md
+├── data/
+│   ├── grammar/            # JSON z gramatyka per JLPT (N5-N1)
+│   ├── kanji/              # cache list kanji per JLPT
+│   └── cache/              # cache HTTP/DeepL + SQLite progress.db (snapshoty)
+└── japanese_app/           # paczka Pythona
+    ├── config.py           # ladowanie .env
+    ├── grammar.py          # loader/wyszukiwarka gramatyki
+    ├── grammar_importer.py # import z Bunpro (__NEXT_DATA__) + tlumaczenie
+    ├── jobs.py             # wspolna baza zadan w tle (translator, import)
+    ├── throttle.py         # wspolny limiter zapytan HTTP
+    ├── jisho.py            # klient Jisho
+    ├── kanji.py            # klient kanjiapi.dev
+    ├── translator/         # silnik WaniKani -> DeepL (Tlumaczenia)
+    │   ├── wanikani.py     # rozszerzony klient: + summary, level_progressions, assignments
+    │   ├── deepl_client.py
+    │   ├── cache.py
+    │   └── pipeline.py
+    ├── translator_runner.py
+    ├── progress/           # sledzenie postepow (uzywa bot)
+    │   ├── snapshot.py     # zbiera stan z WK (SRS, accuracy)
+    │   ├── store.py        # SQLite store
+    │   ├── analytics.py    # ETA poziomu, velocity, streak
+    │   └── plan.py         # generator planu dziennego/tygodniowego
+    ├── discord_bot/        # bot motywujacy
+    │   ├── runner.py       # discord.py: slash commands + scheduled tasks
+    │   └── messages.py     # pula motywacyjnych cytatow PL/JP
+    └── web/                # Flask app + szablony + CSS
+        ├── app.py
+        ├── routes.py
+        ├── templates/
+        └── static/
+```
+
+## Ekrany aplikacji
+
+- **Strona glowna** – kafelki dla N5–N1 z liczba kanji i punktow gramatyki,
+  szybkie wejscia w gramatyke, kanji i translator.
+- **JLPT &lt;poziom&gt;** – przeglad: 80 pierwszych kanji + 12 pierwszych punktow
+  gramatyki + linki do pelnych list.
+- **Lista kanji** – wszystkie kanji danego poziomu w formie siatki.
+- **Karta kanji** – znak + on'yomi/kun'yomi + znaczenia + liczba kresek +
+  przykladowe slowa z Jisho.
+- **Lista gramatyki** – wszystkie punkty z poziomu jako karty.
+- **Karta gramatyki** – tytul + konstrukcja + znaczenie + dluzsze wyjasnienie po
+  polsku + przyklady (jp / kana / pl) + link do Bunpro.
+- **Wyszukiwarka** – pasek na gorze, jednoczesnie szuka w lokalnej gramatyce i
+  na Jisho.
+- **Translator** – formularz: poziomy WaniKani, typy elementow, co
+  aktualizowac (synonyms / meaning note / reading note), dry-run, force.
+  Po kliknieciu **Uruchom** uruchamia sie w tle, podstrona
+  `/translator/jobs/<id>` na zywo pokazuje logi (poll co 1.5s) i statystyki.
+
+## Rozszerzanie bazy gramatyki
+
+Pliki `data/grammar/n5.json`, `n4.json`, ..., `n1.json` to zwykle JSON-y. Format:
+
+```json
+{
+  "level": "N5",
+  "points": [
+    {
+      "id": "n5-100",
+      "title": "~ばかり (only / just)",
+      "structure": "Verb-ta + ばかり",
+      "meaning": "Krotkie znaczenie",
+      "explanation": "Dluzsze wytlumaczenie po polsku, akapity oddzielone\\n\\n.",
+      "examples": [
+        {"jp": "...", "kana": "...", "pl": "..."}
+      ],
+      "bunpro_url": "https://bunpro.jp/grammar_points/-bakari"
+    }
+  ]
+}
+```
+
+Po zapisaniu pliku wystarczy odswiezyc strone (lub przeladowac aplikacje).
+Nie trzeba zadnych baz danych ani kompilacji.
+
+## Import gramatyki z Bunpro
+
+Bunpro jest aplikacja Next.js - kazda strona ma swoje dane w JSON-ie
+`<script id="__NEXT_DATA__">`. Importer czyta ten JSON:
+
+- lista `https://bunpro.jp/grammar_points` - tytul, poziom JLPT, znaczenie, lekcja,
+- (opcja `--details`) strona punktu - struktura (etykiety po polsku), objasnienie
+  i do 8 zdan przykladowych (furigana rozbita na `jp` + `kana`).
+
+```powershell
+python import_grammar.py --levels N5 --limit 5 --no-translate --dry-run   # test
+python import_grammar.py --levels N5 --details                            # caly N5
+```
+
+Punkty mergeuja sie po `id` z `data/grammar/*.json` - Twoje reczne wpisy zostaja
+(chyba ze `--overwrite`). Limit DeepL: krotkie opisy calosci to ~30K znakow,
+pelne objasnienia + przyklady to ~1-2 mln - na DeepL Free importuj poziomami.
+Uzytek wlasny - nie redystrybuuj tresci Bunpro.
+
+## Translator – jak dziala
+
+Z UI (`/translator`) albo z terminala:
+
+```powershell
+python translate_wanikani.py --levels current --dry-run   # podglad aktualnego poziomu
+python translate_wanikani.py --levels 1-3
+python translate_wanikani.py --usage                      # zuzycie DeepL
+```
+
+1. Pobiera **wszystkie subjects** (radikaly, kanji, vocabulary,
+   kana_vocabulary) z opcjonalnym filtrem po poziomach.
+2. Pobiera istniejace **study_materials** uzytkownika i mapuje je po
+   `subject_id`.
+3. Pomija elementy wycofane z WaniKani (`hidden_at`) i tlumaczy tylko to, co
+   faktycznie zostanie zapisane (np. przy `only_if_empty` nie tlumaczy notatek,
+   ktore juz masz). Dla kazdego elementu tlumaczy DeepL-em:
+   - listę `meanings` &rarr; `meaning_synonyms` (deduplikacja, max 8 × 64 zn.),
+   - `meaning_mnemonic` + `meaning_hint` &rarr; `meaning_note` (max 500 zn.),
+   - `reading_mnemonic` + `reading_hint` &rarr; `reading_note` (max 500 zn.).
+4. DeepL: `tag_handling=xml`, `ignore_tags=ja,reading` – japonski tekst
+   w mnemonikach nie jest tlumaczony, a angielskie nazwy w `<radical>`, `<kanji>`,
+   `<vocabulary>` juz tak. Po tlumaczeniu znaczniki sa usuwane (notatki WaniKani
+   to zwykly tekst).
+5. Wynik leci jako `POST /study_materials` (nowy) albo `PUT /study_materials/{id}`.
+
+Cache DeepL zapisuje sie w `data/cache/deepl_cache.json`, a fingerprinty
+wpisanych elementow w `data/cache/translator/applied.json`. Drugie uruchomienie
+nie marnuje limitu DeepL ani zapytan WaniKani. Na starcie translator pokazuje
+zuzycie DeepL i przerywa prace, gdy limit jest wyczerpany.
+
+## Limity i koszty
+
+- **WaniKani**: 60 zapytan/min – aplikacja sama throttle'uje (55 req/min).
+- **DeepL Free**: 500 000 znakow / miesiac – jeden komplet mnemonikow to czesto
+  kilka tysiecy znakow. Zacznij od jednego poziomu w trybie dry-run.
+- **kanjiapi.dev** i **Jisho** – brak limitow oficjalnych, aplikacja
+  throttle'uje delikatnie i cache'uje wszystko lokalnie.
+
+## Discord bot motywujacy
+
+Dodatkowy entry point: `python bot.py`.
+
+Bot:
+
+- Co 6 godzin robi snapshot Twojego stanu z WaniKani (poziom, SRS distribution,
+  accuracy, liczniki recenzji/lekcji/Guru) do `data/cache/progress.db` (SQLite).
+  Komendy (`/status` itd.) tylko czytaja - nie dopisuja snapshotow.
+- **Codziennie rano (UTC z `.env`)** wysyla Ci na **DM** plan na dzien:
+  ile recenzji do oczyszczenia, ile rekomendowanych lekcji (zaleznie od liczby
+  Apprentice), ETA biezacego poziomu, motywacja po polsku z japonskim cytatem.
+- **Codziennie wieczorem** wysyla podsumowanie i przypomnienie, jesli zalegle
+  recenzje sie nawarstwily.
+- Liczy **ETA poziomu** na podstawie SRS stage'ow Twoich kanji – sumuje czasy
+  do Guru z 90-percentyla (taki jest prog WaniKani na awans). Bierze pod uwage
+  Twoja accuracy i kanji jeszcze zablokowane radykalami.
+- Liczy **velocity** z roznic licznikow miedzy snapshotami: recenzje/dzien,
+  lekcje/dzien, elementy, ktore doszly do Guru, oraz **streak** - kolejne dni
+  z co najmniej jedna recenzja.
+
+### Slash commandy
+
+| Komenda | Co robi |
+|---|---|
+| `/status` | Aktualny stan: poziom, SRS, ETA, kanji do awansu |
+| `/plan dzien` | Plan na dzis (recenzje + lekcje + akcje) |
+| `/plan tydzien` | Cele na tydzien |
+| `/predict` | Szczegoly predykcji konca poziomu (data, pewnosc, ile zablokowanych) |
+| `/stats` | Statystyki ostatnich 7 dni (rec/dzien, accuracy, streak) |
+| `/streak` | Twoj aktualny streak |
+| `/motivation` | Losowy cytat motywacyjny |
+| `/whoami` | Asystent przedstawia sie i pokazuje co umie |
+
+Wszystkie odpowiedzi sa **ephemeral** (widzi je tylko piszacy).
+
+### Imie i osobowosc Twojego asystenta
+
+Asystent ma trzy elementy konfigurowalne w `.env`:
+
+```dotenv
+ASSISTANT_NAME=Sensei
+ASSISTANT_TITLE=Twoj asystent nauki japonskiego
+ASSISTANT_EMOJI=🦊
+```
+
+Pojawiaja sie:
+
+- jako stopka kazdej wiadomosci (np. `🦊 Sensei - Twoj asystent nauki japonskiego`),
+- w tytule porannego planu (`おはよう! 🦊 Sensei przedstawia plan na 2026-04-30`),
+- w wieczornym podsumowaniu,
+- w odpowiedziach komend `/streak`, `/motivation`, `/whoami`.
+
+Mozesz wpisac cokolwiek - imie, ksywke, postac z anime. Po zmianie zrestartuj
+bota.
+
+Pamietaj, ze **nazwa wlasciwa bota** (ta widoczna na liscie znajomych Discord
+i w awatarach) ustawia sie raz na zawsze w **Discord Developer Portal &rarr;
+Bot &rarr; Username**. Mozesz tam tez wgrac avatar.
+
+### Setup Discord (krok po kroku)
+
+1. **Stworz aplikacje na Discordzie**:
+   - <https://discord.com/developers/applications> &rarr; **New Application**.
+   - Nazwa np. `WaniKani Sensei`.
+2. **Stworz bota**:
+   - W aplikacji **Bot** &rarr; **Add Bot**.
+   - Skopiuj **token** (pojawia sie raz – zapisz!).
+   - Wlacz **Message Content Intent** nie jest potrzebny, bo uzywamy tylko
+     slash commands. Mozna pozostawic wylaczone.
+3. **Zaproszenie bota na serwer (opcjonalne)**:
+   - **OAuth2 &rarr; URL Generator**.
+   - Scopes: `bot` + `applications.commands`.
+   - Permissions: `Send Messages`, `Use Slash Commands`.
+   - Wklej wygenerowany URL w przegladarke i zaproś bota na swoj serwer.
+   - Bez serwera tez zadzialaja – DM-y i tak dziala (aplikacja musi tylko
+     istniec).
+4. **Twoj Discord User ID**:
+   - Discord &rarr; **Settings &rarr; Advanced** &rarr; włacz **Developer Mode**.
+   - Klik prawym na Twoj awatar &rarr; **Copy User ID**.
+5. **`.env`**:
+
+   ```dotenv
+   WANIKANI_API_TOKEN=...
+   DISCORD_BOT_TOKEN=...
+   DISCORD_USER_ID=123456789012345678
+   # Opcjonalnie:
+   DISCORD_GUILD_ID=987654321098765432   # rejestracja slashy szybsza
+   DAILY_MORNING_HOUR_UTC=7              # Polska 9:00 zima / 9:00 lato
+   DAILY_EVENING_HOUR_UTC=18             # Polska 20:00 lato
+   ```
+
+6. **Uruchom**:
+
+   ```powershell
+   python bot.py
+   ```
+
+   W konsoli zobaczysz `Zalogowano jako WaniKani Sensei...` i informacje o
+   synchronizacji slash commands. Pierwszy snapshot zlapie sie zaraz po starcie.
+
+### Predykcja konca poziomu - jak to liczy
+
+Dla kazdego kanji w Twoim aktualnym poziomie (lista z `subjects`, bo kanji
+zablokowane nie maja jeszcze assignmentu):
+
+1. Sprawdza `srs_stage` i `available_at` (kiedy nastepna recenzja).
+2. Liczy czas do Guru (stage 5): czekanie do najblizszej recenzji + interwaly
+   kolejnych etapow:
+   - Apprentice 1 → 2: 4h
+   - Apprentice 2 → 3: 8h
+   - Apprentice 3 → 4: 23h
+   - Apprentice 4 → Guru 1: 47h
+   (poziomy 1-2 maja przyspieszone interwaly: 2h / 4h / 8h / 23h).
+3. Kanji zablokowane: czas do Guru najwolniejszego radykalu skladowego
+   + pelna sciezka Apprentice.
+4. Jesli accuracy `< 100%` – dzieli oczekiwany czas przez accuracy
+   (srednia skutecznosci znaczen i czytan).
+5. Sortuje kanji po czasie i bierze 90 percentyl – tyle WaniKani potrzebuje
+   na awans poziomu.
+
+Pewnosc predykcji:
+
+- **high** – malo zablokowanych radikali, accuracy ≥ 80%
+- **medium** – accuracy < 80%
+- **low** – wiecej niz 30% kanji jest jeszcze zablokowanych
+
+## Co dorobic / pomysly
+
+- Pelne listy slownictwa per JLPT (Jisho ma tag `#jlpt-nX`).
+- Tryb fiszek (SRS) na bazie gramatyki + kanji.
+- Eksport gramatyki do Anki / CSV.
+- Wykresy postepu w UI (na bazie snapshotow z `data/cache/progress.db`).
+
+## Licencja danych
+
+- Gramatyka w `data/grammar/*.json` – wlasna kompilacja edukacyjna.
+- Kanji – kanjiapi.dev (licencja Apache-2.0).
+- Slowa / przyklady – Jisho.org (na ich warunkach API).
+- WaniKani – wlasnosc Tofugu (uzywamy oficjalnego API).
+- DeepL – tlumaczenia maszynowe (na warunkach DeepL).

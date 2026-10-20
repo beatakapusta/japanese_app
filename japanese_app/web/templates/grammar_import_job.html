@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% block title %}Import gramatyki - job {{ job.id }}{% endblock %}
+
+{% block content %}
+<div class="mb-6">
+  <a href="{{ url_for('grammar_import') }}"
+     class="text-sm text-slate-500 hover:text-slate-800">&larr; Import gramatyki</a>
+  <h1 class="text-3xl font-bold mt-2">Job <code>{{ job.id }}</code></h1>
+</div>
+
+<div class="bg-white rounded-xl shadow border border-slate-200 p-5 mb-6">
+  <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
+    <div>
+      <div class="text-slate-500">Status</div>
+      <div id="status" class="text-lg font-semibold">{{ job.status }}</div>
+    </div>
+    <div>
+      <div class="text-slate-500">Poziomy</div>
+      <div class="font-medium">{{ job.levels|join(', ') }}</div>
+    </div>
+    <div>
+      <div class="text-slate-500">Tryb</div>
+      <div class="font-medium">
+        {% if job.details %}detale{% else %}skrocony{% endif %}
+        {% if job.no_translate %} / EN{% else %} / PL{% endif %}
+      </div>
+    </div>
+    <div>
+      <div class="text-slate-500">Czas</div>
+      <div id="duration" class="font-medium">-</div>
+    </div>
+  </div>
+
+  <div id="stats" class="mt-4 grid grid-cols-3 gap-2 text-sm"></div>
+  <div id="counts" class="mt-3 grid grid-cols-5 gap-2 text-xs"></div>
+  <div id="error" class="mt-3 hidden p-3 rounded bg-red-50 text-red-700 border border-red-200 text-sm"></div>
+</div>
+
+<div class="bg-ink-900 text-slate-100 rounded-xl p-4 font-mono text-xs h-96 overflow-auto" id="logs">
+  <div class="text-slate-400">Łączenie z jobem…</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const JOB_ID = {{ job.id|tojson }};
+const STATUS = document.getElementById('status');
+const DURATION = document.getElementById('duration');
+const STATS = document.getElementById('stats');
+const COUNTS = document.getElementById('counts');
+const LOGS = document.getElementById('logs');
+const ERROR = document.getElementById('error');
+
+const STATUS_COLORS = {
+  pending: 'text-slate-500',
+  running: 'text-amber-500',
+  done: 'text-emerald-600',
+  error: 'text-red-600',
+};
+
+let lastLogCount = 0;
+
+function renderStats(stats) {
+  STATS.innerHTML = '';
+  const colorMap = {
+    added: 'bg-emerald-100 text-emerald-700',
+    updated: 'bg-sky-100 text-sky-700',
+    kept: 'bg-slate-100 text-slate-700',
+  };
+  for (const [k, v] of Object.entries(stats || {})) {
+    const div = document.createElement('div');
+    div.className = `px-3 py-2 rounded ${colorMap[k] || 'bg-slate-100 text-slate-700'}`;
+    div.innerHTML = `<div class="text-xs uppercase">${k}</div><div class="font-bold text-lg">${v}</div>`;
+    STATS.appendChild(div);
+  }
+}
+
+function renderCounts(counts) {
+  COUNTS.innerHTML = '';
+  for (const lvl of ['N5','N4','N3','N2','N1']) {
+    const v = (counts || {})[lvl] || 0;
+    const div = document.createElement('div');
+    div.className = 'bg-slate-100 rounded px-2 py-1 text-center';
+    div.innerHTML = `<div class="text-slate-500">${lvl}</div><div class="font-bold">${v}</div>`;
+    COUNTS.appendChild(div);
+  }
+}
+
+function renderLogs(logs) {
+  if (logs.length === lastLogCount) return;
+  if (logs.length < lastLogCount) {
+    LOGS.innerHTML = '';
+    lastLogCount = 0;
+  }
+  for (let i = lastLogCount; i < logs.length; i++) {
+    const l = logs[i];
+    const div = document.createElement('div');
+    const levelClass = l.level === 'ERROR' ? 'text-red-400'
+                     : l.level === 'WARNING' ? 'text-amber-400'
+                     : 'text-slate-200';
+    div.innerHTML = `<span class="text-slate-500">${l.time}</span> <span class="${levelClass}">[${l.level}]</span> ${(l.message||'').replace(/</g,'&lt;')}`;
+    LOGS.appendChild(div);
+  }
+  LOGS.scrollTop = LOGS.scrollHeight;
+  lastLogCount = logs.length;
+}
+
+async function poll() {
+  try {
+    const r = await fetch(`/api/grammar/import/jobs/${JOB_ID}`);
+    if (!r.ok) throw new Error('http ' + r.status);
+    const data = await r.json();
+    STATUS.textContent = data.status;
+    STATUS.className = 'text-lg font-semibold ' + (STATUS_COLORS[data.status] || '');
+    DURATION.textContent = data.summary.duration || (data.summary.started ? 'startuje...' : '-');
+    renderStats(data.stats);
+    renderCounts(data.counts_by_level);
+    renderLogs(data.logs);
+    if (data.error) {
+      ERROR.textContent = data.error;
+      ERROR.classList.remove('hidden');
+    } else {
+      ERROR.classList.add('hidden');
+    }
+    if (data.status === 'running' || data.status === 'pending') {
+      setTimeout(poll, 2000);
+    }
+  } catch (e) {
+    setTimeout(poll, 4000);
+  }
+}
+poll();
+</script>
+{% endblock %}

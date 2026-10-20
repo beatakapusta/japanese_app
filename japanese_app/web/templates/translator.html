@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% block title %}WaniKani Translator{% endblock %}
+
+{% block content %}
+<h1 class="text-3xl font-bold mb-2">WaniKani Translator</h1>
+<p class="text-slate-600 mb-6">
+  Tlumaczy znaczenia i mnemoniki z WaniKani na <strong>{{ target_lang }}</strong>
+  przez DeepL. Uzywa parametru <code>context</code> (czesc mowy, czytania, inne
+  znaczenia) - wynik jest duzo lepszej jakosci niz tlumaczenie pojedynczych slow.
+</p>
+
+{% if not translator_enabled %}
+  <div class="mb-6 p-4 rounded-md bg-yellow-50 border border-yellow-200 text-yellow-800">
+    Translator wylaczony. Uzupelnij <code>WANIKANI_API_TOKEN</code> i
+    <code>DEEPL_API_KEY</code> w pliku <code>.env</code>.
+  </div>
+{% endif %}
+
+<form action="{{ url_for('translator') }}" method="post"
+      class="bg-white rounded-xl shadow border border-slate-200 p-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+  <fieldset class="space-y-4">
+    <legend class="font-semibold text-slate-700 mb-2">Zakres</legend>
+
+    <label class="block">
+      <span class="text-sm font-medium text-slate-600">Poziomy WaniKani</span>
+      <input type="text" name="levels" placeholder="np. 1, 1-3, all"
+             class="mt-1 w-full px-3 py-2 rounded-md border border-slate-300 focus:ring-2 focus:ring-sakura-500 focus:outline-none">
+      <span class="text-xs text-slate-500">
+        Puste lub "all" = wszystkie poziomy. Mozna podac liste, zakres albo mix: 1,3,5-10
+      </span>
+    </label>
+
+    <div>
+      <span class="text-sm font-medium text-slate-600">Typy elementow</span>
+      <div class="mt-2 grid grid-cols-2 gap-2 text-sm">
+        {% for t in ['radical', 'kanji', 'vocabulary', 'kana_vocabulary'] %}
+          <label class="inline-flex items-center gap-2">
+            <input type="checkbox" name="types" value="{{ t }}" checked
+                   class="rounded text-sakura-500 focus:ring-sakura-500">
+            <span>{{ t }}</span>
+          </label>
+        {% endfor %}
+      </div>
+    </div>
+
+    <label class="block">
+      <span class="text-sm font-medium text-slate-600">Limit (opcjonalny)</span>
+      <input type="number" name="limit" min="1" placeholder="np. 50"
+             class="mt-1 w-full px-3 py-2 rounded-md border border-slate-300 focus:ring-2 focus:ring-sakura-500 focus:outline-none">
+      <span class="text-xs text-slate-500">Przycina liczbe przetwarzanych elementow (do testow).</span>
+    </label>
+
+    <label class="block">
+      <span class="text-sm font-medium text-slate-600">Tryb dzialania</span>
+      <select name="mode" class="mt-1 w-full px-3 py-2 rounded-md border border-slate-300 focus:ring-2 focus:ring-sakura-500 focus:outline-none">
+        <option value="replace">replace - aktualizuj wszystko (POST jak nie ma, PUT jak jest)</option>
+        <option value="add">add - tylko nowe (POST, pomin to co juz ma study_material)</option>
+        <option value="update">update - tylko istniejace (PUT, pomin nowe)</option>
+        <option value="check">check - dry-run z porownaniem co byloby zmienione</option>
+      </select>
+    </label>
+  </fieldset>
+
+  <fieldset class="space-y-4">
+    <legend class="font-semibold text-slate-700 mb-2">Co aktualizowac</legend>
+
+    <label class="flex items-center gap-3">
+      <input type="checkbox" name="synonyms" checked class="rounded text-sakura-500 focus:ring-sakura-500">
+      <div>
+        <div class="text-sm font-medium">Meaning synonyms</div>
+        <div class="text-xs text-slate-500">Tlumaczenia znaczen jako user synonyms (max 8).</div>
+      </div>
+    </label>
+
+    <label class="flex items-center gap-3">
+      <input type="checkbox" name="meaning_note" checked class="rounded text-sakura-500 focus:ring-sakura-500">
+      <div>
+        <div class="text-sm font-medium">Meaning note</div>
+        <div class="text-xs text-slate-500">Tlumaczenie meaning_mnemonic + meaning_hint.</div>
+      </div>
+    </label>
+
+    <label class="flex items-center gap-3">
+      <input type="checkbox" name="reading_note" checked class="rounded text-sakura-500 focus:ring-sakura-500">
+      <div>
+        <div class="text-sm font-medium">Reading note</div>
+        <div class="text-xs text-slate-500">Tlumaczenie reading_mnemonic + reading_hint.</div>
+      </div>
+    </label>
+
+    <label class="block">
+      <span class="text-sm font-medium text-slate-600">Co zrobic z istniejacymi synonimami?</span>
+      <select name="synonym_strategy" class="mt-1 w-full px-3 py-2 rounded-md border border-slate-300 text-sm">
+        <option value="merge" selected>merge - zachowaj swoje + dolozy nowe (zalecane)</option>
+        <option value="replace">replace - nadpisz wszystko</option>
+        <option value="only_if_empty">only_if_empty - dopisz tylko jak puste</option>
+      </select>
+    </label>
+
+    <label class="block">
+      <span class="text-sm font-medium text-slate-600">Co zrobic z istniejacymi notes?</span>
+      <select name="note_strategy" class="mt-1 w-full px-3 py-2 rounded-md border border-slate-300 text-sm">
+        <option value="only_if_empty" selected>only_if_empty - tylko jak puste (zalecane)</option>
+        <option value="replace">replace - nadpisz</option>
+        <option value="append">append - dopisz pod istniejacym</option>
+      </select>
+    </label>
+
+    <hr class="border-slate-200">
+
+    <label class="flex items-center gap-3">
+      <input type="checkbox" name="dry_run" class="rounded text-amber-500 focus:ring-amber-500">
+      <div>
+        <div class="text-sm font-medium">Dry-run</div>
+        <div class="text-xs text-slate-500">Tylko tlumacz, nic nie zapisuj na WaniKani.</div>
+      </div>
+    </label>
+
+    <label class="flex items-center gap-3">
+      <input type="checkbox" name="force" class="rounded text-amber-500 focus:ring-amber-500">
+      <div>
+        <div class="text-sm font-medium">Force</div>
+        <div class="text-xs text-slate-500">Pomin cache "applied" i wyslij kazdy element jeszcze raz.</div>
+      </div>
+    </label>
+  </fieldset>
+
+  <div class="lg:col-span-2 flex justify-end">
+    <button type="submit" {% if not translator_enabled %}disabled{% endif %}
+            class="px-6 py-3 rounded-md bg-sakura-500 hover:bg-sakura-600 text-white font-semibold disabled:bg-slate-300 disabled:cursor-not-allowed">
+      Uruchom tlumaczenie
+    </button>
+  </div>
+</form>
+
+{% if last_job %}
+  <div class="mt-6">
+    <a href="{{ url_for('translator_job', job_id=last_job.id) }}"
+       class="text-sakura-600 hover:underline">
+      Ostatni job: <code>{{ last_job.id }}</code> &middot; status: <strong>{{ last_job.status }}</strong> &rarr;
+    </a>
+  </div>
+{% endif %}
+{% endblock %}

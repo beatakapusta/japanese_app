@@ -1,0 +1,393 @@
+"""Importer punktow gramatycznych z Bunpro z tlumaczeniem na polski przez DeepL.
+
+Bunpro to aplikacja Next.js - kazda strona osadza swoje dane jako JSON
+w ``<script id="__NEXT_DATA__">``. Czytamy ten JSON zamiast parsowac HTML:
+
+- listing ``https://bunpro.jp/grammar_points`` -> ``pageProps.grammarPoints``
+  (~950 punktow: tytul, poziom JLPT, znaczenie EN, lekcja, kolejnosc),
+- detal ``https://bunpro.jp/grammar_points/{slug}`` -> ``pageProps.reviewable``
+  (struktura, niuans) + ``pageProps.included.writeups`` (objasnienie)
+  + ``pageProps.included.studyQuestions`` (zdania przykladowe z furigana).
+
+UWAGA na warunki Bunpro: pobieramy publicznie dostepne strony do uzytku
+WLASNEGO (offline notatnik). Nie redystrybuuj wynikow.
+"""
+from __future__ import annotations
+
+import html as html_lib
+import json
+import logging
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Iterable
+from urllib.parse import quote
+
+import requests
+
+from .config import JLPT_LEVELS
+from .throttle import Throttle
+from .translator.deepl_client import DeepLClient
+
+log = logging.getLogger(__name__)
+
+
+BUNPRO_LISTING_URL = "https://bunpro.jp/grammar_points"
+BUNPRO_DETAIL_URL_TPL = "https://bunpro.jp/grammar_points/{slug}"
+
+# Bunpro: "JLPT5".."JLPT1"; pomijamy "Non-JLPT" i "関西弁".
+BUNPRO_LEVELS = {f"JLPT{n}": f"N{n}" for n in range(1, 6)}
+
+MAX_EXAMPLES = 8
+MAX_EXPLANATION_CHARS = 3000
+
+GRAMMAR_TRANSLATION_CONTEXT = (
+    "You translate short English glosses of Japanese grammar (JLPT) to Polish for a textbook. "
+    "The Japanese in the title is the pattern itself — never translate Japanese. "
+    "Rules for the English gloss line: "
+    "verb gloss (annoy, run, be) → Polish infinitive (irytować, biegać, być), NOT noun irytacja. "
+    "adjective gloss (annoying, big) → Polish adjective m.sg. dictionary form (irytujący, duży). "
+    "noun gloss → Polish noun. "
+    "Use natural Polish with diacritics (ą ę ł ó ś ć ń ż ź). "
+    "One concise phrase; no English in output."
+)
+
+EXPLANATION_CONTEXT = (
+    "Translate a Japanese grammar explanation (English) to Polish for learners. "
+    "Keep all Japanese characters and readings unchanged. "
+    "Use natural Polish with diacritics (ą ę ł ó ś ć ń ż ź). "
+    "Match parts of speech when glossing: English verbs → Polish infinitives; "
+    "English adjectives → Polish adjectives; do not swap verbs for nouns."
+)
+
+# Angielskie etykiety w strukturach Bunpro ("Noun + だ", "Verb[ます] + ...").
+_STRUCTURE_TERMS = {
+    "Noun": "Rzeczownik",
+    "Verb": "Czasownik",
+    "Adjective": "Przymiotnik",
+    "Adverb": "Przysłówek",
+    "Phrase": "Zdanie",
+    "Number": "Liczba",
+    "Particle": "Partykuła",
+    "Question Word": "Słowo pytające",
+}
+_STRUCTURE_TERMS_RE = re.compile(
+    r"\b(" + "|".join(sorted(map(re.escape, _STRUCTURE_TERMS), key=len, reverse=True)) + r")\b"
+)
+
+_NEXT_DATA_RE = re.compile(
+    r'<script id="__NEXT_DATA__" type="application/json">(.*?)</script>', re.S
+)
+# Furigana Bunpro: 寺（てら） - czytanie w nawiasie po bloku kanji.
+_FURIGANA_RE = re.compile(r"([㐀-鿿々〆ヶ]+)（([぀-ヿー]+)）")
+
+
+class BunproFormatError(RuntimeError):
+    """Strona Bunpro nie ma oczekiwanych danych - prawdopodobnie zmienili format."""
+
+
+@dataclass
+class BunproPoint:
+    """Jeden punkt gramatyczny Bunpro."""
+
+    slug: str
+    level: str  # N5..N1
+    lesson: str
+    japanese: str
+    english_meaning: str
+    order: int = 0
+    full_url: str = ""
+    structure: str = ""
+    explanation_en: str = ""
+    examples: list[dict] = field(default_factory=list)  # {"jp","kana","en","pl"}
+    polish_meaning: str = ""
+    polish_explanation: str = ""
+
+    def to_grammar_entry(self) -> dict:
+        """Konwertuje do formatu data/grammar/*.json."""
+        return {
+            "id": self.slug,
+            "title": self._build_title(),
+            "structure": self.structure,
+            "meaning": self.polish_meaning or self.english_meaning,
+            "explanation": self.polish_explanation or self.explanation_en,
+            "examples": self.examples,
+            "bunpro_url": self.full_url or BUNPRO_DETAIL_URL_TPL.format(slug=quote(self.slug)),
+            "lesson": self.lesson,
+            "order": self.order,
+            "source": "bunpro",
+        }
+
+    def _build_title(self) -> str:
+        meaning = self.polish_meaning or self.english_meaning
+        if not meaning or meaning == self.japanese:
+            return self.japanese
+        meaning = meaning.strip().rstrip(".")
+        if len(meaning) > 50:
+            meaning = meaning[:50].rstrip() + "…"
+        return f"{self.japanese} ({meaning})"
+
+
+def _page_props(page_html: str) -> dict:
+    m = _NEXT_DATA_RE.search(page_html)
+    if not m:
+        raise BunproFormatError("Bunpro: brak danych __NEXT_DATA__ - strona zmienila format")
+    return json.loads(m.group(1)).get("props", {}).get("pageProps", {})
+
+
+def _html_to_text(fragment: str) -> str:
+    """HTML z Bunpro -> zwykly tekst; akapity oddzielone pustym wierszem."""
+    text = re.sub(r"(?i)<br\s*/?>", "\n", fragment or "")
+    text = re.sub(r"(?i)</(p|li|h[1-6]|section)>", "\n\n", text)
+    text = re.sub(r"<[^>]+>", "", text)
+    text = html_lib.unescape(text).replace("\r", "")
+    text = re.sub(r"[ \t]+", " ", text)
+    lines = [ln.strip() for ln in text.split("\n")]
+    text = "\n".join(lines)
+    return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
+def _split_furigana(text: str) -> tuple[str, str]:
+    """'お寺（てら）だ。' -> ('お寺だ。', 'おてらだ。')."""
+    return _FURIGANA_RE.sub(r"\1", text), _FURIGANA_RE.sub(r"\2", text)
+
+
+def _polish_structure(structure: str) -> str:
+    return _STRUCTURE_TERMS_RE.sub(lambda m: _STRUCTURE_TERMS[m.group(1)], structure)
+
+
+def _parse_listing(props: dict) -> list[BunproPoint]:
+    lessons = {lesson["id"]: lesson.get("description", "") for lesson in props.get("lessons", [])}
+    out: list[BunproPoint] = []
+    for gp in props.get("grammarPoints", []):
+        level = BUNPRO_LEVELS.get(gp.get("level", ""))
+        slug = gp.get("slug")
+        if not level or not slug:
+            continue
+        lesson_id = gp.get("lesson_id")
+        lesson = f"Lekcja {lesson_id}: {lessons.get(lesson_id, '')}".rstrip(": ") if lesson_id else ""
+        out.append(
+            BunproPoint(
+                slug=slug,
+                level=level,
+                lesson=lesson,
+                japanese=gp.get("title") or slug,
+                english_meaning=(gp.get("meaning") or "").strip(),
+                order=int(gp.get("grammar_order") or 0),
+                full_url=BUNPRO_DETAIL_URL_TPL.format(slug=quote(slug)),
+            )
+        )
+    return out
+
+
+def _parse_detail(props: dict) -> tuple[str, str, list[dict]]:
+    """Zwraca (struktura, objasnienie EN, przyklady)."""
+    reviewable = props.get("reviewable") or {}
+    included = props.get("included") or {}
+
+    casual = _html_to_text(reviewable.get("casual_structure", ""))
+    polite = _html_to_text(reviewable.get("polite_structure", ""))
+    if casual and polite:
+        structure = f"Potocznie:\n{casual}\n\nGrzecznie:\n{polite}"
+    else:
+        structure = casual or polite
+    structure = _polish_structure(structure)
+
+    paragraphs: list[str] = []
+    nuance = _html_to_text(reviewable.get("nuance_translation", ""))
+    if nuance:
+        paragraphs.append(nuance)
+    for writeup in included.get("writeups", []):
+        body = _html_to_text(writeup.get("body", ""))
+        if body:
+            paragraphs.append(body)
+    explanation = "\n\n".join(paragraphs)
+    if len(explanation) > MAX_EXPLANATION_CHARS:
+        explanation = explanation[:MAX_EXPLANATION_CHARS].rsplit("\n\n", 1)[0]
+
+    examples: list[dict] = []
+    # Najpierw zdania cwiczeniowe punktu, potem te z objasnienia.
+    questions = sorted(
+        included.get("studyQuestions", []),
+        key=lambda q: q.get("sentenceable_type") != "GrammarPoint",
+    )
+    for q in questions:
+        en = _html_to_text(q.get("translation", ""))
+        content = q.get("content", "")
+        if not en or not content:
+            continue
+        answer = q.get("kanji_answer") or q.get("answer") or ""
+        sentence = _html_to_text(content.replace("____", answer))
+        jp, kana = _split_furigana(sentence)
+        examples.append({"jp": jp, "kana": kana if kana != jp else "", "en": en})
+        if len(examples) >= MAX_EXAMPLES:
+            break
+
+    return structure, explanation, examples
+
+
+class BunproImporter:
+    def __init__(
+        self,
+        deepl: DeepLClient | None,
+        session: requests.Session | None = None,
+        listing_url: str = BUNPRO_LISTING_URL,
+        request_delay_s: float = 1.0,
+        user_agent: str = "japanese_app/1.0 (personal study, contact: local)",
+    ):
+        self.deepl = deepl
+        self._listing_url = listing_url
+        self._throttle = Throttle(request_delay_s)
+        self._session = session or requests.Session()
+        self._session.headers.setdefault("User-Agent", user_agent)
+
+    def _get_props(self, url: str) -> dict:
+        self._throttle.wait()
+        resp = self._session.get(url, timeout=60)
+        resp.raise_for_status()
+        return _page_props(resp.text)
+
+    def _require_deepl(self) -> DeepLClient:
+        if self.deepl is None:
+            raise RuntimeError("Brak DEEPL_API_KEY w .env - wlacz 'bez tlumaczenia'.")
+        return self.deepl
+
+    def fetch_listing(self) -> list[BunproPoint]:
+        """Pobiera liste punktow N5..N1 z Bunpro."""
+        log.info("Bunpro: pobieram liste z %s", self._listing_url)
+        points = _parse_listing(self._get_props(self._listing_url))
+        if not points:
+            raise BunproFormatError("Bunpro: lista punktow jest pusta - strona zmienila format")
+        log.info("Bunpro: znaleziono %d punktow", len(points))
+        return points
+
+    def fetch_detail(self, point: BunproPoint) -> None:
+        """Dociaga strukture, objasnienie i zdania przykladowe danego punktu."""
+        url = point.full_url or BUNPRO_DETAIL_URL_TPL.format(slug=quote(point.slug))
+        log.debug("Bunpro: pobieram szczegoly %s", point.japanese)
+        try:
+            props = self._get_props(url)
+        except (requests.RequestException, BunproFormatError) as exc:
+            log.warning("Bunpro: nie udalo sie pobrac %s -> %s", url, exc)
+            return
+        point.structure, point.explanation_en, point.examples = _parse_detail(props)
+
+    def translate_meanings(self, points: list[BunproPoint]) -> None:
+        """Tlumaczy krotkie znaczenie kazdego punktu na polski (DeepL z kontekstem)."""
+        deepl = self._require_deepl()
+        todo = [p for p in points if p.english_meaning and not p.polish_meaning]
+        log.info("DeepL: tlumacze %d krotkich opisow gramatyki", len(todo))
+        for p in todo:
+            ctx = (
+                f"{GRAMMAR_TRANSLATION_CONTEXT} "
+                f"Grammar pattern (Japanese, do not translate): «{p.japanese}». "
+                f"JLPT level: {p.level}."
+            )
+            p.polish_meaning = deepl.translate_one(
+                p.english_meaning, source_lang="EN", context=ctx
+            ).strip()
+
+    def translate_details(self, points: list[BunproPoint]) -> None:
+        """Tlumaczy objasnienie i zdania przykladowe na polski (DeepL z kontekstem)."""
+        deepl = self._require_deepl()
+        for p in points:
+            if p.explanation_en and not p.polish_explanation:
+                p.polish_explanation = deepl.translate_one(
+                    p.explanation_en, source_lang="EN", context=EXPLANATION_CONTEXT
+                ).strip()
+            for e in p.examples:
+                if not e.get("en") or e.get("pl"):
+                    continue
+                ctx = (
+                    f"{EXPLANATION_CONTEXT} "
+                    f"Example sentence (keep Japanese as-is): {e.get('jp', '')}. "
+                    "Translate only the English gloss line to Polish."
+                )
+                e["pl"] = deepl.translate_one(e["en"], source_lang="EN", context=ctx).strip()
+
+
+def collect_points(
+    importer: BunproImporter,
+    levels: Iterable[str],
+    *,
+    limit: int = 0,
+    details: bool = False,
+    translate: bool = True,
+) -> list[BunproPoint]:
+    """Caly przebieg importu bez zapisu: lista -> filtr -> limit -> tlumaczenia -> detale."""
+    levels = list(levels)
+    points = [p for p in importer.fetch_listing() if p.level in levels]
+    log.info("Po filtrze poziomow (%s): %d", ",".join(levels), len(points))
+
+    if limit:
+        by_level: dict[str, list[BunproPoint]] = {}
+        for p in points:
+            by_level.setdefault(p.level, []).append(p)
+        points = [p for lvl in levels for p in by_level.get(lvl, [])[:limit]]
+        log.info("Po limicie %d/poziom: %d", limit, len(points))
+
+    if translate and points:
+        importer.translate_meanings(points)
+
+    if details:
+        log.info("Pobieram szczegoly dla %d punktow (~1s/req)...", len(points))
+        for idx, p in enumerate(points, 1):
+            importer.fetch_detail(p)
+            if idx % 25 == 0:
+                log.info("  szczegoly: %d/%d", idx, len(points))
+        if translate:
+            log.info("Tlumacze objasnienia i przyklady DeepL-em...")
+            importer.translate_details(points)
+
+    return points
+
+
+def merge_into_grammar_files(
+    points: Iterable[BunproPoint],
+    grammar_dir: Path,
+    overwrite: bool = False,
+) -> dict[str, int]:
+    """Zapisuje punkty do data/grammar/{level}.json. Mergeuje po `id` z istniejacymi."""
+    grammar_dir.mkdir(parents=True, exist_ok=True)
+    by_level: dict[str, list[BunproPoint]] = {lvl: [] for lvl in JLPT_LEVELS}
+    for p in points:
+        if p.level in by_level:
+            by_level[p.level].append(p)
+
+    stats = {"added": 0, "updated": 0, "kept": 0}
+
+    for lvl, lvl_points in by_level.items():
+        if not lvl_points:
+            continue
+        path = grammar_dir / f"{lvl.lower()}.json"
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            data = {"level": lvl, "points": []}
+
+        existing_by_id: dict[str, dict] = {
+            entry["id"]: entry for entry in data.get("points", []) if "id" in entry
+        }
+
+        for p in lvl_points:
+            entry = p.to_grammar_entry()
+            existing = existing_by_id.get(entry["id"])
+            if existing is None:
+                existing_by_id[entry["id"]] = entry
+                stats["added"] += 1
+            elif overwrite:
+                existing.update(entry)
+                stats["updated"] += 1
+            else:
+                stats["kept"] += 1
+
+        data["level"] = lvl
+        # Reczne punkty (bez "order") na poczatku, potem kolejnosc nauki Bunpro.
+        data["points"] = sorted(
+            existing_by_id.values(),
+            key=lambda e: (e.get("order", 0), e.get("id", "")),
+        )
+        path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        log.info("Zapisano %d punktow do %s", len(data["points"]), path.name)
+
+    return stats

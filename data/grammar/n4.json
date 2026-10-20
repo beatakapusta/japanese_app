@@ -1,0 +1,154 @@
+{
+  "level": "N4",
+  "source": "Curated starter set - mozesz dopisywac wlasne punkty",
+  "points": [
+    {
+      "id": "n4-001",
+      "title": "~て (forma laczaca, te-forma)",
+      "structure": "Czasownik (forma -te)",
+      "meaning": "Lacznik gramatyczny: 'i', 'a potem', 'aby...' - laczy zdania i tworzy wiele konstrukcji.",
+      "explanation": "Forma -te to jedna z najwazniejszych form w japonskim. Powstaje z formy -ta (czasu przeszlego) przez zamiane た na て. Sluzy do laczenia zdan, tworzenia formy ciaglej (~ている), prosby (~てください), pozwolenia (~てもいい), zakazu (~てはいけない) i wielu innych.",
+      "examples": [
+        {"jp": "朝起きて、コーヒーを飲む。", "kana": "あさおきて、コーヒーをのむ。", "pl": "Wstaje rano i pije kawe."},
+        {"jp": "急いで来てください。", "kana": "いそいできてください。", "pl": "Przyjdz szybko, prosze."},
+        {"jp": "本を読んで、寝た。", "kana": "ほんをよんで、ねた。", "pl": "Przeczytalem ksiazke i poszedlem spac."}
+      ],
+      "bunpro_url": "https://bunpro.jp/grammar_points/-te-form"
+    },
+    {
+      "id": "n4-002",
+      "title": "~ている (forma ciagla / stan)",
+      "structure": "Czasownik-te + いる",
+      "meaning": "Wyraza czynnosc trwajaca w danym momencie albo trwaly stan po wykonanej czynnosci.",
+      "explanation": "Dwa glowne znaczenia: (1) czynnosc w toku - 'wlasnie cos robie' (np. 食べている - 'jem teraz'); (2) trwaly rezultat / stan - dla czasownikow zmiany stanu (np. 結婚している - 'jestem zonaty', dosl. 'pozostaje w stanie ozenku'). Forma uprzejma: ~ています. Potocznie czesto skracane do ~てる.",
+      "examples": [
+        {"jp": "今、本を読んでいる。", "kana": "いま、ほんをよんでいる。", "pl": "Wlasnie czytam ksiazke."},
+        {"jp": "彼は東京に住んでいます。", "kana": "かれはとうきょうにすんでいます。", "pl": "On mieszka w Tokio."},
+        {"jp": "窓が開いている。", "kana": "まどがあいている。", "pl": "Okno jest otwarte."}
+      ],
+      "bunpro_url": "https://bunpro.jp/grammar_points/-teiru"
+    },
+    {
+      "id": "n4-003",
+      "title": "~てから (po wykonaniu czegos)",
+      "structure": "Czasownik-te + から",
+      "meaning": "'Po (zrobieniu)...' - wskazuje, ze druga czynnosc nastepuje po pierwszej.",
+      "explanation": "Konstrukcja podkresla, ze druga czynnosc moze sie wydarzyc dopiero po zakonczeniu pierwszej. Wyraznie zaznacza nastepstwo czasowe. Rozni sie od zwyklego ~て (forma laczaca) tym, ze podkresla wlasnie 'po tym, jak...'.",
+      "examples": [
+        {"jp": "宿題をしてから寝る。", "kana": "しゅくだいをしてからねる。", "pl": "Po zrobieniu pracy domowej ide spac."},
+        {"jp": "日本に来てから三年です。", "kana": "にほんにきてからさんねんです。", "pl": "Mineli 3 lata, odkad przyjechalem do Japonii."}
+      ],
+      "bunpro_url": "https://bunpro.jp/grammar_points/-tekara"
+    },
+    {
+      "id": "n4-004",
+      "title": "~たことがある (mialem okazje cos zrobic)",
+      "structure": "Czasownik (forma -ta) + ことがある",
+      "meaning": "Wyraza doswiadczenie - 'mialem juz okazje...', 'kiedys ...'.",
+      "explanation": "Sluzy do mowienia o doswiadczeniach z przeszlosci, zwlaszcza tych unikalnych albo godnych uwagi. Przeczenie: ~たことがない. Nie uzywa sie do codziennych, blizskich wydarzen (powiedzielibysmy wtedy po prostu czas przeszly).",
+      "examples": [
+        {"jp": "日本に行ったことがあります。", "kana": "にほんにいったことがあります。", "pl": "Bylem (kiedys) w Japonii."},
+        {"jp": "寿司を食べたことがない。", "kana": "すしをたべたことがない。", "pl": "Nigdy nie jadlem sushi."}
+      ],
+      "bunpro_url": "https://bunpro.jp/grammar_points/-takotogaaru"
+    },
+    {
+      "id": "n4-005",
+      "title": "~ながら (podczas robienia czegos)",
+      "structure": "Czasownik (forma -i-) + ながら",
+      "meaning": "Wyraza dwie rownoczesne czynnosci wykonywane przez te sama osobe.",
+      "explanation": "Glowna czynnosc to ta po ながら (na koncu zdania). Czynnosc przed ながら jest poboczna ('przy okazji'). Obie musza byc wykonywane przez te sama osobe. Z imionami (rzadziej) ~ながら moze tez znaczyc 'mimo ze' (przeciwstawienie).",
+      "examples": [
+        {"jp": "音楽を聞きながら勉強する。", "kana": "おんがくをききながらべんきょうする。", "pl": "Ucze sie sluchajac muzyki."},
+        {"jp": "歩きながら話す。", "kana": "あるきながらはなす。", "pl": "Rozmawiac w trakcie chodzenia."}
+      ],
+      "bunpro_url": "https://bunpro.jp/grammar_points/-nagara"
+    },
+    {
+      "id": "n4-006",
+      "title": "~ように (zeby / tak jak)",
+      "structure": "Czasownik (forma slownikowa) + ように",
+      "meaning": "'W ten sposob, by...', 'aby...' - cel, zalecenie, prosba (bez kontroli).",
+      "explanation": "Uzywa sie z czasownikami niezaleznymi od woli (potencjalne, mimowolne) - np. 'aby moc cos zrobic'. Z dowolnym czasownikiem mozna takze uzyc dla porownania ('tak jak', np. 先生のように 'tak jak nauczyciel'). Konstrukcja ~ようにする - 'staram sie...', ~ようになる - 'osiagnalo stan, ze...'",
+      "examples": [
+        {"jp": "聞こえるように大きい声で話す。", "kana": "きこえるようにおおきいこえではなす。", "pl": "Mowic glosno, zeby bylo slychac."},
+        {"jp": "毎日運動するようにしている。", "kana": "まいにちうんどうするようにしている。", "pl": "Staram sie cwiczyc codziennie."}
+      ],
+      "bunpro_url": "https://bunpro.jp/grammar_points/-youni"
+    },
+    {
+      "id": "n4-007",
+      "title": "~なければならない (musze)",
+      "structure": "Czasownik (forma -nai bez 'i') + ければならない",
+      "meaning": "Wyraza koniecznosc, obowiazek - 'musze', 'trzeba'.",
+      "explanation": "Tworzy sie z formy negatywnej czasownika (zdjecie 'i' z 'nai' i dodanie 'kereba naranai'). Wariacje: ~なきゃ(いけない/ならない) - potocznie, ~ないといけない - rozmowa codzienna. Przeczenie obowiazku ('nie musze') to ~なくてもいい.",
+      "examples": [
+        {"jp": "明日、早く起きなければならない。", "kana": "あした、はやくおきなければならない。", "pl": "Jutro musze wczesnie wstac."},
+        {"jp": "薬を飲まなきゃいけない。", "kana": "くすりをのまなきゃいけない。", "pl": "Musze zazyc lek."}
+      ],
+      "bunpro_url": "https://bunpro.jp/grammar_points/-nakerebanaranai"
+    },
+    {
+      "id": "n4-008",
+      "title": "~てもいい (mozna / wolno)",
+      "structure": "Czasownik-te + もいい",
+      "meaning": "Pozwolenie - 'mozesz...', 'mozna...'.",
+      "explanation": "Zaprzeczenie poprzez ~てはいけない / ~ちゃダメ ('nie wolno'). Forma pytajaca '~てもいいですか' to grzeczna prosba o pozwolenie. Z przymiotnikami: ~くてもいい / ~でもいい.",
+      "examples": [
+        {"jp": "ここに座ってもいいですか。", "kana": "ここにすわってもいいですか。", "pl": "Moge tu usiasc?"},
+        {"jp": "テレビを見てもいい。", "kana": "テレビをみてもいい。", "pl": "Mozesz ogladac telewizje."}
+      ],
+      "bunpro_url": "https://bunpro.jp/grammar_points/-temoii"
+    },
+    {
+      "id": "n4-009",
+      "title": "~てはいけない (nie wolno)",
+      "structure": "Czasownik-te + はいけない",
+      "meaning": "Zakaz - 'nie wolno...', 'nie mozna...'.",
+      "explanation": "Mocniejszy ton zakazu - czesto pojawia sie w regulaminach, instrukcjach, polecaniach od przelozonych. Potocznie: ~ちゃいけない / ~ちゃダメ. Bardziej miekkie ~ないでください ('prosze nie...').",
+      "examples": [
+        {"jp": "ここでタバコを吸ってはいけません。", "kana": "ここでタバコをすってはいけません。", "pl": "Tu nie wolno palic."},
+        {"jp": "嘘をついちゃダメ。", "kana": "うそをついちゃダメ。", "pl": "Nie wolno klamac."}
+      ],
+      "bunpro_url": "https://bunpro.jp/grammar_points/-tehaikenai"
+    },
+    {
+      "id": "n4-010",
+      "title": "Forma potencjalna (~られる/~れる)",
+      "structure": "Czasownik (forma potencjalna)",
+      "meaning": "'Moc cos zrobic', 'umiec' - wyraza zdolnosc lub mozliwosc.",
+      "explanation": "Tworzenie: czasowniki I grupy (godan) - zamien -u na -eru (np. 読む -> 読める). Czasowniki II grupy (ichidan) - dodaj -rareru (np. 食べる -> 食べられる, czesto skracane do 食べれる). Wyjatki: する -> できる, 来る -> 来られる. Obiekt jest oznaczony が (a nie を).",
+      "examples": [
+        {"jp": "日本語が読める。", "kana": "にほんごがよめる。", "pl": "Umiem czytac po japonsku."},
+        {"jp": "ここから富士山が見えます。", "kana": "ここからふじさんがみえます。", "pl": "Stad widac gore Fuji."},
+        {"jp": "明日来られない。", "kana": "あしたこられない。", "pl": "Jutro nie moge przyjsc."}
+      ],
+      "bunpro_url": "https://bunpro.jp/grammar_points/-rareru"
+    },
+    {
+      "id": "n4-011",
+      "title": "~そうだ (wyglada na to / podobno)",
+      "structure": "Forma slownikowa + そうだ (hearsay) | forma -i- + そうだ (wyglada na)",
+      "meaning": "Dwa znaczenia w zaleznosci od formy: 'podobno' (cudza wypowiedz) lub 'wyglada na to, ze' (wnisek z obserwacji).",
+      "explanation": "Hearsay (~そうだ po formie slownikowej): 'Slyszalem, ze...', 'Mowia, ze...'. Wyglad (~そうだ po formie -i-): 'Wyglada na to, ze...', 'Zaraz...' (np. 雨が降りそうだ - 'zaraz spadnie deszcz'). Z przymiotnikami-i: zdejmuje sie 'i' (おいしそう - 'wyglada smacznie').",
+      "examples": [
+        {"jp": "明日は雨だそうです。", "kana": "あしたはあめだそうです。", "pl": "Slyszalem, ze jutro bedzie padac."},
+        {"jp": "雨が降りそうだ。", "kana": "あめがふりそうだ。", "pl": "Zaraz spadnie deszcz."},
+        {"jp": "このケーキ、おいしそう。", "kana": "このケーキ、おいしそう。", "pl": "Ten tort wyglada smacznie."}
+      ],
+      "bunpro_url": "https://bunpro.jp/grammar_points/-souda"
+    },
+    {
+      "id": "n4-012",
+      "title": "~ようと思う (zamierzam)",
+      "structure": "Czasownik (forma wolicjonalna) + と思う",
+      "meaning": "Zamiary - 'zamierzam...', 'mysle, ze cos zrobie'.",
+      "explanation": "Forma wolicjonalna: czasowniki I (godan) - -o + う (np. 行く -> 行こう); II (ichidan) - -yo + う (食べる -> 食べよう). Wyjatki: する -> しよう, 来る -> 来よう. Z ~と思う wyraza intencje. Wariant ~ようと思っている = 'zastanawiam sie / planuje juz od jakiegos czasu'.",
+      "examples": [
+        {"jp": "明日勉強しようと思う。", "kana": "あしたべんきょうしようとおもう。", "pl": "Zamierzam jutro sie uczyc."},
+        {"jp": "日本に行こうと思っている。", "kana": "にほんにいこうとおもっている。", "pl": "Mysle o tym, zeby pojechac do Japonii."}
+      ],
+      "bunpro_url": "https://bunpro.jp/grammar_points/-youtoomou"
+    }
+  ]
+}

@@ -1,0 +1,198 @@
+"""Klient DeepL API z cachem, kontekstem (od 2024) i obsluga znacznikow XML.
+
+WaniKani w mnemonikach uzywa pseudo-tagow (np. <radical>, <kanji>, <reading>,
+<meaning>, <vocabulary>, <ja>). Wysylamy je do DeepL z tag_handling=xml i lista
+tagow, ktorych zawartosc ma zostac nietknieta. Uwaga: w <radical>/<kanji>/
+<vocabulary>/<meaning> WaniKani trzyma ANGIELSKIE nazwy (np. <kanji>Big</kanji>),
+wiec musza byc tlumaczone - nietykalne sa tylko <ja> i <reading> (japonski).
+
+Kluczowy parametr `context` (DeepL od marca 2024):
+    https://developers.deepl.com/docs/api-reference/translate
+Pozwala przekazac dodatkowy kontekst, ktory wplywa na tlumaczenie ale NIE jest
+tlumaczony - idealne dla pojedynczych slow typu "Big" -> bez kontekstu DeepL
+nie wie czy chodzi o przymiotnik czy rzeczownik, a z kontekstem ze to japonski
+i-przymiotnik daje duzo lepsze wyniki.
+"""
+from __future__ import annotations
+
+import time
+from pathlib import Path
+from typing import Iterable
+
+import requests
+
+from ..config import Config
+from .cache import JsonCache, hash_key
+
+NON_TRANSLATABLE_TAGS = ("ja", "reading")
+SPLITTING_TAGS = ("radical", "kanji", "vocabulary", "meaning", "reading", "ja")
+
+
+class DeepLError(RuntimeError):
+    pass
+
+
+class DeepLQuotaExceeded(DeepLError):
+    """Limit znakow konta DeepL wyczerpany - nie ma sensu probowac dalej."""
+
+
+class DeepLClient:
+    def __init__(
+        self,
+        api_key: str,
+        base_url: str,
+        target_lang: str,
+        cache: JsonCache,
+        formality: str | None = None,
+    ):
+        self._session = requests.Session()
+        self._session.headers.update(
+            {
+                "Authorization": f"DeepL-Auth-Key {api_key}",
+                "User-Agent": "japanese_app/1.0",
+            }
+        )
+        self._base_url = base_url
+        self._target_lang = target_lang
+        self._cache = cache
+        # 'less' / 'more' / 'prefer_less' / 'prefer_more' / None
+        self._formality = formality
+
+    def _cache_key(
+        self,
+        text: str,
+        source_lang: str | None,
+        tag_handling: str | None,
+        context: str | None,
+    ) -> str:
+        return hash_key(
+            self._target_lang,
+            source_lang or "",
+            tag_handling or "",
+            context or "",
+            self._formality or "",
+            text,
+        )
+
+    def translate_many(
+        self,
+        texts: list[str],
+        source_lang: str | None = "EN",
+        tag_handling: str | None = None,
+        context: str | None = None,
+    ) -> list[str]:
+        """Tlumaczy liste tekstow zachowujac kolejnosc.
+
+        Wykorzystuje cache - tlumaczy tylko teksty, ktorych jeszcze nie ma.
+        Laczy do 50 zapytan w jednym wywolaniu DeepL.
+        """
+        results: list[str | None] = [None] * len(texts)
+        to_translate: list[tuple[int, str]] = []
+
+        for i, text in enumerate(texts):
+            if not text or not text.strip():
+                results[i] = text
+                continue
+            ck = self._cache_key(text, source_lang, tag_handling, context)
+            cached = self._cache.get(ck)
+            if cached is not None:
+                results[i] = cached
+            else:
+                to_translate.append((i, text))
+
+        for chunk_start in range(0, len(to_translate), 50):
+            chunk = to_translate[chunk_start : chunk_start + 50]
+            translated = self._call_api(
+                [t for _, t in chunk],
+                source_lang=source_lang,
+                tag_handling=tag_handling,
+                context=context,
+            )
+            for (orig_idx, orig_text), out in zip(chunk, translated):
+                results[orig_idx] = out
+                self._cache.set(
+                    self._cache_key(orig_text, source_lang, tag_handling, context),
+                    out,
+                )
+            self._cache.flush()
+
+        return [r if r is not None else "" for r in results]
+
+    def translate_one(
+        self,
+        text: str,
+        source_lang: str | None = "EN",
+        tag_handling: str | None = None,
+        context: str | None = None,
+    ) -> str:
+        return self.translate_many(
+            [text],
+            source_lang=source_lang,
+            tag_handling=tag_handling,
+            context=context,
+        )[0]
+
+    def _call_api(
+        self,
+        texts: Iterable[str],
+        source_lang: str | None,
+        tag_handling: str | None,
+        context: str | None,
+    ) -> list[str]:
+        data: list[tuple[str, str]] = [("target_lang", self._target_lang)]
+        if source_lang:
+            data.append(("source_lang", source_lang))
+        if tag_handling:
+            data.append(("tag_handling", tag_handling))
+            if tag_handling == "xml":
+                data.append(("ignore_tags", ",".join(NON_TRANSLATABLE_TAGS)))
+                data.append(("splitting_tags", ",".join(SPLITTING_TAGS)))
+        if context:
+            data.append(("context", context))
+        if self._formality:
+            data.append(("formality", self._formality))
+        for t in texts:
+            data.append(("text", t))
+
+        for attempt in range(5):
+            resp = self._session.post(
+                f"{self._base_url}/translate", data=data, timeout=60
+            )
+            if resp.status_code == 429 or resp.status_code == 529:
+                time.sleep(2 ** attempt)
+                continue
+            if 500 <= resp.status_code < 600:
+                time.sleep(2 ** attempt)
+                continue
+            if resp.status_code == 456:
+                raise DeepLQuotaExceeded(
+                    "DeepL: wyczerpany miesieczny limit znakow (456 Quota exceeded)"
+                )
+            if resp.status_code >= 400:
+                raise DeepLError(f"DeepL {resp.status_code}: {resp.text[:300]}")
+            payload = resp.json()
+            return [item["text"] for item in payload.get("translations", [])]
+        raise DeepLError("DeepL: przekroczono limit prob")
+
+    def usage(self) -> dict:
+        resp = self._session.get(f"{self._base_url}/usage", timeout=30)
+        if resp.status_code >= 400:
+            raise DeepLError(f"DeepL usage {resp.status_code}: {resp.text[:200]}")
+        return resp.json()
+
+
+def build_deepl(cfg: Config, cache_path: Path) -> DeepLClient | None:
+    """Klient DeepL wg konfiguracji z .env albo None, gdy brak klucza.
+
+    W jednym procesie uzywaj jednej instancji na plik cache - dwie instancje
+    `JsonCache` na tym samym pliku nadpisywalyby sobie nawzajem wpisy.
+    """
+    if not cfg.deepl_key:
+        return None
+    return DeepLClient(
+        api_key=cfg.deepl_key,
+        base_url=cfg.deepl_base_url,
+        target_lang=cfg.target_lang,
+        cache=JsonCache(cache_path),
+        formality=cfg.deepl_formality or None,
+    )

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Kanji JLPT {{ level }}{% endblock %}
+
+{% block content %}
+<div class="mb-6">
+  <a href="{{ url_for('jlpt_overview', level=level) }}"
+     class="text-sm text-slate-500 hover:text-slate-800">&larr; JLPT {{ level }}</a>
+  <h1 class="text-3xl font-bold mt-2">Kanji {{ level }} ({{ kanji|length }})</h1>
+  <p class="text-slate-600 mt-1">Kliknij znak, by zobaczyc czytania, znaczenia i przyklady.</p>
+</div>
+
+{% if kanji %}
+  <div class="grid grid-cols-6 sm:grid-cols-10 lg:grid-cols-12 gap-2">
+    {% for ch in kanji %}
+      <a href="{{ url_for('kanji_detail', character=ch) }}"
+         class="aspect-square flex items-center justify-center font-jp text-3xl bg-white hover:bg-sakura-100 rounded-md border border-slate-200 shadow-sm hover:shadow transition">
+        {{ ch }}
+      </a>
+    {% endfor %}
+  </div>
+{% else %}
+  <p class="text-slate-500">Brak kanji dla tego poziomu.</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Gramatyka JLPT {{ level }}{% endblock %}
+
+{% block content %}
+<div class="mb-6 flex items-end justify-between">
+  <div>
+    <a href="{{ url_for('jlpt_overview', level=level) }}"
+       class="text-sm text-slate-500 hover:text-slate-800">&larr; JLPT {{ level }}</a>
+    <h1 class="text-3xl font-bold mt-2">Gramatyka {{ level }} ({{ grammar|length }})</h1>
+  </div>
+  <a href="{{ url_for('grammar_import') }}"
+     class="text-sm px-4 py-2 rounded-md bg-sakura-50 hover:bg-sakura-100 text-sakura-700 border border-sakura-200">
+    Pobierz więcej z Bunpro &rarr;
+  </a>
+</div>
+
+{% if grammar %}
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+    {% for g in grammar %}
+      <a href="{{ url_for('grammar_detail', level=level, point_id=g.id) }}"
+         class="bg-white rounded-xl shadow-sm hover:shadow-md border border-slate-200 p-4 transition">
+        <div class="font-jp text-lg font-semibold mb-1">{{ g.title }}</div>
+        {% if g.structure %}
+          <div class="text-xs text-slate-500 mb-1">{{ g.structure }}</div>
+        {% endif %}
+        <div class="text-sm text-slate-700">{{ g.meaning }}</div>
+      </a>
+    {% endfor %}
+  </div>
+{% else %}
+  <p class="text-slate-500">Brak gramatyki dla {{ level }} - dodaj punkty w <code>data/grammar/{{ level|lower }}.json</code>.</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Szukaj: {{ query or '...' }}{% endblock %}
+
+{% block content %}
+<h1 class="text-3xl font-bold mb-2">Wyniki wyszukiwania</h1>
+{% if query %}
+  <p class="text-slate-600 mb-6">
+    Zapytanie: <strong>{{ query }}</strong>
+    {% if level %}, ograniczone do <strong>{{ level }}</strong>{% endif %}
+  </p>
+
+  <section class="mb-10">
+    <h2 class="text-xl font-semibold mb-3">Gramatyka ({{ grammar_results|length }})</h2>
+    {% if grammar_results %}
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {% for g in grammar_results %}
+          <a href="{{ url_for('grammar_detail', level=g.level, point_id=g.id) }}"
+             class="bg-white rounded-xl shadow-sm hover:shadow-md border border-slate-200 p-4 transition">
+            <div class="flex items-center justify-between mb-1">
+              <span class="font-jp text-lg font-semibold">{{ g.title }}</span>
+              <span class="text-xs bg-sakura-100 text-sakura-600 px-2 py-0.5 rounded">{{ g.level }}</span>
+            </div>
+            <div class="text-sm text-slate-600">{{ g.meaning }}</div>
+          </a>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="text-slate-500 text-sm">Nic w lokalnej bazie gramatyki.</p>
+    {% endif %}
+  </section>
+
+  <section>
+    <h2 class="text-xl font-semibold mb-3">Słowa (Jisho) ({{ jisho_results|length }})</h2>
+    {% if jisho_results %}
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {% for entry in jisho_results %}
+          {% set jp = entry.japanese[0] if entry.japanese else {} %}
+          <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+            <div class="flex items-baseline gap-3 mb-1">
+              <span class="font-jp text-2xl font-semibold">{{ jp.word or jp.reading or '?' }}</span>
+              {% if jp.word and jp.reading %}
+                <span class="font-jp text-slate-500">{{ jp.reading }}</span>
+              {% endif %}
+              {% if entry.is_common %}<span class="text-xs bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded">częste</span>{% endif %}
+              {% for j in entry.jlpt %}<span class="text-xs bg-sky-100 text-sky-700 px-2 py-0.5 rounded">{{ j|upper }}</span>{% endfor %}
+            </div>
+            {% if entry.senses %}
+              <ol class="text-sm text-slate-700 list-decimal list-inside space-y-0.5">
+                {% for s in entry.senses[:3] %}
+                  <li>
+                    {% if s.polish_definitions %}
+                      <span class="text-slate-800">{{ s.polish_definitions }}</span>
+                      <span class="text-xs text-slate-400 block mt-0.5">(EN) {{ s.english_definitions|join(', ') }}</span>
+                    {% else %}
+                      {{ s.english_definitions|join(', ') }}
+                    {% endif %}
+                    {% if s.parts_of_speech %}<span class="text-xs text-slate-400">({{ s.parts_of_speech|join(', ') }})</span>{% endif %}
+                  </li>
+                {% endfor %}
+              </ol>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="text-slate-500 text-sm">Brak wyników z Jisho lub brak internetu.</p>
+    {% endif %}
+  </section>
+{% else %}
+  <p class="text-slate-500">Wpisz zapytanie w pasku wyszukiwania na górze.</p>
+{% endif %}
+{% endblock %}

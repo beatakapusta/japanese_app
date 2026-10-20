@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}Japanese App{% endblock %}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            sakura: { 50: '#fdf2f8', 100: '#fce7f3', 500: '#ec4899', 600: '#db2777' },
+            ink:    { 900: '#0f172a', 800: '#1e293b', 700: '#334155' },
+          },
+          fontFamily: {
+            jp: ['"Noto Sans JP"', '"Yu Gothic"', '"Hiragino Sans"', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body class="bg-gradient-to-b from-slate-50 to-slate-100 text-ink-900 min-h-screen font-sans">
+  <header class="bg-ink-900 text-white shadow-lg">
+    <div class="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between flex-wrap gap-3">
+      <a href="{{ url_for('home') }}" class="flex items-center gap-3">
+        <span class="font-jp text-3xl font-bold text-sakura-500">日本語</span>
+        <span class="text-xl font-semibold tracking-wide">Japanese App</span>
+      </a>
+      <nav class="flex items-center gap-1 text-sm">
+        {% for lvl in JLPT_LEVELS %}
+          <a href="{{ url_for('jlpt_overview', level=lvl) }}"
+             class="px-3 py-1.5 rounded-md hover:bg-ink-800 transition">{{ lvl }}</a>
+        {% endfor %}
+        <a href="{{ url_for('grammar_import') }}"
+           class="ml-2 px-3 py-1.5 rounded-md hover:bg-ink-800 transition">
+          Bunpro
+        </a>
+        <a href="{{ url_for('translator') }}"
+           class="ml-2 px-3 py-1.5 rounded-md bg-sakura-500 hover:bg-sakura-600 transition font-medium">
+          Translator
+        </a>
+      </nav>
+    </div>
+    <div class="max-w-6xl mx-auto px-6 pb-4">
+      <form action="{{ url_for('search') }}" method="get" class="flex gap-2">
+        <input
+          type="text" name="q" value="{{ request.args.get('q', '') }}"
+          placeholder="Szukaj gramatyki, słowa lub kanji (np. ても, 食べる, 食)"
+          class="flex-1 px-4 py-2 rounded-md bg-ink-800 border border-ink-700 text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sakura-500"
+        >
+        <select name="level" class="px-3 py-2 rounded-md bg-ink-800 border border-ink-700 text-white">
+          <option value="">Wszystkie</option>
+          {% for lvl in JLPT_LEVELS %}
+            <option value="{{ lvl }}"
+              {% if request.args.get('level') == lvl %}selected{% endif %}>{{ lvl }}</option>
+          {% endfor %}
+        </select>
+        <button class="px-5 py-2 rounded-md bg-sakura-500 hover:bg-sakura-600 transition font-semibold">
+          Szukaj
+        </button>
+      </form>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-6 py-8">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for category, msg in messages %}
+          <div class="mb-4 p-3 rounded-md
+                      {% if category == 'error' %}bg-red-100 text-red-800 border border-red-200
+                      {% else %}bg-blue-100 text-blue-800 border border-blue-200{% endif %}">
+            {{ msg }}
+          </div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="max-w-6xl mx-auto px-6 py-6 text-sm text-slate-500 text-center">
+    Lokalna aplikacja &middot; dane gramatyki edytowalne w
+    <code class="text-slate-700">data/grammar/*.json</code> &middot;
+    kanji z <a href="https://kanjiapi.dev" class="underline">kanjiapi.dev</a>,
+    przyklady z <a href="https://jisho.org" class="underline">Jisho</a>.
+  </footer>
+
+  {% block scripts %}{% endblock %}
+</body>
+</html>

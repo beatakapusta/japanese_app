@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}{{ point.title }} ({{ level }}){% endblock %}
+
+{% block content %}
+<div class="mb-6">
+  <a href="{{ url_for('grammar_list', level=level) }}"
+     class="text-sm text-slate-500 hover:text-slate-800">&larr; Gramatyka {{ level }}</a>
+  <div class="flex items-baseline gap-3 mt-2 flex-wrap">
+    <h1 class="font-jp text-4xl font-bold">{{ point.title }}</h1>
+    <span class="text-sm bg-sakura-100 text-sakura-600 px-2 py-1 rounded font-medium">JLPT {{ level }}</span>
+  </div>
+</div>
+
+<div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+
+  <aside class="md:col-span-1 space-y-4">
+    {% if point.structure %}
+      <div class="bg-white rounded-xl shadow border border-slate-200 p-4">
+        <h3 class="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Konstrukcja</h3>
+        <div class="font-jp text-lg whitespace-pre-line">{{ point.structure }}</div>
+      </div>
+    {% endif %}
+    <div class="bg-white rounded-xl shadow border border-slate-200 p-4">
+      <h3 class="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Znaczenie</h3>
+      <p class="text-slate-800">{{ point.meaning }}</p>
+    </div>
+    {% if point.bunpro_url %}
+      <a href="{{ point.bunpro_url }}" target="_blank" rel="noopener"
+         class="block text-center px-4 py-2 rounded-md bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-medium">
+        Otworz na Bunpro &rarr;
+      </a>
+    {% endif %}
+  </aside>
+
+  <section class="md:col-span-2 space-y-6">
+    {% if point.explanation %}
+      <div class="bg-white rounded-xl shadow border border-slate-200 p-6">
+        <h2 class="text-lg font-semibold mb-3 text-slate-800">Wyjaśnienie</h2>
+        <div class="prose prose-slate max-w-none text-slate-700 leading-relaxed space-y-3">
+          {% for paragraph in point.explanation.split('\n\n') %}
+            {% if paragraph.strip() %}
+              <p>{{ paragraph.strip() }}</p>
+            {% endif %}
+          {% endfor %}
+        </div>
+      </div>
+    {% endif %}
+
+    {% if point.examples %}
+      <div class="bg-white rounded-xl shadow border border-slate-200 p-6">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-lg font-semibold text-slate-800">Przyklady</h2>
+          <span class="text-xs text-slate-400">{{ point.examples|length }} {% if point.examples|length == 1 %}przyklad{% elif point.examples|length < 5 %}przyklady{% else %}przykladow{% endif %}</span>
+        </div>
+        <ol class="space-y-4">
+          {% for ex in point.examples %}
+            <li class="relative pl-12 pr-2 py-3 rounded-lg bg-gradient-to-r from-sakura-50/60 to-transparent border-l-4 border-sakura-500 group hover:from-sakura-50 transition">
+              <span class="absolute left-3 top-3 w-7 h-7 flex items-center justify-center rounded-full bg-sakura-500 text-white text-xs font-bold">
+                {{ loop.index }}
+              </span>
+
+              <div class="flex items-start gap-2 mb-1">
+                <span class="shrink-0 mt-1 text-[10px] font-bold uppercase tracking-wider text-sakura-600 bg-white border border-sakura-200 rounded px-1.5 py-0.5">JP</span>
+                <span class="font-jp text-xl text-slate-900 leading-snug">{{ ex.jp }}</span>
+              </div>
+
+              {% if ex.kana %}
+                <div class="flex items-start gap-2 mb-1">
+                  <span class="shrink-0 mt-1 text-[10px] font-bold uppercase tracking-wider text-sky-600 bg-white border border-sky-200 rounded px-1.5 py-0.5">KANA</span>
+                  <span class="font-jp text-base text-slate-500">{{ ex.kana }}</span>
+                </div>
+              {% endif %}
+
+              {% if ex.pl %}
+                <div class="flex items-start gap-2">
+                  <span class="shrink-0 mt-1 text-[10px] font-bold uppercase tracking-wider text-emerald-600 bg-white border border-emerald-200 rounded px-1.5 py-0.5">PL</span>
+                  <span class="text-base text-slate-700 italic">{{ ex.pl }}</span>
+                </div>
+              {% endif %}
+            </li>
+          {% endfor %}
+        </ol>
+      </div>
+    {% endif %}
+  </section>
+
+</div>
+{% endblock %}

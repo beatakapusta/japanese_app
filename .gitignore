@@ -1,0 +1,28 @@
+# --- Sekrety: klucze API, tokeny ---
+.env
+.env.*
+!.env.example
+
+# --- Dane prywatne i cache (postep WaniKani, cache DeepL/Jisho, applied.json) ---
+data/cache/
+*.db
+*.sqlite
+*.sqlite3
+*.tmp
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# --- Edytory / system / narzedzia ---
+.idea/
+.vscode/
+.claude/
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Japanese App &middot; Start{% endblock %}
+
+{% block content %}
+<section class="mb-10">
+  <h1 class="text-4xl font-bold mb-3">
+    <span class="font-jp text-sakura-500">日本語</span>
+    learning hub
+  </h1>
+  <p class="text-lg text-slate-600 max-w-3xl">
+    Wszystko czego potrzebujesz do nauki japońskiego, podzielone na poziomy JLPT
+    od N5 (początek) do N1 (zaawansowany). Wbudowany translator WaniKani → polski
+    przy użyciu DeepL.
+  </p>
+</section>
+
+<section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-10">
+  {% for lvl in JLPT_LEVELS %}
+    {% set color_map = {
+        'N5': 'from-emerald-400 to-emerald-600',
+        'N4': 'from-sky-400 to-sky-600',
+        'N3': 'from-amber-400 to-amber-600',
+        'N2': 'from-orange-400 to-orange-600',
+        'N1': 'from-rose-400 to-rose-600',
+    } %}
+    <a href="{{ url_for('jlpt_overview', level=lvl) }}"
+       class="block rounded-xl bg-gradient-to-br {{ color_map[lvl] }} text-white p-5 shadow-md hover:shadow-xl hover:-translate-y-0.5 transition">
+      <div class="text-3xl font-bold">{{ lvl }}</div>
+      <div class="mt-2 text-sm opacity-90">
+        <div>{{ kanji_counts[lvl] }} kanji</div>
+        <div>{{ grammar_stats[lvl] }} pkt. gramatyki</div>
+      </div>
+    </a>
+  {% endfor %}
+</section>
+
+<section class="grid grid-cols-1 md:grid-cols-3 gap-4">
+  <div class="bg-white rounded-xl p-5 shadow border border-slate-200">
+    <h3 class="text-lg font-semibold mb-2">Gramatyka</h3>
+    <p class="text-sm text-slate-600 mb-3">
+      Wyjaśnienia gramatyki podzielone na poziomy JLPT. Linkujemy do Bunpro,
+      gdzie znajdziesz dodatkowe ćwiczenia.
+    </p>
+    <a href="{{ url_for('jlpt_overview', level='N5') }}"
+       class="text-sakura-600 hover:underline text-sm font-medium">Zacznij od N5 &rarr;</a>
+  </div>
+  <div class="bg-white rounded-xl p-5 shadow border border-slate-200">
+    <h3 class="text-lg font-semibold mb-2">Kanji per JLPT</h3>
+    <p class="text-sm text-slate-600 mb-3">
+      Listy znaków w podziale na poziomy + szczegółowe info (czytania, znaczenia,
+      przyklady) z Jisho i kanjiapi.dev.
+    </p>
+    <a href="{{ url_for('kanji_list', level='N5') }}"
+       class="text-sakura-600 hover:underline text-sm font-medium">Zobacz kanji N5 &rarr;</a>
+  </div>
+  <div class="bg-white rounded-xl p-5 shadow border border-slate-200">
+    <h3 class="text-lg font-semibold mb-2">WaniKani Translator</h3>
+    <p class="text-sm text-slate-600 mb-3">
+      Tlumaczy znaczenia i mnemoniki z WaniKani na polski przez DeepL i wpisuje
+      je w user synonyms / notes.
+    </p>
+    <a href="{{ url_for('translator') }}"
+       class="text-sakura-600 hover:underline text-sm font-medium">Otworz translator &rarr;</a>
+  </div>
+</section>
+{% endblock %}
