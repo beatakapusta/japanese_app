@@ -39,6 +39,10 @@
            class="ml-2 px-3 py-1.5 rounded-md hover:bg-ink-800 transition font-medium">
           Mój plan
         </a>
+        <a href="{{ url_for('reviews') }}"
+           class="ml-1 px-3 py-1.5 rounded-md hover:bg-ink-800 transition font-medium">
+          Powtórki{% if reviews_due %} <span class="ml-0.5 px-1.5 py-0.5 rounded-full bg-sakura-500 text-xs">{{ reviews_due }}</span>{% endif %}
+        </a>
         <a href="{{ url_for('grammar_import') }}"
            class="ml-2 px-3 py-1.5 rounded-md hover:bg-ink-800 transition">
           Bunpro

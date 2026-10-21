@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Powtórki &middot; Twoja nauka japońskiego{% endblock %}
+
+{% block content %}
+<div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+  <div>
+    <h1 class="text-3xl font-bold">Powtórki gramatyki</h1>
+    <p class="text-slate-600 mt-1 max-w-2xl">
+      Punkty, które oznaczysz jako nauczone, wracają w coraz dłuższych odstępach:
+      od razu, po 4 h, 8 h, dniu, 2 dniach, tygodniu, 2 tygodniach, miesiącu i 4 miesiącach.
+      Błąd cofa punkt o dwa etapy.
+    </p>
+  </div>
+  {% if summary.due %}
+    <a href="{{ url_for('review_session') }}"
+       class="px-6 py-3 rounded-md bg-sakura-500 hover:bg-sakura-600 text-white font-semibold">
+      Zacznij powtórki ({{ summary.due }}) &rarr;
+    </a>
+  {% elif summary.next %}
+    <div class="text-slate-600">Następna powtórka <strong>{{ summary.next.next_review_text() }}</strong>.</div>
+  {% endif %}
+</div>
+
+{% if not items %}
+  <div class="p-6 rounded-xl bg-white border border-slate-200 text-slate-600">
+    Nie masz jeszcze punktów w powtórkach. Otwórz punkt gramatyki (np. z
+    <a href="{{ url_for('plan') }}" class="text-sakura-600 hover:underline">Mojego planu</a>)
+    i kliknij „Nauczone - dodaj do powtórek”.
+  </div>
+{% else %}
+  <section class="mb-6 grid grid-cols-2 sm:grid-cols-5 gap-3">
+    {% for key, label, classes in [
+        ('new', 'Nowe', 'bg-sky-50 text-sky-800 border-sky-200'),
+        ('learning', 'Uczysz się', 'bg-pink-50 text-pink-800 border-pink-200'),
+        ('solid', 'Utrwalone', 'bg-violet-50 text-violet-800 border-violet-200'),
+        ('mastered', 'Opanowane', 'bg-emerald-50 text-emerald-800 border-emerald-200'),
+        ('done', 'Zapamiętane', 'bg-slate-100 text-slate-700 border-slate-200'),
+    ] %}
+      <div class="rounded-xl border p-3 text-center {{ classes }}">
+        <div class="text-2xl font-bold">{{ summary.groups[key] }}</div>
+        <div class="text-xs">{{ label }}</div>
+      </div>
+    {% endfor %}
+  </section>
+
+  <section class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+    <table class="w-full text-sm">
+      <thead class="bg-slate-50 text-slate-500 text-xs uppercase tracking-wide">
+        <tr>
+          <th class="text-left px-4 py-2">Punkt</th>
+          <th class="text-left px-4 py-2 hidden sm:table-cell">Etap</th>
+          <th class="text-left px-4 py-2">Następna</th>
+          <th class="text-right px-4 py-2 hidden sm:table-cell">Wynik</th>
+          <th class="px-4 py-2"></th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for item, point in items %}
+          <tr class="{% if item.is_due() %}bg-sakura-50/40{% endif %}">
+            <td class="px-4 py-2">
+              <a href="{{ url_for('grammar_detail', level=item.level, point_id=item.point_id) }}" class="hover:text-sakura-600">
+                <span class="font-jp text-lg font-semibold">{{ point.display_pattern }}</span>
+                <span class="text-slate-500">· {{ point.short_meaning|truncate(50) }}</span>
+              </a>
+              <span class="ml-1 text-xs text-slate-400">{{ item.level }}</span>
+            </td>
+            <td class="px-4 py-2 hidden sm:table-cell text-slate-600">{{ item.group[1] }}</td>
+            <td class="px-4 py-2 {% if item.is_due() %}font-semibold text-sakura-600{% else %}text-slate-600{% endif %}">
+              {{ item.next_review_text() }}
+            </td>
+            <td class="px-4 py-2 hidden sm:table-cell text-right tabular-nums text-slate-500">
+              ✓ {{ item.correct }} · ✗ {{ item.incorrect }}
+            </td>
+            <td class="px-4 py-2 text-right">
+              <form method="post" action="{{ url_for('review_remove') }}" class="inline"
+                    onsubmit="return confirm('Usunąć ten punkt z powtórek? Postęp tego punktu przepadnie.');">
+                <input type="hidden" name="level" value="{{ item.level }}">
+                <input type="hidden" name="point_id" value="{{ item.point_id }}">
+                <input type="hidden" name="next" value="{{ url_for('reviews') }}">
+                <button type="submit" class="text-xs text-slate-400 hover:text-red-600">usuń</button>
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+{% endif %}
+{% endblock %}

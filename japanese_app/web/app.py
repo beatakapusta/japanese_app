@@ -17,6 +17,7 @@ from ..translator.deepl_client import build_deepl
 from ..translator_runner import TranslatorRunner
 from ..wk_progress import STATUS_LABELS, WaniKaniProgress
 from ..recommend import READABILITY_MODES
+from ..srs import GrammarSrs
 from .routes import readability_mode, register_routes
 
 
@@ -48,6 +49,7 @@ def create_app(data_dir: Path = DATA_DIR) -> Flask:
     app.config["WK_PROGRESS"] = WaniKaniProgress(
         cfg.wanikani_token, cache_dir / "wk_progress.json"
     )
+    app.config["SRS"] = GrammarSrs(cache_dir / "grammar_srs.db")
     app.config["JLPT_LEVELS"] = JLPT_LEVELS
 
     @app.before_request
@@ -64,6 +66,7 @@ def create_app(data_dir: Path = DATA_DIR) -> Flask:
             "WK_STATUS_LABELS": STATUS_LABELS,
             "JOB_STATUS_LABELS": JOB_STATUS_LABELS,
             "readability_mode": readability_mode(),
+            "reviews_due": len(app.config["SRS"].due()),
             "READABILITY_MODES": READABILITY_MODES,
         }
 

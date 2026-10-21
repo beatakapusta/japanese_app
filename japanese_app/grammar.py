@@ -21,19 +21,47 @@ Format punktu:
   "bunpro_url": "https://bunpro.jp/grammar_points/..."
 }
 Import z Bunpro dodaje "pattern", "meaning_en", "explanation_en" i "en" w przykladach -
-polskie tlumaczenia objasnien i zdan powstaja dopiero przy otwarciu punktu.
+polskie tlumaczenia objasnien i zdan powstaja dopiero przy otwarciu punktu. Zdania
+cwiczeniowe Bunpro maja tez dane do powtorek: "cloze" (zdanie z luka ＿＿),
+"answers" (poprawne odpowiedzi), "prompt" (slowo do odmiany), "tense" (wymagana
+forma) i "near_misses" (prawie dobre odpowiedzi -> podpowiedz po angielsku).
 """
 from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from .config import JLPT_LEVELS
+from .furigana import has_japanese
+from .romaji import kana_variants, to_hiragana
 
 IMPORTED_SUBDIR = "imported"
 _PATTERN_NOISE_RE = re.compile(r"[~〜～\s]")
+_VARIANT_SPLIT_RE = re.compile(r"[/・,、\s\[\]［］+]+")  # "Verb[て]" -> Verb, て
+_VARIANT_NOISE_RE = re.compile(r"[~〜～]|\(.*?\)|（.*?）")
+
+# Ranking wynikow wyszukiwania: im mniejszy, tym wyzej.
+TIER_EXACT, TIER_PATTERN, TIER_MEANING, TIER_EXPLANATION, TIER_EXAMPLES = range(5)
+# Krotkie zapytania pasuja do wszystkiego - tniemy szum:
+LATIN_MIN_LEN = 3  # "te", "wa" - tylko jako romaji, nie poczatek polskich slow
+# "te form", "masu-form", "forma te": slowo "form/forma" + romaji samej formy
+_FORM_WORD_RE = re.compile(r"\bform(a|y|ie|e|s)?\b")
+# Formy, ktore Bunpro nazywa po angielsku ("る-Verb (Negative)", "Verb[volitional]").
+FORM_LABELS = {
+    "nai": "negative",
+    "ta": "past",
+    "jisho": "dictionary",
+    "you": "volitional",
+    "ou": "volitional",
+}
+JAPANESE_MIN_LEN_FOR_TEXT = 2  # "は" - tylko we wzorcach, nie w objasnieniach i zdaniach
+ROMAJI_MIN_LEN_FOR_EXAMPLES = 3  # "mimo" -> みも nie szuka w zdaniach, "taberu" -> たべる tak
+
+
+CLOZE_BLANK = "＿＿"
 
 
 @dataclass
@@ -42,6 +70,12 @@ class GrammarExample:
     kana: str = ""
     pl: str = ""
     en: str = ""
+    cloze: str = ""
+    answers: list[str] = field(default_factory=list)
+    prompt: str = ""
+    prompt_kana: str = ""
+    tense: str = ""
+    near_misses: dict[str, str] = field(default_factory=dict)
 
     @property
     def translation(self) -> str:
@@ -81,6 +115,12 @@ class GrammarPoint:
         if not self.pattern and " (" in self.title and self.title.endswith(")"):
             return self.title.split(" (", 1)[1][:-1]
         return self.meaning
+
+    @property
+    def pattern_variants(self) -> list[str]:
+        """Formy wzorca, najdluzsze pierwsze ("~わりに(は)" -> ["わりに"], "如く・如き" -> 2)."""
+        parts = _VARIANT_SPLIT_RE.split(_VARIANT_NOISE_RE.sub("", self.display_pattern))
+        return sorted({p for p in parts if p}, key=len, reverse=True)
 
     @property
     def pattern_key(self) -> str:
@@ -150,17 +190,34 @@ class GrammarService:
             groups[-1][1].append((number, p))
         return groups
 
-    def search(self, query: str, level: str | None = None) -> list[GrammarPoint]:
-        q = query.strip().lower()
+    def search(self, query: str, level: str | None = None) -> list[tuple[int, GrammarPoint]]:
+        """Punkty pasujace do zapytania jako (poziom dopasowania, punkt), najlepsze pierwsze.
+
+        Zapytanie japonskie lub romaji ("temo" -> ても) szuka we wzorcach, objasnieniach
+        i przykladach; polskie/angielskie - w znaczeniu i objasnieniu, od poczatku
+        slowa i bez wzgledu na ogonki ("jesli" znajdzie "jeśli").
+        """
+        q = query.strip()
         if not q:
             return []
+        is_japanese = has_japanese(q)
+        form_kana, form_labels = ([], []) if is_japanese else _form_query(q)
+        japanese = [_normalize_jp(q)] if is_japanese else kana_variants(q) or form_kana
+        latin = "" if is_japanese else _fold(q)
+        word_re = re.compile(r"(?<!\w)" + re.escape(latin)) if len(latin) >= LATIN_MIN_LEN else None
+        examples_min = JAPANESE_MIN_LEN_FOR_TEXT if is_japanese else ROMAJI_MIN_LEN_FOR_EXAMPLES
+
+        found: list[tuple[int, int, GrammarPoint]] = []
         levels = [level] if level else JLPT_LEVELS
-        out: list[GrammarPoint] = []
+        position = 0
         for lvl in levels:
             for p in self._load_level(lvl):
-                if q in p.search_blob:
-                    out.append(p)
-        return out
+                position += 1
+                tier = _match_tier(p, japanese, form_labels, word_re, examples_min)
+                if tier is not None:
+                    found.append((tier, position, p))
+        found.sort(key=lambda t: (t[0], t[1]))
+        return [(tier, p) for tier, _, p in found]
 
     def stats(self) -> dict[str, int]:
         return {lvl: len(self._load_level(lvl)) for lvl in JLPT_LEVELS}
@@ -168,6 +225,60 @@ class GrammarService:
     def reload(self) -> None:
         """Czysci cache - wymusza ponowne odczytanie JSON-ow z dysku."""
         self._cache.clear()
+
+
+def _normalize_jp(text: str) -> str:
+    """Bez ~ i spacji, katakana -> hiragana (ても = テモ)."""
+    text = _PATTERN_NOISE_RE.sub("", text)
+    return "".join(chr(ord(c) - 0x60) if "\u30a1" <= c <= "\u30f6" else c for c in text)
+
+
+def _fold(text: str) -> str:
+    """Male litery bez polskich znakow, lacznik jak spacja: "Te-forma" -> "te forma"."""
+    text = unicodedata.normalize("NFD", text.lower().replace("ł", "l").replace("-", " "))
+    return "".join(c for c in text if not unicodedata.combining(c))
+
+
+def _form_query(query: str) -> tuple[list[str], list[str]]:
+    """Zapytanie o forme: "te form", "masu-form", "forma te", "past form".
+
+    Zwraca (kana formy, angielskie nazwy z Bunpro), np. "nai form" -> (["ない"], ["negative"]).
+    """
+    folded = _fold(query).strip()
+    core = _FORM_WORD_RE.sub(" ", folded).strip()
+    if not core or core == folded:
+        return [], []
+    label = FORM_LABELS.get(core, core)
+    labels = [label] if label in FORM_LABELS.values() or to_hiragana(label) is None else []
+    return kana_variants(core), labels
+
+
+def _match_tier(
+    p: GrammarPoint, japanese: list[str], form_labels: list[str], word_re, examples_min: int
+) -> int | None:
+    if form_labels:
+        folded = _fold(p.display_pattern)
+        if any(re.search(r"[(\[［]" + re.escape(label), folded) for label in form_labels):
+            return TIER_EXACT
+    if japanese:
+        variants = {_normalize_jp(v) for v in p.pattern_variants} | {_normalize_jp(p.display_pattern)}
+        pattern = _normalize_jp(p.display_pattern)
+        if any(q in variants for q in japanese):
+            return TIER_EXACT
+        if any(q in pattern for q in japanese):
+            return TIER_PATTERN
+    if word_re and word_re.search(_fold(f"{p.short_meaning} {p.meaning} {p.title}")):
+        return TIER_MEANING
+    if word_re and word_re.search(_fold(f"{p.structure} {p.explanation} {p.explanation_en}")):
+        return TIER_EXPLANATION
+    text_queries = [q for q in japanese if len(q) >= JAPANESE_MIN_LEN_FOR_TEXT]
+    if any(q in _normalize_jp(f"{p.structure} {p.explanation} {p.explanation_en}") for q in text_queries):
+        return TIER_EXPLANATION
+    example_queries = [q for q in japanese if len(q) >= examples_min]
+    if any(q in _normalize_jp(ex.jp) or q in _normalize_jp(ex.kana)
+           for ex in p.examples for q in example_queries):
+        return TIER_EXAMPLES
+    return None
 
 
 def _build_point(entry: dict, level: str) -> GrammarPoint:
@@ -184,6 +295,12 @@ def _build_point(entry: dict, level: str) -> GrammarPoint:
                 kana=ex.get("kana", ""),
                 pl=ex.get("pl", ""),
                 en=ex.get("en", ""),
+                cloze=ex.get("cloze", ""),
+                answers=list(ex.get("answers", [])),
+                prompt=ex.get("prompt", ""),
+                prompt_kana=ex.get("prompt_kana", ""),
+                tense=ex.get("tense", ""),
+                near_misses=dict(ex.get("near_misses", {})),
             )
             for ex in entry.get("examples", [])
         ],

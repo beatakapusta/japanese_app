@@ -152,6 +152,7 @@ def readability_by_id(
 @dataclass
 class Recommendations:
     mode: str
+    in_reviews: int  # punkty poziomu "na teraz", ktore juz masz w powtorkach
     coverages: list[LevelCoverage]
     level: str
     next_level: str | None
@@ -165,13 +166,19 @@ def recommend(
     kanji: KanjiService,
     wk: WaniKaniProgress,
     mode: str = MODE_SENTENCES,
+    learned: set[tuple[str, str]] | None = None,
 ) -> Recommendations | None:
-    """None, gdy nie ma jeszcze danych z WaniKani."""
+    """None, gdy nie ma jeszcze danych z WaniKani.
+
+    `learned` - (poziom, id) punktow juz w powtorkach; nie polecamy ich ponownie.
+    """
     if not wk.loaded:
         return None
     coverages = level_coverage(kanji, wk)
     level = target_level(coverages)
-    points = grammar.by_level(level)
+    learned = learned or set()
+    all_points = grammar.by_level(level)
+    points = [p for p in all_points if (level, p.id) not in learned]
     # sort stabilny: przy rownej czytelnosci zostaje kolejnosc nauki z pliku
     scored = [point_readability(p, wk, mode) for p in points]
     ready = [r for r in scored if r.ready]
@@ -181,10 +188,11 @@ def recommend(
     )
     return Recommendations(
         mode=mode,
+        in_reviews=len(all_points) - len(points),
         coverages=coverages,
         level=level,
         next_level=next_level(level),
         ready=ready,
         almost_ready=almost,
-        total_points=len(points),
+        total_points=len(all_points),
     )

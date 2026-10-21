@@ -31,7 +31,7 @@ from urllib.parse import quote
 import requests
 
 from .config import JLPT_LEVELS
-from .grammar import IMPORTED_SUBDIR, GrammarPoint
+from .grammar import CLOZE_BLANK, IMPORTED_SUBDIR, GrammarPoint
 from .throttle import Throttle
 from .translator.deepl_client import DeepLClient
 
@@ -45,6 +45,7 @@ BUNPRO_DETAIL_URL_TPL = "https://bunpro.jp/grammar_points/{slug}"
 BUNPRO_LEVELS = {f"JLPT{n}": f"N{n}" for n in range(1, 6)}
 
 MAX_EXAMPLES = 8
+MAX_NEAR_MISSES = 6
 MAX_EXPLANATION_CHARS = 3000
 
 GRAMMAR_TRANSLATION_CONTEXT = (
@@ -177,6 +178,28 @@ def _polish_structure(structure: str) -> str:
     return _STRUCTURE_TERMS_RE.sub(lambda m: _STRUCTURE_TERMS[m.group(1)], structure)
 
 
+def _cloze_fields(question: dict, content: str) -> dict:
+    """Dane do powtorek ze zdania cwiczeniowego Bunpro (zdanie z luka + odpowiedzi)."""
+    cloze, _ = _split_furigana(_html_to_text(content))
+    answers = []
+    for raw in (question.get("kanji_answer"), question.get("answer")):
+        text, kana = _split_furigana(_html_to_text(raw or ""))
+        answers.extend(a for a in (text, kana) if a and a not in answers)
+    prompt, prompt_kana = _split_furigana(_html_to_text(question.get("word_prompt") or ""))
+    near_misses = {
+        _split_furigana(_html_to_text(alt))[0]: (hints or {}).get("en", "")
+        for alt, hints in list((question.get("alternate_answers") or {}).items())[:MAX_NEAR_MISSES]
+    }
+    return {
+        "cloze": cloze.replace("____", CLOZE_BLANK),
+        "answers": answers,
+        "prompt": prompt,
+        "prompt_kana": prompt_kana if prompt_kana != prompt else "",
+        "tense": (question.get("tense") or "").strip(),
+        "near_misses": near_misses,
+    }
+
+
 def _parse_listing(props: dict) -> list[BunproPoint]:
     lessons = {lesson["id"]: lesson.get("description", "") for lesson in props.get("lessons", [])}
     out: list[BunproPoint] = []
@@ -192,7 +215,7 @@ def _parse_listing(props: dict) -> list[BunproPoint]:
                 slug=slug,
                 level=level,
                 lesson=lesson,
-                japanese=gp.get("title") or slug,
+                japanese=(gp.get("title") or slug).strip(),
                 english_meaning=(gp.get("meaning") or "").strip(),
                 order=int(gp.get("grammar_order") or 0),
                 full_url=BUNPRO_DETAIL_URL_TPL.format(slug=quote(slug)),
@@ -240,7 +263,10 @@ def _parse_detail(props: dict) -> tuple[str, str, list[dict]]:
         answer = q.get("kanji_answer") or q.get("answer") or ""
         sentence = _html_to_text(content.replace("____", answer))
         jp, kana = _split_furigana(sentence)
-        examples.append({"jp": jp, "kana": kana if kana != jp else "", "en": en})
+        example = {"jp": jp, "kana": kana if kana != jp else "", "en": en}
+        if q.get("question_type") == "cloze" and answer and "____" in content:
+            example.update(_cloze_fields(q, content))
+        examples.append(example)
         if len(examples) >= MAX_EXAMPLES:
             break
 

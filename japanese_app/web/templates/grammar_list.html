@@ -38,7 +38,13 @@
                 <span class="w-10 shrink-0 text-right text-sm tabular-nums text-slate-400">{{ number }}</span>
                 <span class="font-jp text-lg font-semibold min-w-[6rem]">{{ g.display_pattern }}</span>
                 <span class="flex-1 text-sm text-slate-600 truncate">{{ g.short_meaning }}</span>
-                <span class="shrink-0">{{ wkui.readability_badge(readability.get(g.id)) }}</span>
+                <span class="shrink-0">
+                  {% if (level, g.id) in learned %}
+                    <span class="text-xs px-2 py-0.5 rounded bg-violet-100 text-violet-800">w powtórkach</span>
+                  {% else %}
+                    {{ wkui.readability_badge(readability.get(g.id)) }}
+                  {% endif %}
+                </span>
               </a>
             </li>
           {% endfor %}

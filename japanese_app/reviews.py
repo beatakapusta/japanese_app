@@ -1,0 +1,168 @@
+"""Pytania do powtorek gramatyki.
+
+- "cloze": zdanie z luka - z cwiczen Bunpro (z odpowiedziami, slowem do odmiany
+  i wymagana forma) albo wyznaczone po wzorcu punktu (np. "ても" w zdaniu),
+- "meaning": gdy luki nie da sie zrobic - wzorzec i pytanie "co znaczy?" z samoocena.
+
+Najpierw wybieramy zdania, ktorych wszystkie kanji znasz z WaniKani.
+"""
+from __future__ import annotations
+
+import random
+from dataclasses import dataclass, field
+
+from .furigana import kanji_in
+from .grammar import CLOZE_BLANK, GrammarExample, GrammarPoint
+from .wk_progress import WaniKaniProgress
+
+
+# Wskazowki do cwiczen Bunpro (pole "tense": forma, styl albo niuans) -> po polsku.
+TENSE_LABELS = {
+    # forma i czas
+    "standard": "forma zwykła", "polite": "forma uprzejma", "semi-polite": "półuprzejmie",
+    "casual": "potocznie", "colloquial": "potocznie", "formal": "formalnie",
+    "dictionary": "forma słownikowa", "non-past": "czas nieprzeszły", "past": "czas przeszły",
+    "negative": "przeczenie", "negative-past": "przeczenie w przeszłości",
+    "negative non-past": "przeczenie w nieprzeszłym", "progressive": "forma ciągła",
+    "past-progressive": "ciągła w przeszłości", "negative-progressive": "ciągła przecząca",
+    "negative-past-progressive": "ciągła przecząca w przeszłości", "continuous": "forma ciągła",
+    "ongoing": "trwające", "request": "prośba", "command": "rozkaz", "imperative": "rozkaz",
+    "question": "pytanie", "interrogative": "pytanie", "volitional": "forma wolicjonalna",
+    "casual volitional": "wolicjonalna potoczna", "potential": "forma potencjalna",
+    "passive": "strona bierna", "past-passive": "bierna w przeszłości",
+    "causative": "forma kauzatywna", "causative-past": "kauzatywna w przeszłości",
+    "causative-passive": "kauzatywno-bierna", "past-causative-passive": "kauzatywno-bierna w przeszłości",
+    "conditional": "tryb warunkowy", "hypothetical": "hipotetycznie", "te-form": "forma -te",
+    "て": "forma -te", "conjunctive": "łącząco", "conjuntive": "łącząco",
+    "formal conjunctive": "łącząco, formalnie", "transitive": "przechodni", "intransitive": "nieprzechodni",
+    "nominalization": "nominalizacja", "verb nominalizer": "nominalizacja czasownika",
+    "adjectivization": "jako przymiotnik", "particle": "partykuła", "pluralizer": "liczba mnoga",
+    "abbreviation": "skrót", "interjection": "wykrzyknik", "exclamation": "wykrzyknienie",
+    "quotation": "cytat", "short → polite": "krótka → uprzejma",
+    # styl i rejestr
+    "literary": "literacko", "archaic": "archaicznie", "old-fashioned": "staroświecko",
+    "idiomatic": "idiomatycznie", "sonkeigo": "sonkeigo (zwrot grzecznościowy)",
+    "kenjougo": "kenjōgo (forma skromna)", "masculine": "męski styl", "feminine": "kobiecy styl",
+    "childish": "dziecięco", "authoritative": "stanowczo", "assertive": "stanowczo",
+    "polite assertive": "stanowczo, uprzejmie", "neutral": "neutralnie", "apologetic": "przepraszająco",
+    # niuans
+    "emphatic": "z naciskiem", "emphasis on cause": "nacisk na przyczynę",
+    "emphasis on order": "nacisk na kolejność", "emphasis on occurrence": "nacisk na zdarzenie",
+    "emphasis on occurence": "nacisk na zdarzenie", "emphasis on effect": "nacisk na skutek",
+    "emphasis on interval": "nacisk na odstęp", "extent": "stopień", "contrastive": "kontrast",
+    "inclusive": "włączająco", "exclusive": "wyłącznie", "exhaustive": "wyczerpująco",
+    "non-exhaustive": "przykładowo (nie wszystko)", "restrictive": "ograniczająco",
+    "subjective": "subiektywnie", "objective": "obiektywnie", "unexpected": "nieoczekiwanie",
+    "unexpected result": "nieoczekiwany wynik", "expected": "zgodnie z oczekiwaniem",
+    "expectation": "oczekiwanie", "undesired result": "niechciany skutek",
+    "satisfactory outcome": "zadowalający wynik", "result": "rezultat", "reason": "powód",
+    "desire": "pragnienie", "feeling": "uczucie", "regret": "żal", "advice": "rada",
+    "criticism": "krytyka", "permissive": "pozwolenie", "confirming": "potwierdzenie",
+    "high confidence": "duża pewność", "low confidence": "mała pewność", "speculative": "przypuszczenie",
+    "hearsay": "zasłyszane", "visual cue": "na podstawie wyglądu", "introspective": "refleksyjnie",
+    "introspection": "refleksyjnie", "concrete": "konkretnie", "unmeasurable": "niemierzalne",
+    "negative trend": "zmiana na gorsze", "trend": "tendencja", "sequence": "kolejność",
+    "during": "w trakcie", "throughout": "przez cały czas", "precise time frame": "dokładny czas",
+    "imprecise time frame": "przybliżony czas", "precise space": "dokładne miejsce",
+    "previously mentioned": "wspomniane wcześniej", "third-person": "trzecia osoba",
+    "direct": "bezpośrednio", "indirect": "pośrednio", "near the speaker": "blisko mówiącego",
+    "near speaker": "blisko mówiącego", "place near speaker": "miejsce blisko mówiącego",
+    "near the listener": "blisko słuchacza", "away from both parties": "daleko od obu rozmówców",
+}
+
+
+def tense_pl(tense: str) -> str:
+    parts = [p.strip().strip("[]").strip() for p in tense.split(",")]
+    return ", ".join(TENSE_LABELS.get(p.lower(), p) for p in parts if p)
+
+
+@dataclass(frozen=True)
+class ClozeToken:
+    text: str = ""
+    reading: str = ""  # czytanie bloku kanji (pod kliknieciem)
+    known: bool | None = None
+    blank: bool = False
+
+
+@dataclass
+class Question:
+    kind: str  # "cloze" | "meaning"
+    point: GrammarPoint
+    example: GrammarExample | None
+    tokens: list[ClozeToken] = field(default_factory=list)
+    answers: list[str] = field(default_factory=list)
+
+    @property
+    def tense(self) -> str:
+        return tense_pl(self.example.tense) if self.example else ""
+
+
+def cloze_for(example: GrammarExample, point: GrammarPoint) -> tuple[str, list[str]] | None:
+    """(zdanie z luka, poprawne odpowiedzi) albo None, gdy sie nie da."""
+    if example.cloze and example.answers:
+        return example.cloze, example.answers
+    for candidate in point.pattern_variants:
+        if candidate in example.jp:
+            return example.jp.replace(candidate, CLOZE_BLANK, 1), [candidate]
+    return None
+
+
+def _readable(example: GrammarExample, wk: WaniKaniProgress) -> bool:
+    return all(wk.is_known(ch) for ch in kanji_in(example.jp))
+
+
+def build_question(point: GrammarPoint, wk: WaniKaniProgress, rng: random.Random | None = None) -> Question:
+    rng = rng or random.Random()
+    candidates = [(ex, c) for ex in point.examples if (c := cloze_for(ex, point))]
+    if candidates:
+        readable = [pair for pair in candidates if _readable(pair[0], wk)] if wk.loaded else []
+        example, (cloze, answers) = rng.choice(readable or candidates)
+        return Question("cloze", point, example, cloze_tokens(example, cloze, wk), answers)
+
+    example = point.examples[0] if point.examples else None
+    tokens = sentence_tokens(example, wk) if example else []
+    return Question("meaning", point, example, tokens)
+
+
+def sentence_tokens(example: GrammarExample, wk: WaniKaniProgress) -> list[ClozeToken]:
+    segments = wk.annotate(example.jp, example.kana)
+    if not segments:
+        return [ClozeToken(example.jp)]
+    return [ClozeToken(s.text, s.reading, s.known) for s in segments]
+
+
+def cloze_tokens(example: GrammarExample, cloze: str, wk: WaniKaniProgress) -> list[ClozeToken]:
+    """Zdanie z luka jako tokeny: bloki kanji z czytaniem (pod kliknieciem) + luka.
+
+    Czytania bierzemy z pelnego zdania; bloki nachodzace na luke traca czytanie.
+    """
+    start = cloze.find(CLOZE_BLANK)
+    before, after = cloze[:start], cloze[start + len(CLOZE_BLANK):]
+    jp = example.jp
+    plain = [ClozeToken(before), ClozeToken(blank=True), ClozeToken(after)]
+    if not (jp.startswith(before) and jp.endswith(after) and len(jp) >= len(before) + len(after)):
+        return plain
+    segments = wk.annotate(jp, example.kana)
+    if not segments or "".join(s.text for s in segments) != jp:  # np. spacje w zdaniu
+        return plain
+
+    blank_from, blank_to = len(before), len(jp) - len(after)
+    tokens: list[ClozeToken] = []
+    blank_done = False
+    pos = 0
+    for seg in segments:
+        seg_from, seg_to = pos, pos + len(seg.text)
+        pos = seg_to
+        if seg_to <= blank_from or seg_from >= blank_to:
+            tokens.append(ClozeToken(seg.text, seg.reading, seg.known))
+            continue
+        if seg_from < blank_from:
+            tokens.append(ClozeToken(jp[seg_from:blank_from]))
+        if not blank_done:
+            tokens.append(ClozeToken(blank=True))
+            blank_done = True
+        if seg_to > blank_to:
+            tokens.append(ClozeToken(jp[blank_to:seg_to]))
+    if not blank_done:  # luka pusta (np. na koncu) - wstawiamy ja na swoim miejscu
+        return plain
+    return tokens

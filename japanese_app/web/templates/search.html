@@ -9,28 +9,48 @@
     {% if level %}, ograniczone do <strong>{{ level }}</strong>{% endif %}
   </p>
 
+  {% macro grammar_row(g, note='') %}
+    <li>
+      <a href="{{ url_for('grammar_detail', level=g.level, point_id=g.id) }}"
+         class="flex items-center gap-4 px-4 py-3 hover:bg-sakura-50/60 transition">
+        <span class="font-jp text-lg font-semibold min-w-[6rem]">{{ g.display_pattern }}</span>
+        <span class="flex-1 text-sm text-slate-600 truncate">{{ g.short_meaning }}</span>
+        {% if note %}<span class="hidden sm:inline text-xs text-slate-400">{{ note }}</span>{% endif %}
+        <span class="shrink-0 text-xs bg-sakura-100 text-sakura-600 px-2 py-0.5 rounded">{{ g.level }}</span>
+      </a>
+    </li>
+  {% endmacro %}
+
   <section class="mb-10">
     <h2 class="text-xl font-semibold mb-3">Gramatyka ({{ grammar_results|length }})</h2>
     {% if grammar_results %}
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {% for g in grammar_results %}
-          <a href="{{ url_for('grammar_detail', level=g.level, point_id=g.id) }}"
-             class="bg-white rounded-xl shadow-sm hover:shadow-md border border-slate-200 p-4 transition">
-            <div class="flex items-center justify-between mb-1">
-              <span class="font-jp text-lg font-semibold">{{ g.title }}</span>
-              <span class="text-xs bg-sakura-100 text-sakura-600 px-2 py-0.5 rounded">{{ g.level }}</span>
-            </div>
-            <div class="text-sm text-slate-600">{{ g.meaning }}</div>
-          </a>
-        {% endfor %}
-      </div>
-    {% else %}
-      <p class="text-slate-500 text-sm">Nic w lokalnej bazie gramatyki.</p>
+      <ol class="bg-white rounded-xl shadow-sm border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+        {% for g in grammar_results[:60] %}{{ grammar_row(g) }}{% endfor %}
+      </ol>
+      {% if grammar_results|length > 60 %}
+        <p class="mt-2 text-sm text-slate-500">…i {{ grammar_results|length - 60 }} więcej - zawęź zapytanie albo wybierz poziom.</p>
+      {% endif %}
+    {% elif not grammar_more %}
+      <p class="text-slate-500 text-sm">Nic w gramatyce. Spróbuj wzorca (np. ても, temo) albo polskiego znaczenia (np. „mimo”).</p>
+    {% endif %}
+
+    {% if grammar_more %}
+      <details class="mt-4" {% if not grammar_results %}open{% endif %}>
+        <summary class="cursor-pointer select-none text-sm font-medium text-slate-600 hover:text-slate-900">
+          Wspomniane w objaśnieniach i przykładach ({{ grammar_more|length }})
+        </summary>
+        <ol class="mt-2 bg-white rounded-xl shadow-sm border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+          {% for tier, g in grammar_more[:60] %}
+            {{ grammar_row(g, 'w objaśnieniu' if tier == 3 else 'w przykładzie') }}
+          {% endfor %}
+        </ol>
+      </details>
     {% endif %}
   </section>
 
   <section>
-    <h2 class="text-xl font-semibold mb-3">Słowa (Jisho) ({{ jisho_results|length }})</h2>
+    <h2 class="text-xl font-semibold mb-1">Słowa (Jisho) ({{ jisho_results|length }})</h2>
+    {% if jisho_note %}<p class="mb-3 text-sm text-slate-500">{{ jisho_note }}</p>{% else %}<div class="mb-3"></div>{% endif %}
     {% if jisho_results %}
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         {% for entry in jisho_results %}

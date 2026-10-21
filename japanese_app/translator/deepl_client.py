@@ -75,15 +75,20 @@ class DeepLClient:
         source_lang: str | None,
         tag_handling: str | None,
         context: str | None,
+        target_lang: str,
     ) -> str:
         return hash_key(
-            self._target_lang,
+            target_lang,
             source_lang or "",
             tag_handling or "",
             context or "",
-            self._formality or "",
+            self._formality_for(target_lang) or "",
             text,
         )
+
+    def _formality_for(self, target_lang: str) -> str | None:
+        """Formalnosc z .env dotyczy jezyka docelowego aplikacji (dla EN DeepL jej nie przyjmuje)."""
+        return self._formality if target_lang == self._target_lang else None
 
     def translate_many(
         self,
@@ -91,12 +96,15 @@ class DeepLClient:
         source_lang: str | None = "EN",
         tag_handling: str | None = None,
         context: str | None = None,
+        target_lang: str | None = None,
     ) -> list[str]:
         """Tlumaczy liste tekstow zachowujac kolejnosc.
 
         Wykorzystuje cache - tlumaczy tylko teksty, ktorych jeszcze nie ma.
-        Laczy do 50 zapytan w jednym wywolaniu DeepL.
+        Laczy do 50 zapytan w jednym wywolaniu DeepL. `target_lang` domyslnie z .env;
+        `source_lang=None` = DeepL sam rozpoznaje jezyk.
         """
+        target_lang = target_lang or self._target_lang
         results: list[str | None] = [None] * len(texts)
         to_translate: list[tuple[int, str]] = []
 
@@ -104,7 +112,7 @@ class DeepLClient:
             if not text or not text.strip():
                 results[i] = text
                 continue
-            ck = self._cache_key(text, source_lang, tag_handling, context)
+            ck = self._cache_key(text, source_lang, tag_handling, context, target_lang)
             cached = self._cache.get(ck)
             if cached is not None:
                 results[i] = cached
@@ -118,11 +126,12 @@ class DeepLClient:
                 source_lang=source_lang,
                 tag_handling=tag_handling,
                 context=context,
+                target_lang=target_lang,
             )
             for (orig_idx, orig_text), out in zip(chunk, translated):
                 results[orig_idx] = out
                 self._cache.set(
-                    self._cache_key(orig_text, source_lang, tag_handling, context),
+                    self._cache_key(orig_text, source_lang, tag_handling, context, target_lang),
                     out,
                 )
             self._cache.flush_if_due()
@@ -139,12 +148,14 @@ class DeepLClient:
         source_lang: str | None = "EN",
         tag_handling: str | None = None,
         context: str | None = None,
+        target_lang: str | None = None,
     ) -> str:
         return self.translate_many(
             [text],
             source_lang=source_lang,
             tag_handling=tag_handling,
             context=context,
+            target_lang=target_lang,
         )[0]
 
     def _call_api(
@@ -153,8 +164,9 @@ class DeepLClient:
         source_lang: str | None,
         tag_handling: str | None,
         context: str | None,
+        target_lang: str,
     ) -> list[str]:
-        data: list[tuple[str, str]] = [("target_lang", self._target_lang)]
+        data: list[tuple[str, str]] = [("target_lang", target_lang)]
         if source_lang:
             data.append(("source_lang", source_lang))
         if tag_handling:
@@ -164,8 +176,9 @@ class DeepLClient:
                 data.append(("splitting_tags", ",".join(SPLITTING_TAGS)))
         if context:
             data.append(("context", context))
-        if self._formality:
-            data.append(("formality", self._formality))
+        formality = self._formality_for(target_lang)
+        if formality:
+            data.append(("formality", formality))
         for t in texts:
             data.append(("text", t))
 

@@ -57,6 +57,11 @@
         Gramatyka na teraz: {{ recs.level }}
         <span class="text-slate-500 font-normal text-base">({{ recs.ready|length }} z {{ recs.total_points }} punktów czytelnych)</span>
       </h2>
+      {% if recs.in_reviews %}
+        <a href="{{ url_for('reviews') }}" class="text-sm text-slate-500 hover:text-sakura-600">
+          {{ recs.in_reviews|plural('punkt', 'punkty', 'punktów') }} {{ recs.level }} już w powtórkach - pomijam je tutaj
+        </a>
+      {% endif %}
       <a href="{{ url_for('grammar_list', level=recs.level) }}" class="text-sm text-sakura-600 hover:underline">Cała gramatyka {{ recs.level }} &rarr;</a>
     </div>
     <div class="mb-4">{{ wkui.readability_switch() }}</div>

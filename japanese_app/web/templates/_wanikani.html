@@ -93,7 +93,9 @@
 {% macro sentence(text, segments) %}
   {%- if segments -%}
     {%- for seg in segments -%}
-      {%- if seg.reading -%}
+      {%- if seg.blank -%}
+        <span class="cloze-blank" aria-label="luka">？</span>
+      {%- elif seg.reading -%}
         <ruby class="wk-kanji {% if seg.known == false %}wk-unknown{% elif seg.known %}wk-known{% endif %}"
               tabindex="0" role="button" aria-pressed="false"
               title="{% if seg.known == false %}Jeszcze nie znasz - kliknij, żeby zobaczyć czytanie{% else %}Kliknij, żeby zobaczyć czytanie{% endif %}"

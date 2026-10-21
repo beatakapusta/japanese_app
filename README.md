@@ -24,6 +24,13 @@ Co umie:
   przeczytasz w calosci. Sekcja "prawie gotowe" pokazuje punkty, ktorym brakuje
   1-2 kanji, razem z poziomem WaniKani tych znakow. Na liscie gramatyki kazdy
   punkt ma znaczek "czytasz X%".
+- **Powtorki gramatyki** (`/powtorki`) – na stronie punktu klikasz "Nauczone -
+  dodaj do powtorek". Punkt wraca w odstepach jak w WaniKani (od razu, 4 h, 8 h,
+  1 dzien, 2 dni, tydzien, 2 tygodnie, miesiac, 4 miesiace; blad cofa o 2 etapy)
+  jako zdanie z luka do uzupelnienia po japonsku. Cwiczenia z Bunpro podaja slowo
+  do odmiany i wymagana forme, a "prawie dobre" odpowiedzi daja podpowiedz zamiast
+  bledu. Dla wlasnych punktow luka jest wyznaczana po wzorcu; gdy sie nie da -
+  pytanie "co znaczy ten wzorzec" z samoocena. Postep: `data/cache/grammar_srs.db`.
 - **WaniKani translator** – dostepny w UI i z terminala (`translate_wanikani.py`).
   Tlumaczy znaczenia i mnemoniki na polski (DeepL) i wpisuje je w
   user synonyms / meaning note / reading note.
@@ -129,6 +136,8 @@ japanese_app/
     ├── wk_progress.py      # Twoj postep kanji z WaniKani (cache + odswiezanie w tle)
     ├── furigana.py         # dopasowanie czytan kana do blokow kanji
     ├── recommend.py        # plan: pokrycie kanji JLPT + czytelnosc gramatyki
+    ├── srs.py              # powtorki gramatyki: etapy i terminy (SQLite)
+    ├── reviews.py          # pytania do powtorek (zdanie z luka / znaczenie)
     ├── grammar_importer.py # import z Bunpro (__NEXT_DATA__) + tlumaczenie
     ├── jobs.py             # wspolna baza zadan w tle (translator, import)
     ├── throttle.py         # wspolny limiter zapytan HTTP

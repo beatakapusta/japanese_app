@@ -62,25 +62,31 @@ def _enrich_jisho_examples_with_polish(
     return out
 
 
-def polish_jisho_search_entries(entries: list[dict], deepl: DeepLClient, max_senses: int = 3) -> None:
-    """Dopisuje pole polish_definitions do pierwszych senses kazdego wpisu (in-place)."""
-    for entry in entries:
+def polish_jisho_search_entries(
+    entries: list[dict], deepl: DeepLClient, max_entries: int = 5, max_senses: int = 3
+) -> None:
+    """Dopisuje polish_definitions do pierwszych senses pierwszych wpisow (in-place).
+
+    Jedno zapytanie DeepL na wpis (wszystkie jego znaczenia razem) i tylko
+    `max_entries` wpisow - dalsze zostaja po angielsku.
+    """
+    for entry in entries[:max_entries]:
         jp = entry.get("japanese", [{}])[0]
         word = jp.get("word") or jp.get("reading") or ""
         reading = jp.get("reading") or ""
-        for s in (entry.get("senses") or [])[:max_senses]:
-            defs = s.get("english_definitions") or []
-            if not defs:
-                continue
-            line = "; ".join(defs[:6])
-            ctx = (
-                "Jisho dictionary sense for Japanese. "
-                f"Lemma '{word}' (reading {reading}). "
-                "Translate English definitions to one Polish line; "
-                "verbs → infinitives; adjectives → m.sg. form; use Polish diacritics. "
-                "Separate sub-senses with '; '."
-            )
-            s["polish_definitions"] = deepl.translate_one(line, source_lang="EN", context=ctx).strip()
+        senses = [s for s in (entry.get("senses") or [])[:max_senses] if s.get("english_definitions")]
+        if not senses:
+            continue
+        ctx = (
+            "Jisho dictionary sense for Japanese. "
+            f"Lemma '{word}' (reading {reading}). "
+            "Translate English definitions to one Polish line; "
+            "verbs → infinitives; adjectives → m.sg. form; use Polish diacritics. "
+            "Separate sub-senses with '; '."
+        )
+        lines = ["; ".join(s["english_definitions"][:6]) for s in senses]
+        for sense, polish in zip(senses, deepl.translate_many(lines, source_lang="EN", context=ctx)):
+            sense["polish_definitions"] = polish.strip()
 
 
 class JishoClient:

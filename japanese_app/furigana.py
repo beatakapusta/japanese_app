@@ -14,6 +14,7 @@ KANJI_CHARS = "㐀-鿿々〆ヶ"
 _KANJI_BLOCK_RE = re.compile(f"([{KANJI_CHARS}]+)")
 _KANJI_RE = re.compile(f"[{KANJI_CHARS}]")
 _WHITESPACE_RE = re.compile(r"\s+")
+_JAPANESE_RE = re.compile(f"[぀-ヿ{KANJI_CHARS}]")
 
 
 @dataclass(frozen=True)
@@ -28,6 +29,11 @@ class Segment:
 
 def is_kanji(ch: str) -> bool:
     return bool(_KANJI_RE.fullmatch(ch))
+
+
+def has_japanese(text: str) -> bool:
+    """Czy tekst zawiera kane albo kanji."""
+    return bool(_JAPANESE_RE.search(text))
 
 
 def kanji_in(text: str) -> list[str]:

@@ -89,9 +89,11 @@ def test_example_readings_hidden_until_click(client, set_progress):
     set_progress({"私": "known"})
     body = client.get("/jlpt/N5/grammar/n5-001").data.decode()
     assert 'class="wk-kanji wk-known"' in body and 'class="wk-kanji wk-unknown"' in body
-    assert "toggleReading" in body and 'id="toggle-readings"' in body
+    assert "js/readings.js" in body and 'id="toggle-readings"' in body
     assert "Pokaż całe czytanie" not in body
-    css = (Path(__file__).parent.parent / "japanese_app/web/static/css/style.css").read_text(encoding="utf-8")
+    static = Path(__file__).parent.parent / "japanese_app/web/static"
+    assert "toggleReading" in (static / "js/readings.js").read_text(encoding="utf-8")
+    css = (static / "css/style.css").read_text(encoding="utf-8")
     assert "ruby.wk-kanji rt {\n  visibility: hidden;" in css
 
 

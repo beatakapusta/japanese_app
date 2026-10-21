@@ -55,6 +55,34 @@
         Otwórz na Bunpro &rarr;
       </a>
     {% endif %}
+
+    <div class="bg-white rounded-xl shadow border border-slate-200 p-4">
+      <h3 class="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Powtórki</h3>
+      {% if srs_item %}
+        <p class="text-sm text-slate-700">
+          <strong>{{ srs_item.group[1] }}</strong> · następna {{ srs_item.next_review_text() }}
+        </p>
+        <p class="text-xs text-slate-400 mt-0.5">✓ {{ srs_item.correct }} · ✗ {{ srs_item.incorrect }}</p>
+        <form method="post" action="{{ url_for('review_remove') }}" class="mt-2"
+              onsubmit="return confirm('Usunąć ten punkt z powtórek? Postęp tego punktu przepadnie.');">
+          <input type="hidden" name="level" value="{{ level }}">
+          <input type="hidden" name="point_id" value="{{ point.id }}">
+          <input type="hidden" name="next" value="{{ request.path }}">
+          <button type="submit" class="text-xs text-slate-400 hover:text-red-600">Usuń z powtórek</button>
+        </form>
+      {% else %}
+        <form method="post" action="{{ url_for('review_add') }}">
+          <input type="hidden" name="level" value="{{ level }}">
+          <input type="hidden" name="point_id" value="{{ point.id }}">
+          <input type="hidden" name="next" value="{{ request.path }}">
+          <button type="submit"
+                  class="w-full px-4 py-2 rounded-md bg-sakura-500 hover:bg-sakura-600 text-white text-sm font-semibold">
+            Nauczone - dodaj do powtórek
+          </button>
+        </form>
+        <p class="text-xs text-slate-400 mt-1.5">Punkt wróci w zdaniach z luką, w coraz dłuższych odstępach.</p>
+      {% endif %}
+    </div>
   </aside>
 
   <section class="md:col-span-2 space-y-6">
@@ -145,34 +173,8 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ url_for('static', filename='js/readings.js') }}"></script>
 <script>
-  // Czytania kanji w przykladach: klikniecie (lub Enter/spacja) pokazuje/chowa.
-  function toggleReading(ruby) {
-    ruby.classList.toggle('show');
-    ruby.setAttribute('aria-pressed', ruby.classList.contains('show'));
-  }
-  document.querySelectorAll('ruby.wk-kanji').forEach((ruby) => {
-    ruby.addEventListener('click', () => toggleReading(ruby));
-    ruby.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter' || event.key === ' ') {
-        event.preventDefault();
-        toggleReading(ruby);
-      }
-    });
-  });
-  const toggleAll = document.getElementById('toggle-readings');
-  if (toggleAll) {
-    toggleAll.addEventListener('click', () => {
-      const rubies = document.querySelectorAll('ruby.wk-kanji');
-      const showAll = [...rubies].some((r) => !r.classList.contains('show'));
-      rubies.forEach((r) => {
-        r.classList.toggle('show', showAll);
-        r.setAttribute('aria-pressed', showAll);
-      });
-      toggleAll.textContent = showAll ? 'Schowaj wszystkie' : 'Pokaż wszystkie';
-    });
-  }
-
   // Strzalki na klawiaturze: poprzedni / nastepny punkt (poza polami tekstowymi).
   document.addEventListener('keydown', (event) => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;

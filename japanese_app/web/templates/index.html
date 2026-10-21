@@ -18,9 +18,15 @@
           </span>
         </div>
         <div class="mt-4 flex flex-wrap gap-2">
+          {% if reviews_due %}
+            <a href="{{ url_for('review_session') }}"
+               class="px-4 py-2 rounded-md bg-sakura-500 hover:bg-sakura-600 text-white font-semibold transition">
+              Powtórki: {{ reviews_due }} &rarr;
+            </a>
+          {% endif %}
           {% if first %}
             <a href="{{ url_for('grammar_detail', level=recs.level, point_id=first.id) }}"
-               class="px-4 py-2 rounded-md bg-sakura-500 hover:bg-sakura-600 text-white font-semibold transition">
+               class="px-4 py-2 rounded-md {% if reviews_due %}border border-sakura-300 text-sakura-700 hover:bg-sakura-50{% else %}bg-sakura-500 hover:bg-sakura-600 text-white{% endif %} font-semibold transition">
               Ucz się: <span class="font-jp">{{ first.display_pattern }}</span> &rarr;
             </a>
           {% endif %}

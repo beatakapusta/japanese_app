@@ -10,16 +10,27 @@ from flask import (
     redirect,
     render_template,
     request,
+    session,
     url_for,
 )
 
 from ..config import JLPT_LEVELS
-from ..grammar import GrammarService
+from ..furigana import has_japanese
+from ..grammar import TIER_EXACT, TIER_MEANING, TIER_PATTERN, GrammarService
 from ..grammar_importer import translate_for_view
 from ..grammar_runner import GrammarRunner
 from ..jisho import JishoClient, polish_jisho_search_entries, polish_kanjiapi_meanings
 from ..kanji import KanjiService
-from ..recommend import MODE_SENTENCES, READABILITY_MODES, readability_by_id, recommend
+from ..recommend import (
+    MODE_SENTENCES,
+    READABILITY_MODES,
+    Recommendations,
+    readability_by_id,
+    recommend,
+)
+from ..reviews import build_question
+from ..romaji import to_hiragana
+from ..srs import GrammarSrs
 from ..translator import parse_levels
 from ..translator_runner import TranslatorRunner
 from ..wk_progress import WaniKaniProgress
@@ -47,6 +58,30 @@ def _grammar_runner() -> GrammarRunner:
 
 def _wk() -> WaniKaniProgress:
     return current_app.config["WK_PROGRESS"]
+
+
+def _srs() -> GrammarSrs:
+    return current_app.config["SRS"]
+
+
+def _plan() -> Recommendations | None:
+    return recommend(_grammar(), _kanji(), _wk(), readability_mode(), _srs().learned_ids())
+
+
+def _point_translations(point) -> tuple[str, list[str], str]:
+    """(objasnienie, tlumaczenia zdan, blad) - punkty Bunpro tlumaczone przy otwarciu (cache DeepL)."""
+    explanation = point.explanation
+    translations = [ex.pl for ex in point.examples]
+    deepl = current_app.config.get("DEEPL")
+    needs = (not explanation and point.explanation_en) or any(not ex.pl and ex.en for ex in point.examples)
+    if deepl and needs:
+        try:
+            explanation, translations = translate_for_view(
+                point, deepl, current_app.config["CFG"].speaker_gender
+            )
+        except Exception as exc:  # noqa: BLE001
+            return explanation, translations, str(exc)
+    return explanation, translations, ""
 
 
 READABILITY_COOKIE = "czytelnosc"
@@ -83,7 +118,7 @@ def register_routes(app: Flask) -> None:
             grammar_stats=grammar_stats,
             kanji_counts={lvl: len(k) for lvl, k in kanji_by_level.items()},
             kanji_summaries={lvl: _wk().summary(k) for lvl, k in kanji_by_level.items()},
-            recs=recommend(_grammar(), _kanji(), _wk(), readability_mode()),
+            recs=_plan(),
             wk_state=_wk().public_state(),
             known_kanji=_wk().known_total(),
         )
@@ -91,7 +126,7 @@ def register_routes(app: Flask) -> None:
     @app.route("/plan")
     def plan():
         return render_template(
-            "plan.html", recs=recommend(_grammar(), _kanji(), _wk(), readability_mode())
+            "plan.html", recs=_plan()
         )
 
     @app.route("/plan/tryb/<mode>", methods=["POST"])
@@ -156,6 +191,7 @@ def register_routes(app: Flask) -> None:
             grammar=grammar,
             groups=_grammar().grouped(level),
             readability=readability_by_id(grammar, _wk(), readability_mode()),
+            learned=_srs().learned_ids(),
         )
 
     @app.route("/jlpt/<level>/grammar/<path:point_id>")
@@ -164,21 +200,7 @@ def register_routes(app: Flask) -> None:
         point = _grammar().get(level, point_id)
         if not point:
             abort(404)
-        # Punkty z Bunpro: polskie objasnienie i zdania tlumaczymy przy otwarciu (cache DeepL).
-        explanation = point.explanation
-        translations = [ex.pl for ex in point.examples]
-        translation_error = ""
-        deepl = current_app.config.get("DEEPL")
-        needs_translation = (not explanation and point.explanation_en) or any(
-            not ex.pl and ex.en for ex in point.examples
-        )
-        if deepl and needs_translation:
-            try:
-                explanation, translations = translate_for_view(
-                    point, deepl, current_app.config["CFG"].speaker_gender
-                )
-            except Exception as exc:  # noqa: BLE001
-                translation_error = str(exc)
+        explanation, translations, translation_error = _point_translations(point)
         wk = _wk()
         examples = [
             (
@@ -196,6 +218,7 @@ def register_routes(app: Flask) -> None:
             point=point,
             prev_point=prev_point,
             next_point=next_point,
+            srs_item=_srs().get(level, point.id),
             position=position,
             total=total,
             explanation=explanation or point.explanation_en,
@@ -211,11 +234,12 @@ def register_routes(app: Flask) -> None:
         level = request.args.get("level", "").strip().upper() or None
         if level and level not in JLPT_LEVELS:
             level = None
-        grammar_results = _grammar().search(query, level=level) if query else []
+        ranked = _grammar().search(query, level=level) if query else []
+        jisho_query, jisho_note = _jisho_query(query, {tier for tier, _ in ranked})
         jisho_results: list = []
-        if query:
+        if jisho_query:
             try:
-                jisho_results = _jisho().search(query, limit=15)
+                jisho_results = _jisho().search(jisho_query, limit=15)
                 deepl = current_app.config.get("DEEPL")
                 if deepl and jisho_results:
                     polish_jisho_search_entries(jisho_results, deepl)
@@ -225,8 +249,10 @@ def register_routes(app: Flask) -> None:
             "search.html",
             query=query,
             level=level,
-            grammar_results=grammar_results,
+            grammar_results=[p for tier, p in ranked if tier <= TIER_MEANING],
+            grammar_more=[(tier, p) for tier, p in ranked if tier > TIER_MEANING],
             jisho_results=jisho_results,
+            jisho_note=jisho_note,
         )
 
     @app.route("/translator", methods=["GET", "POST"])
@@ -364,6 +390,69 @@ def register_routes(app: Flask) -> None:
     def wanikani_status_api():
         return jsonify(_wk().public_state())
 
+    # --- powtorki gramatyki ---
+
+    @app.route("/powtorki")
+    def reviews():
+        srs = _srs()
+        items = []
+        for item in srs.all_items():
+            point = _grammar().get(item.level, item.point_id)
+            if point:
+                items.append((item, point))
+        return render_template("reviews.html", summary=srs.summary(), items=items)
+
+    @app.route("/powtorki/dodaj", methods=["POST"])
+    def review_add():
+        level, point_id = request.form.get("level", ""), request.form.get("point_id", "")
+        if level in JLPT_LEVELS and _grammar().get(level, point_id):
+            _srs().add(level, point_id)
+            flash("Dodano do powtórek - pierwsza czeka już teraz.", "info")
+        return redirect(_safe_next("reviews"))
+
+    @app.route("/powtorki/usun", methods=["POST"])
+    def review_remove():
+        _srs().remove(request.form.get("level", ""), request.form.get("point_id", ""))
+        flash("Usunięto z powtórek.", "info")
+        return redirect(_safe_next("reviews"))
+
+    @app.route("/powtorki/sesja")
+    def review_session():
+        due = _srs().due()
+        for item in due:
+            point = _grammar().get(item.level, item.point_id)
+            if point is None:  # punkt zniknal z danych (np. usuniety import)
+                _srs().remove(item.level, item.point_id)
+                continue
+            question = build_question(point, _wk())
+            _, translations, _ = _point_translations(point)
+            example_index = point.examples.index(question.example) if question.example else -1
+            hints = _near_miss_hints(question)
+            return render_template(
+                "review_session.html",
+                item=item,
+                question=question,
+                translation=translations[example_index] if example_index >= 0 else "",
+                near_misses=hints,
+                remaining=len(due),
+                stats=_session_stats(),
+            )
+        return render_template("review_session.html", item=None, stats=_session_stats(),
+                               summary=_srs().summary())
+
+    @app.route("/powtorki/odpowiedz", methods=["POST"])
+    def review_answer():
+        level, point_id = request.form.get("level", ""), request.form.get("point_id", "")
+        correct = request.form.get("correct") == "1"
+        try:
+            _srs().record(level, point_id, correct)
+        except KeyError:
+            pass
+        stats = _session_stats()
+        stats["correct" if correct else "wrong"] += 1
+        session["reviews"] = stats
+        return redirect(url_for("review_session"))
+
     @app.route("/grammar/reload", methods=["POST"])
     def grammar_reload():
         """Po imporcie - czysci cache GrammarService zeby zobaczyc nowe wpisy."""
@@ -382,3 +471,56 @@ def _parse_int(value: str) -> int | None:
     except ValueError:
         return None
     return n if n > 0 else None
+
+
+def _session_stats() -> dict[str, int]:
+    """Wyniki biezacej sesji powtorek (ciasteczko sesji, znika po zamknieciu przegladarki)."""
+    stats = session.get("reviews") or {}
+    return {"correct": int(stats.get("correct", 0)), "wrong": int(stats.get("wrong", 0))}
+
+
+def _near_miss_hints(question) -> dict[str, str]:
+    """Prawie dobre odpowiedzi -> podpowiedz po polsku (DeepL z cache; inaczej po angielsku)."""
+    misses = question.example.near_misses if question.example else {}
+    if not misses:
+        return {}
+    deepl = current_app.config.get("DEEPL")
+    hints_en = list(dict.fromkeys(misses.values()))
+    hints = dict(zip(hints_en, hints_en))
+    if deepl:
+        try:
+            polish = deepl.translate_many(
+                hints_en, source_lang="EN",
+                context="Short hints for a Japanese grammar quiz answer; speak to the learner informally (ty).",
+            )
+            hints = dict(zip(hints_en, polish))
+        except Exception:  # noqa: BLE001
+            pass
+    return {answer: hints.get(hint, hint) for answer, hint in misses.items()}
+
+
+def _jisho_query(query: str, grammar_tiers: set[int]) -> tuple[str, str]:
+    """(zapytanie do Jisho, notka dla UI). Jisho to slownik japonsko-angielski.
+
+    Japonski i romaji ("taberu") idzie bez zmian. Polskie zapytanie ("mimo",
+    "nawet jeśli") tlumaczymy na angielski - jedno zapytanie DeepL, z cache.
+    Romaji, ktore pasuje tylko do polskich znaczen gramatyki, traktujemy jak polskie.
+    """
+    if not query or has_japanese(query):
+        return query, ""
+    looks_polish = to_hiragana(query) is None or (
+        TIER_MEANING in grammar_tiers and not grammar_tiers & {TIER_EXACT, TIER_PATTERN}
+    )
+    deepl = current_app.config.get("DEEPL")
+    if not looks_polish or deepl is None:
+        return query, ""
+    try:
+        english = deepl.translate_one(
+            query, source_lang=None, target_lang="EN-US",
+            context="A search query for a Japanese-English dictionary. Translate to English keywords only.",
+        ).strip()
+    except Exception:  # noqa: BLE001
+        return query, ""
+    if not english or english.lower() == query.lower():
+        return query, ""
+    return english, f"Jisho jest słownikiem angielskim - szukam „{english}” (z polskiego „{query}”)."

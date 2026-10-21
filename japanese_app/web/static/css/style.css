@@ -36,3 +36,14 @@ ruby.wk-kanji rt {
 ruby.wk-kanji.show rt { visibility: visible; }
 ruby.wk-unknown { border-bottom: 2px dotted #f59e0b; }
 ruby.wk-known { color: #047857; }
+
+/* Luka w zdaniu z powtorek gramatyki. */
+.cloze-blank {
+  display: inline-block;
+  min-width: 3.5em;
+  margin: 0 0.15em;
+  padding: 0 0.4em;
+  border-bottom: 3px solid #ec4899;
+  color: #ec4899;
+  text-align: center;
+}
