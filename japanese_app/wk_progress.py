@@ -1,11 +1,12 @@
-"""Twoj postep w WaniKani w aplikacji webowej: ktore kanji juz znasz.
+"""Twój postęp w WaniKani w aplikacji webowej: które kanji już znasz.
 
 Pobiera wszystkie kanji z WaniKani (subjects) i Twoje assignmenty kanji,
-zapisuje wynik w data/cache/wk_progress.json i odswieza go w tle - co
-`REFRESH_AFTER` albo na zadanie. Strony czytaja tylko z pamieci, nigdy nie
-czekaja na API.
+zapisuje wynik w data/cache/wk_progress.json i odświeża go w tle - co
+`REFRESH_AFTER` albo na zadanie. Strony czytają tylko z pamięci, nigdy nie
+czekają na API.
 
-"Znasz" = kanji na etapie Guru lub wyzej (tak samo liczy WaniKani przy awansie).
+"Znasz" = kanji, które jest teraz na etapie Guru lub wyżej (kanji, które po błędzie
+spadło z powrotem do Apprentice, liczymy jako jeszcze nieznane - jak pokazuje kafelek).
 """
 from __future__ import annotations
 
@@ -24,9 +25,13 @@ log = logging.getLogger(__name__)
 
 REFRESH_AFTER = timedelta(hours=6)
 
-# Kolejnosc = kolejnosc w legendzie.
-STATUS_LABELS = {
-    "known": "Znane (Guru+)",
+# Etapy do wyświetlania (kafelki, legenda, pasek) - od zapamiętanych na amen do zablokowanych.
+# Kolejność = kolejność w legendzie; kolory w style.css (.srs-<klucz>, gradient zieleni).
+SRS_TIERS = {
+    "burned": "Burned",
+    "enlightened": "Enlightened",
+    "master": "Master",
+    "guru": "Guru",
     "apprentice": "Apprentice",
     "lesson": "Czeka na lekcję",
     "locked": "Zablokowane",
@@ -42,8 +47,12 @@ SRS_STAGE_NAMES = {
 def _status(assignment: dict | None) -> str:
     if not assignment or not assignment.get("unlocked_at"):
         return "locked"
-    stage = assignment.get("srs_stage") or 0
-    if stage >= 5 or assignment.get("passed_at"):
+    return _status_for_stage(assignment.get("srs_stage") or 0)
+
+
+def _status_for_stage(stage: int) -> str:
+    """Status wg aktualnego etapu SRS (nie "kiedyś zaliczone" - patrz opis modułu)."""
+    if stage >= 5:
         return "known"
     return "apprentice" if stage >= 1 else "lesson"
 
@@ -60,9 +69,20 @@ class KanjiProgress:
         return self.status == "known"
 
     @property
+    def tier(self) -> str:
+        """Etap do wyświetlania (klucz z SRS_TIERS) - wg aktualnego etapu SRS w WaniKani."""
+        if self.srs_stage is None or self.status == "locked":
+            return "locked"
+        if self.srs_stage >= 9:
+            return "burned"
+        if self.srs_stage >= 5:
+            return {8: "enlightened", 7: "master"}.get(self.srs_stage, "guru")
+        return "apprentice" if self.srs_stage >= 1 else "lesson"
+
+    @property
     def stage_name(self) -> str:
         if self.srs_stage is None:
-            return STATUS_LABELS["locked"]
+            return SRS_TIERS["locked"]
         return SRS_STAGE_NAMES.get(self.srs_stage, str(self.srs_stage))
 
     @property
@@ -126,6 +146,13 @@ class WaniKaniProgress:
         kp = self._kanji.get(character)
         return kp.status if kp else "not_in_wk"
 
+    def tier(self, character: str) -> str | None:
+        """Etap do wyświetlania (klucz z SRS_TIERS); None bez danych."""
+        if not self.loaded:
+            return None
+        kp = self._kanji.get(character)
+        return kp.tier if kp else "not_in_wk"
+
     def is_known(self, character: str) -> bool | None:
         status = self.status(character)
         return None if status is None else status == "known"
@@ -135,18 +162,22 @@ class WaniKaniProgress:
         return sum(1 for kp in self._kanji.values() if kp.known)
 
     def summary(self, characters: list[str]) -> dict | None:
-        """Ile kanji z listy jest w kazdym statusie (None bez danych)."""
+        """Ile kanji z listy jest na każdym etapie (None bez danych).
+
+        "known" - kanji teraz na etapie Guru lub wyżej.
+        """
         if not self.loaded:
             return None
-        counts = {key: 0 for key in STATUS_LABELS}
+        counts = {key: 0 for key in SRS_TIERS}
         for ch in characters:
-            counts[self.status(ch)] += 1
-        return {"total": len(characters), "known": counts["known"], "counts": counts}
+            counts[self.tier(ch)] += 1
+        known = sum(1 for ch in characters if self.status(ch) == "known")
+        return {"total": len(characters), "known": known, "counts": counts}
 
     def annotate(self, jp: str, kana: str) -> list[AnnotatedSegment] | None:
         """Zdanie podzielone na segmenty z czytaniem i informacja, czy znasz kanji.
 
-        None, gdy zapisu kana nie da sie dopasowac do zdania.
+        None, gdy zapisu kana nie da się dopasować do zdania.
         """
         segments: list[Segment] | None = align(jp, kana)
         if segments is None:
@@ -171,7 +202,7 @@ class WaniKaniProgress:
         chars = list(dict.fromkeys(ch for text in texts for ch in kanji_in(text)))
         return self.summary(chars)
 
-    # --- odswiezanie ---
+    # --- odświeżanie ---
 
     def refresh_if_stale(self) -> None:
         if not self.enabled or self._refreshing:
@@ -179,11 +210,11 @@ class WaniKaniProgress:
         if self._updated_at and datetime.now(timezone.utc) - self._updated_at < REFRESH_AFTER:
             return
         if self._error and not self.loaded:
-            return  # nie ponawiaj w kolko po bledzie (np. zly token) - jest przycisk
+            return  # nie ponawiaj w kółko po błędzie (np. zły token) - jest przycisk
         self.refresh_async()
 
     def refresh_async(self) -> bool:
-        """Startuje odswiezanie w tle. False, gdy brak tokenu lub juz trwa."""
+        """Startuje odświeżanie w tle. False, gdy brak tokenu lub już trwa."""
         if not self.enabled:
             return False
         with self._lock:
@@ -231,7 +262,13 @@ class WaniKaniProgress:
         try:
             raw = json.loads(self._path.read_text(encoding="utf-8"))
             self._kanji = {
-                ch: KanjiProgress(ch, level, status, stage)
+                # status liczymy na nowo z etapu - cache z wcześniejszych wersji
+                # mógł mieć inną zasadę "znasz"
+                ch: KanjiProgress(
+                    ch, level,
+                    "locked" if status == "locked" or stage is None else _status_for_stage(stage),
+                    stage,
+                )
                 for ch, (level, status, stage) in raw["kanji"].items()
             }
             self._user_level = raw.get("user_level")

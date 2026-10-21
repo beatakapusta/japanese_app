@@ -1,13 +1,13 @@
-"""CLI: tlumaczy znaczenia i mnemoniki WaniKani na polski przez DeepL.
+"""CLI: tłumaczy znaczenia i mnemoniki WaniKani na polski przez DeepL.
 
 To samo co ekran "Translator" w aplikacji webowej, tylko z terminala.
 
-Przyklady:
+Przykłady:
   python translate_wanikani.py --levels current --dry-run
   python translate_wanikani.py --levels 1-3 --types kanji,vocabulary
   python translate_wanikani.py --levels all
   python translate_wanikani.py --ids 440,441 --no-reading-note
-  python translate_wanikani.py --usage        # zuzycie limitu DeepL
+  python translate_wanikani.py --usage        # zużycie limitu DeepL
 """
 from __future__ import annotations
 

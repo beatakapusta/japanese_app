@@ -1,4 +1,4 @@
-"""Sztuczne odpowiedniki zewnetrznych API (WaniKani, DeepL) do testow."""
+"""Sztuczne odpowiedniki zewnętrznych API (WaniKani, DeepL) do testów."""
 from __future__ import annotations
 
 import threading
@@ -6,7 +6,7 @@ import time
 
 
 class FakeDeepL:
-    """Tlumaczy na 'PL:' + tekst i zapisuje kazde zapytanie (z kontekstem)."""
+    """Tłumaczy na 'PL:' + tekst i zapisuje każde zapytanie (z kontekstem)."""
 
     def __init__(self, delay: float = 0.0, used: int = 0, limit: int = 500_000):
         self.delay = delay
@@ -34,11 +34,11 @@ class FakeDeepL:
 
 
 class FakeWaniKani:
-    """Konto WaniKani w pamieci: subjects, assignmenty, study_materials, statystyki."""
+    """Konto WaniKani w pamięci: subjects, assignmenty, study_materials, statystyki."""
 
     def __init__(self, subjects=(), assignments=(), materials=(), review_stats=(), user_level=1):
         self.subjects = list(subjects)
-        self.assignments = list(assignments)  # slowniki "data" assignmentu (z subject_id)
+        self.assignments = list(assignments)  # słowniki "data" assignmentu (z subject_id)
         self.materials = list(materials)
         self.review_stats = list(review_stats)
         self.user_level = user_level

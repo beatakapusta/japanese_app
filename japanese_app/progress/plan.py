@@ -1,4 +1,4 @@
-"""Generuje plan nauki - dzienny i tygodniowy - na bazie biezacego stanu i celow."""
+"""Generuje plan nauki - dzienny i tygodniowy - na bazie bieżącego stanu i celów."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -7,8 +7,8 @@ from datetime import datetime, timezone
 from .analytics import LevelPrediction, VelocityStats
 
 
-# Maks. zalecane lekcje dziennie zaleznie od liczby Apprentice (heurystyka):
-# duza liczba Apprentice = duzo recenzji = lepiej nie dokladac.
+# Maks. zalecane lekcje dziennie zależnie od liczby Apprentice (heurystyka):
+# duża liczba Apprentice = dużo recenzji = lepiej nie dokładać.
 def recommended_lessons(apprentice_count: int, lessons_available: int) -> int:
     if lessons_available <= 0:
         return 0

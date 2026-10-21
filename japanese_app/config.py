@@ -1,4 +1,4 @@
-"""Konfiguracja calej aplikacji - wczytuje .env i wystawia stale sciezek."""
+"""Konfiguracja całej aplikacji - wczytuje .env i wystawia stałe ścieżek."""
 from __future__ import annotations
 
 import os
@@ -28,7 +28,7 @@ class Config:
     assistant_name: str
     assistant_title: str
     assistant_emoji: str
-    # Forma 1. osoby w tlumaczeniach zdan przykladowych: 'female' / 'male'
+    # Forma 1. osoby w tłumaczeniach zdań przykładowych: 'female' / 'male'
     speaker_gender: str = "female"
 
     @property

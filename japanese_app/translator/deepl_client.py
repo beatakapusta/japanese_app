@@ -1,17 +1,17 @@
-"""Klient DeepL API z cachem, kontekstem (od 2024) i obsluga znacznikow XML.
+"""Klient DeepL API z cachem, kontekstem (od 2024) i obsługą znaczników XML.
 
-WaniKani w mnemonikach uzywa pseudo-tagow (np. <radical>, <kanji>, <reading>,
-<meaning>, <vocabulary>, <ja>). Wysylamy je do DeepL z tag_handling=xml i lista
-tagow, ktorych zawartosc ma zostac nietknieta. Uwaga: w <radical>/<kanji>/
+WaniKani w mnemonikach używa pseudo-tagów (np. <radical>, <kanji>, <reading>,
+<meaning>, <vocabulary>, <ja>). Wysyłamy je do DeepL z tag_handling=xml i listą
+tagów, których zawartość ma zostać nietknięta. Uwaga: w <radical>/<kanji>/
 <vocabulary>/<meaning> WaniKani trzyma ANGIELSKIE nazwy (np. <kanji>Big</kanji>),
-wiec musza byc tlumaczone - nietykalne sa tylko <ja> i <reading> (japonski).
+więc muszą być tłumaczone - nietykalne są tylko <ja> i <reading> (japoński).
 
 Kluczowy parametr `context` (DeepL od marca 2024):
     https://developers.deepl.com/docs/api-reference/translate
-Pozwala przekazac dodatkowy kontekst, ktory wplywa na tlumaczenie ale NIE jest
-tlumaczony - idealne dla pojedynczych slow typu "Big" -> bez kontekstu DeepL
-nie wie czy chodzi o przymiotnik czy rzeczownik, a z kontekstem ze to japonski
-i-przymiotnik daje duzo lepsze wyniki.
+Pozwala przekazać dodatkowy kontekst, który wpływa na tłumaczenie ale NIE jest
+tłumaczony - idealne dla pojedynczych słów typu "Big" -> bez kontekstu DeepL
+nie wie czy chodzi o przymiotnik czy rzeczownik, a z kontekstem że to japoński
+i-przymiotnik daje dużo lepsze wyniki.
 """
 from __future__ import annotations
 
@@ -29,8 +29,8 @@ from .cache import JsonCache, hash_key
 NON_TRANSLATABLE_TAGS = ("ja", "reading")
 SPLITTING_TAGS = ("radical", "kanji", "vocabulary", "meaning", "reading", "ja")
 
-# Przy 429 (za duzo zapytan) / 5xx / zerwanym polaczeniu: tyle prob, z rosnaca
-# przerwa (1, 2, 4 ... s, max MAX_BACKOFF_S) - lacznie ok. 2 min cierpliwosci.
+# Przy 429 (za dużo zapytań) / 5xx / zerwanym połączeniu: tyle prób, z rosnącą
+# przerwą (1, 2, 4 ... s, max MAX_BACKOFF_S) - łącznie ok. 2 min cierpliwości.
 MAX_ATTEMPTS = 8
 MAX_BACKOFF_S = 30.0
 
@@ -40,7 +40,7 @@ class DeepLError(RuntimeError):
 
 
 class DeepLQuotaExceeded(DeepLError):
-    """Limit znakow konta DeepL wyczerpany - nie ma sensu probowac dalej."""
+    """Limit znaków konta DeepL wyczerpany - nie ma sensu próbować dalej."""
 
 
 class DeepLClient:
@@ -64,8 +64,8 @@ class DeepLClient:
         self._cache = cache
         # 'less' / 'more' / 'prefer_less' / 'prefer_more' / None
         self._formality = formality
-        # Wspolna przerwa dla wszystkich watkow: gdy DeepL mowi "za duzo
-        # zapytan", czekaja wszyscy, zamiast dalej go zasypywac.
+        # Wspólna przerwa dla wszystkich wątków: gdy DeepL mówi "za dużo
+        # zapytań", czekają wszyscy, zamiast dalej go zasypywać.
         self._cooldown_lock = threading.Lock()
         self._cooldown_until = 0.0
 
@@ -87,7 +87,7 @@ class DeepLClient:
         )
 
     def _formality_for(self, target_lang: str) -> str | None:
-        """Formalnosc z .env dotyczy jezyka docelowego aplikacji (dla EN DeepL jej nie przyjmuje)."""
+        """Formalność z .env dotyczy języka docelowego aplikacji (dla EN DeepL jej nie przyjmuje)."""
         return self._formality if target_lang == self._target_lang else None
 
     def translate_many(
@@ -98,11 +98,11 @@ class DeepLClient:
         context: str | None = None,
         target_lang: str | None = None,
     ) -> list[str]:
-        """Tlumaczy liste tekstow zachowujac kolejnosc.
+        """Tłumaczy listę tekstów zachowując kolejność.
 
-        Wykorzystuje cache - tlumaczy tylko teksty, ktorych jeszcze nie ma.
-        Laczy do 50 zapytan w jednym wywolaniu DeepL. `target_lang` domyslnie z .env;
-        `source_lang=None` = DeepL sam rozpoznaje jezyk.
+        Wykorzystuje cache - tłumaczy tylko teksty, których jeszcze nie ma.
+        Łączy do 50 zapytań w jednym wywołaniu DeepL. `target_lang` domyślnie z .env;
+        `source_lang=None` = DeepL sam rozpoznaje język.
         """
         target_lang = target_lang or self._target_lang
         results: list[str | None] = [None] * len(texts)
@@ -139,7 +139,7 @@ class DeepLClient:
         return [r if r is not None else "" for r in results]
 
     def flush(self) -> None:
-        """Zapisuje cache tlumaczen na dysk (na koniec wiekszej partii)."""
+        """Zapisuje cache tłumaczeń na dysk (na koniec większej partii)."""
         self._cache.flush()
 
     def translate_one(
@@ -237,7 +237,7 @@ def _backoff(attempt: int) -> float:
 
 
 def _retry_after(resp: requests.Response) -> float | None:
-    """Ile sekund kaze odczekac serwer (naglowek Retry-After), jesli podal."""
+    """Ile sekund każe odczekać serwer (nagłówek Retry-After), jeśli podał."""
     try:
         return min(MAX_BACKOFF_S, float(resp.headers.get("Retry-After", "")))
     except ValueError:
@@ -247,8 +247,8 @@ def _retry_after(resp: requests.Response) -> float | None:
 def build_deepl(cfg: Config, cache_path: Path) -> DeepLClient | None:
     """Klient DeepL wg konfiguracji z .env albo None, gdy brak klucza.
 
-    W jednym procesie uzywaj jednej instancji na plik cache - dwie instancje
-    `JsonCache` na tym samym pliku nadpisywalyby sobie nawzajem wpisy.
+    W jednym procesie używaj jednej instancji na plik cache - dwie instancje
+    `JsonCache` na tym samym pliku nadpisywałyby sobie nawzajem wpisy.
     """
     if not cfg.deepl_key:
         return None

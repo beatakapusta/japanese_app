@@ -1,8 +1,8 @@
-"""Konsola Windows: polskie znaki w print/logach nie wywracaja programu.
+"""Konsola Windows: polskie znaki w print/logach nie wywracają programu.
 
-Gdy wyjscie jest przekierowane (plik, potok), Python na Windows uzywa
-kodowania systemowego (np. cp1252), w ktorym nie ma "ą" czy "ł" - wtedy
-print() rzuca UnicodeEncodeError. Przelaczamy takie strumienie na UTF-8.
+Gdy wyjście jest przekierowane (plik, potok), Python na Windows używa
+kodowania systemowego (np. cp1252), w którym nie ma "ą" czy "ł" - wtedy
+print() rzuca UnicodeEncodeError. Przełączamy takie strumienie na UTF-8.
 """
 from __future__ import annotations
 

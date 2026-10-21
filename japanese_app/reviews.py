@@ -1,10 +1,10 @@
-"""Pytania do powtorek gramatyki.
+"""Pytania do powtórek gramatyki.
 
-- "cloze": zdanie z luka - z cwiczen Bunpro (z odpowiedziami, slowem do odmiany
+- "cloze": zdanie z luką - z ćwiczeń Bunpro (z odpowiedziami, słowem do odmiany
   i wymagana forma) albo wyznaczone po wzorcu punktu (np. "ても" w zdaniu),
-- "meaning": gdy luki nie da sie zrobic - wzorzec i pytanie "co znaczy?" z samoocena.
+- "meaning": gdy luki nie da się zrobić - wzorzec i pytanie "co znaczy?" z samooceną.
 
-Najpierw wybieramy zdania, ktorych wszystkie kanji znasz z WaniKani.
+Najpierw wybieramy zdania, których wszystkie kanji znasz z WaniKani.
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from .grammar import CLOZE_BLANK, GrammarExample, GrammarPoint
 from .wk_progress import WaniKaniProgress
 
 
-# Wskazowki do cwiczen Bunpro (pole "tense": forma, styl albo niuans) -> po polsku.
+# Wskazówki do ćwiczeń Bunpro (pole "tense": forma, styl albo niuans) -> po polsku.
 TENSE_LABELS = {
     # forma i czas
     "standard": "forma zwykła", "polite": "forma uprzejma", "semi-polite": "półuprzejmie",
@@ -79,7 +79,7 @@ def tense_pl(tense: str) -> str:
 @dataclass(frozen=True)
 class ClozeToken:
     text: str = ""
-    reading: str = ""  # czytanie bloku kanji (pod kliknieciem)
+    reading: str = ""  # czytanie bloku kanji (pod kliknięciem)
     known: bool | None = None
     blank: bool = False
 
@@ -98,7 +98,7 @@ class Question:
 
 
 def cloze_for(example: GrammarExample, point: GrammarPoint) -> tuple[str, list[str]] | None:
-    """(zdanie z luka, poprawne odpowiedzi) albo None, gdy sie nie da."""
+    """(zdanie z luką, poprawne odpowiedzi) albo None, gdy się nie da."""
     if example.cloze and example.answers:
         return example.cloze, example.answers
     for candidate in point.pattern_variants:
@@ -132,9 +132,9 @@ def sentence_tokens(example: GrammarExample, wk: WaniKaniProgress) -> list[Cloze
 
 
 def cloze_tokens(example: GrammarExample, cloze: str, wk: WaniKaniProgress) -> list[ClozeToken]:
-    """Zdanie z luka jako tokeny: bloki kanji z czytaniem (pod kliknieciem) + luka.
+    """Zdanie z luką jako tokeny: bloki kanji z czytaniem (pod kliknięciem) + luka.
 
-    Czytania bierzemy z pelnego zdania; bloki nachodzace na luke traca czytanie.
+    Czytania bierzemy z pełnego zdania; bloki nachodzące na lukę tracą czytanie.
     """
     start = cloze.find(CLOZE_BLANK)
     before, after = cloze[:start], cloze[start + len(CLOZE_BLANK):]
@@ -163,6 +163,17 @@ def cloze_tokens(example: GrammarExample, cloze: str, wk: WaniKaniProgress) -> l
             blank_done = True
         if seg_to > blank_to:
             tokens.append(ClozeToken(jp[blank_to:seg_to]))
-    if not blank_done:  # luka pusta (np. na koncu) - wstawiamy ja na swoim miejscu
+    if not blank_done:  # luka pusta (np. na końcu) - wstawiamy ją na swoim miejscu
         return plain
     return tokens
+
+
+def kanji_answer(question: Question, wk: WaniKaniProgress) -> tuple[str, bool]:
+    """(zapis odpowiedzi ze znakami, czy znasz wszystkie jego kanji z WaniKani).
+
+    Gdy znasz - poprawna odpowiedź wpisana kaną zamienia się na zapis ze znakami;
+    gdy nie - zapis ze znakami pojawia się tylko jako podpowiedź.
+    """
+    written = next((a for a in question.answers if kanji_in(a)), "")
+    known = bool(written) and wk.loaded and all(wk.is_known(ch) for ch in kanji_in(written))
+    return written, known

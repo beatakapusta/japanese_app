@@ -6,10 +6,10 @@
 {% macro nav_button(target, direction) %}
   {% if target %}
     <a href="{{ url_for('grammar_detail', level=level, point_id=target.id) }}"
-       id="{{ direction }}-link" title="{{ target.display_pattern }} - {{ target.short_meaning }}"
+       id="{{ direction }}-link" title="{{ target.label }} - {{ target.short_meaning }}"
        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-200 bg-white hover:bg-sakura-50 hover:border-sakura-300 transition">
-      {% if direction == 'prev' %}&larr; <span class="font-jp">{{ target.display_pattern }}</span>
-      {% else %}<span class="font-jp">{{ target.display_pattern }}</span> &rarr;{% endif %}
+      {% if direction == 'prev' %}&larr; <span class="font-jp">{{ target.label }}</span>
+      {% else %}<span class="font-jp">{{ target.label }}</span> &rarr;{% endif %}
     </a>
   {% else %}
     <span class="inline-flex px-3 py-1.5 rounded-md border border-slate-100 text-slate-300">
@@ -29,9 +29,9 @@
     </div>
   </div>
   <div class="flex items-baseline gap-3 mt-4 flex-wrap">
-    <h1 class="font-jp text-4xl font-bold">{{ point.display_pattern }}</h1>
+    <h1 class="font-jp text-4xl font-bold">{{ point.label }}</h1>
     <span class="text-sm bg-sakura-100 text-sakura-600 px-2 py-1 rounded font-medium">JLPT {{ level }}</span>
-    {% if point.lesson %}<span class="text-sm text-slate-400">{{ point.lesson }}</span>{% endif %}
+    {% if point.lesson %}<span class="text-sm text-slate-400">{{ lesson_names.get(point.lesson, point.lesson) }}</span>{% endif %}
   </div>
   <p class="mt-1 text-lg text-slate-600">{{ point.short_meaning }}</p>
 </div>
@@ -42,7 +42,7 @@
     {% if point.structure %}
       <div class="bg-white rounded-xl shadow border border-slate-200 p-4">
         <h3 class="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Konstrukcja</h3>
-        <div class="font-jp text-lg whitespace-pre-line">{{ point.structure }}</div>
+        <div class="font-jp text-lg whitespace-pre-line">{{ point.structure|pl_terms }}</div>
       </div>
     {% endif %}
     <div class="bg-white rounded-xl shadow border border-slate-200 p-4">
@@ -133,7 +133,7 @@
                 <span class="font-jp text-xl text-slate-900 leading-loose">{{ wkui.sentence(ex.jp, segments) }}</span>
               </div>
 
-              {# Czytania sa pod kliknieciem w kanji; kana tylko gdy nie dalo sie ich dopasowac. #}
+              {# Czytania są pod kliknięciem w kanji; kana tylko gdy nie dało się ich dopasować. #}
               {% if ex.kana and not segments %}
                 <div class="flex items-start gap-2 mb-1">
                   <span class="shrink-0 mt-1 text-[10px] font-bold uppercase tracking-wider text-sky-600 bg-white border border-sky-200 rounded px-1.5 py-0.5">KANA</span>
@@ -162,7 +162,7 @@
       <a href="{{ url_for('grammar_detail', level=level, point_id=target.id) }}"
          class="block rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:shadow-md hover:border-sakura-300 transition {% if direction == 'next' %}text-right{% endif %}">
         <div class="text-xs text-slate-400">{% if direction == 'prev' %}&larr; {{ label }}{% else %}{{ label }} &rarr;{% endif %}</div>
-        <div class="font-jp text-xl font-semibold">{{ target.display_pattern }}</div>
+        <div class="font-jp text-xl font-semibold">{{ target.label }}</div>
         <div class="text-sm text-slate-500 truncate">{{ target.short_meaning }}</div>
       </a>
     {% else %}
@@ -175,7 +175,7 @@
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/readings.js') }}"></script>
 <script>
-  // Strzalki na klawiaturze: poprzedni / nastepny punkt (poza polami tekstowymi).
+  // Strzałki na klawiaturze: poprzedni / następny punkt (poza polami tekstówymi).
   document.addEventListener('keydown', (event) => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const tag = (event.target.tagName || '').toLowerCase();

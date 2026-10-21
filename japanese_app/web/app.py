@@ -8,32 +8,32 @@ from pathlib import Path
 from flask import Flask
 
 from ..config import DATA_DIR, JLPT_LEVELS, load_config
-from ..grammar import GrammarService
+from ..grammar import GrammarService, polish_grammar_terms
 from ..grammar_runner import GrammarRunner
 from ..jobs import STATUS_LABELS as JOB_STATUS_LABELS
 from ..jisho import JishoClient
 from ..kanji import KanjiService
 from ..translator.deepl_client import build_deepl
 from ..translator_runner import TranslatorRunner
-from ..wk_progress import STATUS_LABELS, WaniKaniProgress
+from ..wk_progress import SRS_TIERS, WaniKaniProgress
 from ..recommend import READABILITY_MODES
 from ..srs import GrammarSrs
 from .routes import readability_mode, register_routes
 
 
 def create_app(data_dir: Path = DATA_DIR) -> Flask:
-    """`data_dir` - folder z grammar/, kanji/ i cache/ (testy podaja kopie tymczasowa)."""
+    """`data_dir` - folder z grammar/, kanji/ i cache/ (testy podają kopię tymczasową)."""
     cfg = load_config()
     grammar_dir, kanji_dir, cache_dir = data_dir / "grammar", data_dir / "kanji", data_dir / "cache"
     for d in (grammar_dir, kanji_dir, cache_dir):
         d.mkdir(parents=True, exist_ok=True)
 
-    # Jeden klient DeepL (i jeden plik cache) dla calej aplikacji.
+    # Jeden klient DeepL (i jeden plik cache) dla całej aplikacji.
     deepl = build_deepl(cfg, cache_dir / "deepl_cache.json")
 
     app = Flask(__name__, template_folder="templates", static_folder="static")
     # Podpisuje ciasteczko sesji (komunikaty flash). Bez FLASK_SECRET_KEY w .env
-    # losujemy nowy przy kazdym starcie - wtedy restart tylko gubi komunikaty.
+    # losujemy nowy przy każdym starcie - wtedy restart tylko gubi komunikaty.
     app.secret_key = os.getenv("FLASK_SECRET_KEY", "").strip() or secrets.token_hex(32)
     app.config["CFG"] = cfg
     app.config["DEEPL"] = deepl
@@ -63,7 +63,7 @@ def create_app(data_dir: Path = DATA_DIR) -> Flask:
             "JLPT_LEVELS": JLPT_LEVELS,
             "translator_enabled": cfg.translator_enabled,
             "wk_progress": app.config["WK_PROGRESS"],
-            "WK_STATUS_LABELS": STATUS_LABELS,
+            "SRS_TIERS": SRS_TIERS,
             "JOB_STATUS_LABELS": JOB_STATUS_LABELS,
             "readability_mode": readability_mode(),
             "reviews_due": len(app.config["SRS"].due()),
@@ -71,6 +71,7 @@ def create_app(data_dir: Path = DATA_DIR) -> Flask:
         }
 
     app.add_template_filter(plural_pl, "plural")
+    app.add_template_filter(polish_grammar_terms, "pl_terms")
 
     register_routes(app)
     return app

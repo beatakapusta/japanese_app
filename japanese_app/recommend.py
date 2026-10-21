@@ -1,12 +1,12 @@
-"""Laczy postep kanji z WaniKani z gramatyka JLPT: co jest "na teraz".
+"""Łączy postęp kanji z WaniKani z gramatyką JLPT: co jest "na teraz".
 
 - Pokrycie poziomu JLPT = jaki procent jego kanji znasz (Guru+ w WaniKani).
-- Poziom "na teraz" = najwyzszy poziom z pokryciem >= `COVERAGE_READY`
-  (albo N5, gdy zaden). Przyklady jego gramatyki w wiekszosci przeczytasz.
-- Czytelnosc punktu gramatyki - dwa tryby do wyboru w UI:
-  "sentences" (domyslny): co najmniej READY_SENTENCES zdan przeczytasz w calosci,
-  "kanji": znasz co najmniej READY_KANJI_RATIO kanji z przykladow.
-  "Prawie gotowe" = do progu brakuje 1-2 kanji (`to_learn` - ktorych dokladnie).
+- Poziom "na teraz" = najwyższy poziom z pokryciem >= `COVERAGE_READY`
+  (albo N5, gdy żaden). Przykłady jego gramatyki w większości przeczytasz.
+- Czytelność punktu gramatyki - dwa tryby do wyboru w UI:
+  "sentences" (domyślny): co najmniej READY_SENTENCES zdań przeczytasz w całości,
+  "kanji": znasz co najmniej READY_KANJI_RATIO kanji z przykładów.
+  "Prawie gotowe" = do progu brakuje 1-2 kanji (`to_learn` - których dokładnie).
 """
 from __future__ import annotations
 
@@ -62,7 +62,7 @@ class PointReadability:
     sentences_total: int
     sentences_readable: int
     missing: list[MissingKanji] = field(default_factory=list)  # wszystkie nieznane
-    to_learn: list[MissingKanji] = field(default_factory=list)  # brakujace do progu
+    to_learn: list[MissingKanji] = field(default_factory=list)  # brakujące do progu
 
     @property
     def known(self) -> int:
@@ -70,7 +70,7 @@ class PointReadability:
 
     @property
     def pct(self) -> int:
-        """Procent znanych kanji; przyklady bez kanji sa w pelni czytelne."""
+        """Procent znanych kanji; przykłady bez kanji są w pełni czytelne."""
         return round(100 * self.known / self.kanji_total) if self.kanji_total else 100
 
     @property
@@ -88,7 +88,7 @@ def level_coverage(kanji: KanjiService, wk: WaniKaniProgress) -> list[LevelCover
 
 
 def target_level(coverages: list[LevelCoverage]) -> str:
-    """Najwyzszy poziom (N5 -> N1) z pokryciem >= COVERAGE_READY, domyslnie N5."""
+    """Najwyższy poziom (N5 -> N1) z pokryciem >= COVERAGE_READY, domyślnie N5."""
     target = JLPT_LEVELS[0]
     for cov in coverages:
         if cov.total and cov.ratio >= COVERAGE_READY:
@@ -124,7 +124,7 @@ def point_readability(
         to_learn = missing[:needed]
     else:
         needed = min(READY_SENTENCES, len(point.examples)) - readable
-        # Zdania najblizsze przeczytania - ich brakujace kanji odblokuja punkt.
+        # Zdania najbliższe przeczytania - ich brakujące kanji odblokują punkt.
         closest = sorted((u for u in sentence_unknown if u), key=len)[:max(0, needed)]
         unlock = set().union(*closest) if closest else set()
         to_learn = [m for m in missing if m.character in unlock]
@@ -143,7 +143,7 @@ def point_readability(
 def readability_by_id(
     points: list[GrammarPoint], wk: WaniKaniProgress, mode: str = MODE_SENTENCES
 ) -> dict[str, PointReadability]:
-    """Czytelnosc dla listy punktow (pusty slownik bez danych WaniKani)."""
+    """Czytelność dla listy punktów (pusty słownik bez danych WaniKani)."""
     if not wk.loaded:
         return {}
     return {p.id: point_readability(p, wk, mode) for p in points}
@@ -152,7 +152,7 @@ def readability_by_id(
 @dataclass
 class Recommendations:
     mode: str
-    in_reviews: int  # punkty poziomu "na teraz", ktore juz masz w powtorkach
+    in_reviews: int  # punkty poziomu "na teraz", które już masz w powtórkach
     coverages: list[LevelCoverage]
     level: str
     next_level: str | None
@@ -170,7 +170,7 @@ def recommend(
 ) -> Recommendations | None:
     """None, gdy nie ma jeszcze danych z WaniKani.
 
-    `learned` - (poziom, id) punktow juz w powtorkach; nie polecamy ich ponownie.
+    `learned` - (poziom, id) punktów już w powtórkach; nie polecamy ich ponownie.
     """
     if not wk.loaded:
         return None
@@ -179,7 +179,7 @@ def recommend(
     learned = learned or set()
     all_points = grammar.by_level(level)
     points = [p for p in all_points if (level, p.id) not in learned]
-    # sort stabilny: przy rownej czytelnosci zostaje kolejnosc nauki z pliku
+    # sort stabilny: przy równej czytelności zostaje kolejność nauki z pliku
     scored = [point_readability(p, wk, mode) for p in points]
     ready = [r for r in scored if r.ready]
     almost = sorted(

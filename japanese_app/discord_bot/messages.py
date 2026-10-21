@@ -1,9 +1,9 @@
-"""Pula wiadomosci motywacyjnych po polsku - z japonskimi cytatami."""
+"""Pula wiadomości motywacyjnych po polsku - z japońskimi cytatami."""
 from __future__ import annotations
 
 import random
 
-# (PL, JP) - motywujace ciekawostki / przyslowia
+# (PL, JP) - motywujące ciekawostki / przysłowia
 QUOTES: list[tuple[str, str]] = [
     ("Upadasz siedem razy, wstajesz osiem.", "七転び八起き (nanakorobi yaoki)"),
     ("Krok po kroku - kamień też się kruszy.", "雨垂れ石を穿つ (amadare ishi wo ugatsu)"),
@@ -61,7 +61,7 @@ def contextual_motivation(
     streak_days: int,
     on_track: bool,
 ) -> str:
-    """Dobiera ton wiadomosci do biezacej sytuacji."""
+    """Dobiera ton wiadomości do bieżącej sytuacji."""
     if reviews_available > 100:
         return f"{random_push()} (Sterta {reviews_available} recenzji - możesz rozbić na 2-3 sesje.)"
     if streak_days >= 30:

@@ -17,8 +17,8 @@ body { font-family: 'Inter', system-ui, sans-serif; }
 #logs::-webkit-scrollbar-track { background: #1e293b; }
 #logs::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
 
-/* Postep WaniKani w przykladach: furigana tylko nad nieznanymi kanji. */
-/* Kanji w przykladach: czytanie schowane, pokazuje sie po kliknieciu w znak.
+/* Postęp WaniKani w przykładach: furigana tylko nad nieznanymi kanji. */
+/* Kanji w przykładach: czytanie schowane, pokazuje się po kliknięciu w znak.
    visibility zamiast display - miejsce na czytanie zostaje, tekst nie skacze. */
 ruby.wk-kanji {
   ruby-position: over;
@@ -37,7 +37,7 @@ ruby.wk-kanji.show rt { visibility: visible; }
 ruby.wk-unknown { border-bottom: 2px dotted #f59e0b; }
 ruby.wk-known { color: #047857; }
 
-/* Luka w zdaniu z powtorek gramatyki. */
+/* Luka w zdaniu z powtórek gramatyki. */
 .cloze-blank {
   display: inline-block;
   min-width: 3.5em;
@@ -47,3 +47,26 @@ ruby.wk-known { color: #047857; }
   color: #ec4899;
   text-align: center;
 }
+
+/* Etapy SRS z WaniKani: łagodny gradient zieleni - od spalonych (zapamiętane na amen)
+   do zablokowanych. Tło, ramka i tekst kafelków; .srs-bar-* to odcinki paska postępu. */
+.srs-burned      { background: #84b99a; border-color: #6fa886; color: #12351f; }
+.srs-enlightened { background: #a6ccb3; border-color: #90bea0; color: #1b432e; }
+.srs-master      { background: #c3decb; border-color: #acd0b7; color: #234f38; }
+.srs-guru        { background: #dbebdf; border-color: #c5dfcc; color: #2e5b43; }
+.srs-apprentice  { background: #edf5ef; border-color: #dbe9df; color: #40644f; }
+.srs-lesson      { background: #f6f8f6; border-color: #e3e8e4; color: #5b6b61; }
+.srs-locked      { background: #fbfbfb; border-color: #eceeec; color: #a3aba6; }
+.srs-not_in_wk   { background: #ffffff; border-color: #d4d8d5; border-style: dashed; color: #8a948e; }
+a.srs-burned:hover, a.srs-enlightened:hover, a.srs-master:hover, a.srs-guru:hover,
+a.srs-apprentice:hover, a.srs-lesson:hover, a.srs-locked:hover, a.srs-not_in_wk:hover {
+  filter: brightness(0.96);
+}
+.srs-bar-burned { background: #6fa886; }
+.srs-bar-enlightened { background: #90bea0; }
+.srs-bar-master { background: #acd0b7; }
+.srs-bar-guru { background: #c5dfcc; }
+.srs-bar-apprentice { background: #dbe9df; }
+.srs-bar-lesson { background: #e8ece9; }
+.srs-bar-locked { background: #f1f3f1; }
+.srs-bar-not_in_wk { background: #f7f8f7; }

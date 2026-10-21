@@ -38,7 +38,7 @@ class Snapshot:
 
     @property
     def accuracy(self) -> float | None:
-        """Laczna skutecznosc (srednia znaczen i czytan, z tych, ktore sa znane)."""
+        """Łączna skuteczność (średnia znaczeń i czytań, z tych, które są znane)."""
         values = [a for a in (self.accuracy_meaning, self.accuracy_reading) if a is not None]
         return sum(values) / len(values) if values else None
 
@@ -100,8 +100,8 @@ def take_snapshot(wk: WaniKaniClient) -> Snapshot:
         elif stage == BURNED_STAGE:
             counts["burned"] += 1
 
-    # Assignmenty nie maja pola "level" - kanji poziomu bierzemy z subjects
-    # (tez te jeszcze zablokowane, ktore nie maja assignmentu).
+    # Assignmenty nie mają pola "level" - kanji poziomu bierzemy z subjects
+    # (też te jeszcze zablokowane, które nie mają assignmentu).
     level_kanji_ids = {
         s["id"]
         for s in wk.iter_subjects(types=("kanji",), levels=[level])

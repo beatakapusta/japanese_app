@@ -1,4 +1,4 @@
-"""Trwale przechowywanie snapshotow postepu w SQLite."""
+"""Trwałe przechowywanie snapshotów postępu w SQLite."""
 from __future__ import annotations
 
 import json
@@ -38,11 +38,11 @@ CREATE TABLE IF NOT EXISTS levels_history (
 );
 """
 
-# Kolumny dodane pozniej - dokladane przez ALTER TABLE do istniejacych baz.
-# Liczniki narastajace z WaniKani, z ich roznic liczymy tempo nauki:
-#   reviews_total - suma poprawnych odpowiedzi "znaczenie" (= ukonczone recenzje),
-#   lessons_total - elementy z rozpoczeta nauka (started_at),
-#   passed_total  - elementy, ktore choc raz doszly do Guru (passed_at).
+# Kolumny dodane później - dokładane przez ALTER TABLE do istniejących baz.
+# Liczniki narastające z WaniKani, z ich różnic liczymy tempo nauki:
+#   reviews_total - suma poprawnych odpowiedzi "znaczenie" (= ukończone recenzje),
+#   lessons_total - elementy z rozpoczętą nauką (started_at),
+#   passed_total  - elementy, które choć raz doszły do Guru (passed_at).
 ADDED_COLUMNS = {
     "reviews_total": "INTEGER",
     "lessons_total": "INTEGER",
@@ -176,5 +176,5 @@ def now_iso() -> str:
 
 
 def parse_iso(value: str) -> datetime:
-    """Data ISO z WaniKani/SQLite (takze z sufiksem 'Z') -> datetime ze strefa."""
+    """Data ISO z WaniKani/SQLite (także z sufiksem 'Z') -> datetime ze strefą."""
     return datetime.fromisoformat(value.replace("Z", "+00:00"))

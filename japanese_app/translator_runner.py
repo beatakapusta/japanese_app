@@ -32,7 +32,7 @@ class TranslationJob(BackgroundJob):
     dry_run_chars: list[str] = field(default_factory=list)
     progress_done: int = 0
     progress_total: int = 0
-    # Wyniki per element na zywo (znak, polskie znaczenia, notatki, status).
+    # Wyniki per element na żywo (znak, polskie znaczenia, notatki, status).
     items: list[dict[str, Any]] = field(default_factory=list)
 
     def add_item(self, result: SubjectResult, done: int, total: int) -> None:
@@ -51,7 +51,7 @@ class TranslationJob(BackgroundJob):
         self.progress_done, self.progress_total = done, total
 
     def public_state(self, items_since: int = 0) -> dict[str, Any]:
-        """`items_since` - UI dociaga tylko nowe wiersze tabeli wynikow."""
+        """`items_since` - UI dociąga tylko nowe wiersze tabeli wyników."""
         return {
             **super().public_state(),
             "progress": {"done": self.progress_done, "total": self.progress_total},

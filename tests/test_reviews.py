@@ -1,4 +1,4 @@
-"""Powtorki gramatyki: SRS, pytania z luka, import danych cwiczen, strony."""
+"""Powtórki gramatyki: SRS, pytania z luką, import danych ćwiczeń, strony."""
 import random
 import re
 from datetime import datetime, timedelta, timezone
@@ -177,3 +177,52 @@ def test_own_grammar_mostly_has_cloze(data_dir):
     points = [p for lvl in ("N5", "N4", "N3", "N2", "N1") for p in service.by_level(lvl)]
     with_cloze = [p for p in points if any(cloze_for(ex, p) for ex in p.examples)]
     assert len(with_cloze) / len(points) > 0.7
+
+
+# --- romaji w polu odpowiedzi ---
+
+def test_kanji_answer_depends_on_known_kanji(tmp_path):
+    from japanese_app.reviews import Question, kanji_answer
+    from japanese_app.wk_progress import KanjiProgress
+
+    wk = WaniKaniProgress("", tmp_path / "wk.json")
+    question = Question("cloze", point("ていく"), None, answers=["持っていく", "もっていく"])
+    assert kanji_answer(question, wk) == ("持っていく", False)  # bez danych WaniKani
+    wk._kanji = {"持": KanjiProgress("持", 10, "known", 5)}
+    wk._updated_at = NOW
+    assert kanji_answer(question, wk) == ("持っていく", True)
+    assert kanji_answer(Question("cloze", point("だ"), None, answers=["だ"]), wk) == ("", False)
+
+
+def test_review_page_has_romaji_input(app, client):
+    client.post("/powtorki/dodaj", data={"level": "N5", "point_id": "n5-001"})
+    page = client.get("/powtorki/sesja").data.decode()
+    assert "js/romaji-input.js" in page and "attachRomajiInput" in page
+    assert r'"tsu": "\u3064"' in page  # tabela romaji z serwera (tojson koduje kanę jako \uXXXX)
+
+
+@pytest.mark.skipif(not __import__("shutil").which("node"), reason="brak Node.js")
+def test_romaji_input_js_matches_expected_kana(tmp_path):
+    import json
+    import subprocess
+    from pathlib import Path
+
+    from japanese_app.romaji import ROMAJI_TABLE
+
+    script = Path(__file__).parent.parent / "japanese_app/web/static/js/romaji-input.js"
+    runner = tmp_path / "run.js"
+    runner.write_text(
+        "const fs=require('fs');eval(fs.readFileSync(process.argv[2],'utf8')+';globalThis.r=romajiToKana;');"
+        "const t=JSON.parse(fs.readFileSync(process.argv[3],'utf8'));"
+        "let typed='';for(const ch of 'motteiku'){typed=r(typed+ch,t);}"
+        "console.log(JSON.stringify({typed, words:['konnichiwa','onna','kinn','shinbun','ra-men'].map(w=>r(w,t,true)),"
+        "pending:r('kon',t)}));",
+        encoding="utf-8",
+    )
+    table = tmp_path / "table.json"
+    table.write_text(json.dumps(ROMAJI_TABLE, ensure_ascii=False), encoding="utf-8")
+    out = json.loads(subprocess.run(["node", str(runner), str(script), str(table)],
+                                    capture_output=True, text=True, encoding="utf-8", check=True).stdout)
+    assert out["typed"] == "もっていく"
+    assert out["words"] == ["こんにちわ", "おんな", "きん", "しんぶん", "らーめん"]
+    assert out["pending"] == "こn"  # n czeka na kolejną literę

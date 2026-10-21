@@ -1,16 +1,16 @@
-"""CLI: importuje punkty gramatyki z Bunpro i tlumaczy je na polski przez DeepL.
+"""CLI: importuje punkty gramatyki z Bunpro i tłumaczy je na polski przez DeepL.
 
-Przyklady:
+Przykłady:
   python import_grammar.py --levels N5
   python import_grammar.py --levels N5,N4,N3,N2,N1 --details --limit 5
   python import_grammar.py --dry-run --levels N4
 
 Zapisuje do data/grammar/imported/{level}.json (git ten folder pomija),
-mergujac po polu `id`. Twoje wlasne punkty w data/grammar/ zostaja nietkniete.
+mergując po polu `id`. Twoje własne punkty w data/grammar/ zostają nietknięte.
 
-Uwaga: pobieramy publiczne strony Bunpro do uzytku wlasnego (offline notatnik).
-'--details' dociaga strukture, objasnienie i do 8 zdan przykladowych na punkt
-(tlumaczone dopiero przy otwarciu punktu w aplikacji).
+Uwaga: pobieramy publiczne strony Bunpro do użytku własnego (offline notatnik).
+'--details' dociąga strukturę, objaśnienie i do 8 zdań przykładowych na punkt
+(tłumaczone dopiero przy otwarciu punktu w aplikacji).
 """
 from __future__ import annotations
 

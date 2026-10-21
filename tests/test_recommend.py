@@ -1,4 +1,4 @@
-"""Moj plan: poziom "na teraz" i czytelnosc punktow w obu trybach."""
+"""Mój plan: poziom "na teraz" i czytelność punktów w obu trybach."""
 from japanese_app.grammar import GrammarExample, GrammarPoint
 from japanese_app.recommend import (
     MODE_KANJI,
@@ -10,7 +10,7 @@ from japanese_app.recommend import (
 
 
 class KnownKanji:
-    """Minimalny postep WaniKani: znasz tylko podane znaki."""
+    """Minimalny postęp WaniKani: znasz tylko podane znaki."""
 
     loaded = True
 
@@ -50,7 +50,7 @@ def test_sentence_mode_to_learn_comes_from_closest_sentences():
     r = point_readability(point("日本人", "大学生", "本猫", "犬猫鳥"), WK, MODE_SENTENCES)
     assert [m.character for m in r.to_learn] == ["猫"]  # brakuje 1 zdania
     r = point_readability(point("日本人", "本猫", "犬猫鳥"), WK, MODE_SENTENCES)
-    assert sorted(m.character for m in r.to_learn) == sorted("猫犬鳥")  # brakuje 2 zdan
+    assert sorted(m.character for m in r.to_learn) == sorted("猫犬鳥")  # brakuje 2 zdań
 
 
 def test_kanji_mode_needs_80_percent():

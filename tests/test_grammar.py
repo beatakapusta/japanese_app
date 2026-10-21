@@ -1,4 +1,4 @@
-"""Gramatyka: dane w repo, furigana, laczenie z importem Bunpro, parser Bunpro, nawigacja."""
+"""Gramatyka: dane w repo, furigana, łączenie z importem Bunpro, parser Bunpro, nawigacja."""
 import json
 
 import pytest
@@ -19,7 +19,7 @@ from japanese_app.grammar_importer import (
 POLISH_LETTERS = set("ąćęłńóśźżĄĆĘŁŃÓŚŹŻ")
 
 
-# --- wlasne dane w data/grammar/ ---
+# --- własne dane w data/grammar/ ---
 
 @pytest.fixture
 def own_points(data_dir):
@@ -46,7 +46,7 @@ def test_align_splits_kanji_blocks():
     assert align("お寺だ。", "まったくちがう") is None
 
 
-# --- import Bunpro: osobny folder, duplikaty, tlumaczenie przy otwarciu ---
+# --- import Bunpro: osobny folder, duplikaty, tłumaczenie przy otwarciu ---
 
 def bunpro_point(slug, level="N5", japanese=None, examples=None) -> BunproPoint:
     return BunproPoint(
@@ -69,10 +69,10 @@ def test_import_goes_to_separate_folder_and_merges_duplicates(data_dir):
 
     points = GrammarService(grammar_dir).by_level("N5")
     ids = [p.id for p in points]
-    assert "だ" in ids and "は" not in ids  # は jest juz we wlasnym zestawie
+    assert "だ" in ids and "は" not in ids  # は jest już we własnym zestawie
     own_wa = next(p for p in points if p.id == "n5-001")
     assert own_wa.title.startswith("は (partykuła")
-    assert "猫は可愛い。" in [e.jp for e in own_wa.examples]  # zdanie z Bunpro dolozone
+    assert "猫は可愛い。" in [e.jp for e in own_wa.examples]  # zdanie z Bunpro dołożone
 
 
 def test_translate_for_view_uses_feminine_hint():
@@ -82,7 +82,7 @@ def test_translate_for_view_uses_feminine_hint():
     deepl = FakeDeepL()
     explanation, translations = translate_for_view(point, deepl, "female")
     assert explanation == "PL:Explanation."
-    assert translations == ["PL:It is me.", "To książka."]  # gotowe tlumaczenie bez zmian
+    assert translations == ["PL:It is me.", "To książka."]  # gotowe tłumaczenie bez zmian
     assert len(deepl.calls) == 2 and "feminine" in deepl.calls[1][1]
 
 
@@ -130,3 +130,26 @@ def test_neighbors_and_grouping(data_dir):
 def test_display_pattern_and_short_meaning(data_dir):
     point = GrammarService(data_dir / "grammar").get("N5", "n5-001")
     assert (point.display_pattern, point.short_meaning) == ("は", "partykuła tematu")
+
+
+def test_lesson_names_translated_on_list(app, client, data_dir):
+    merge_into_grammar_files([bunpro_point("だ")], data_dir / "grammar")
+    app.config["GRAMMAR"].reload()
+    deepl = FakeDeepL()
+    app.config["DEEPL"] = deepl
+    body = client.get("/jlpt/N5/grammar").data.decode()
+    assert "Lekcja 1: PL:Test" in body
+    assert len(deepl.calls) == 1  # wszystkie nazwy lekcji w jednym zapytaniu
+
+
+@pytest.mark.parametrize("pattern, label", [
+    ("る-Verb (Negative-Past)", "る-Czasownik (przeczenie, przeszły)"),
+    ("Number/Amount + は", "Liczba/Ilość + は"),
+    ("Verb[volitional]とする", "Czasownik[wolicjonalna]とする"),
+    ("Verbs (Non-past)", "Czasowniki (nieprzeszły)"),
+    ("Verb + て+ B", "Czasownik + て+ B"),  # symbole jak B zostają
+])
+def test_bunpro_pattern_labels_in_polish(pattern, label):
+    point = GrammarPoint(id="x", level="N5", title=pattern, pattern=pattern)
+    assert point.label == label
+    assert point.display_pattern == pattern  # oryginał zostaje do wyszukiwania ("nai form")

@@ -13,8 +13,8 @@
         <div class="mt-0.5 text-2xl font-semibold">
           <span class="text-sakura-600">{{ recs.level }}</span>
           <span class="text-base font-normal text-slate-600">
-            · {{ recs.ready|length|plural('punkt czytelny', 'punkty czytelne', 'punktów czytelnych') }}
-            {% if recs.almost_ready %}· {{ recs.almost_ready|length|plural('prawie gotowy', 'prawie gotowe', 'prawie gotowych') }}{% endif %}
+            · {{ recs.ready|length|plural('punkt', 'punkty', 'punktów') }} możesz zacząć już teraz
+            {% if recs.almost_ready %}· {{ recs.almost_ready|length|plural('kolejny', 'kolejne', 'kolejnych') }} odblokujesz, gdy poznasz 1–2 nowe kanji{% endif %}
           </span>
         </div>
         <div class="mt-4 flex flex-wrap gap-2">
@@ -27,7 +27,7 @@
           {% if first %}
             <a href="{{ url_for('grammar_detail', level=recs.level, point_id=first.id) }}"
                class="px-4 py-2 rounded-md {% if reviews_due %}border border-sakura-300 text-sakura-700 hover:bg-sakura-50{% else %}bg-sakura-500 hover:bg-sakura-600 text-white{% endif %} font-semibold transition">
-              Ucz się: <span class="font-jp">{{ first.display_pattern }}</span> &rarr;
+              Ucz się: <span class="font-jp">{{ first.label }}</span> &rarr;
             </a>
           {% endif %}
           <a href="{{ url_for('plan') }}"
@@ -109,8 +109,8 @@
   <a href="{{ url_for('plan') }}" class="block bg-white rounded-xl p-5 shadow border border-slate-200 hover:shadow-md transition">
     <h3 class="text-lg font-semibold mb-2">Mój plan</h3>
     <p class="text-sm text-slate-600">
-      Ile kanji z każdego poziomu JLPT znasz i które punkty gramatyki są dla Ciebie
-      „na teraz” albo „prawie gotowe”.
+      Ile kanji z każdego poziomu JLPT znasz, które punkty gramatyki możesz zacząć
+      już teraz i które odblokujesz, gdy poznasz kilka nowych kanji.
     </p>
   </a>
   <a href="{{ url_for('grammar_list', level=recs.level if recs else 'N5') }}" class="block bg-white rounded-xl p-5 shadow border border-slate-200 hover:shadow-md transition">

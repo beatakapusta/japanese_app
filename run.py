@@ -1,9 +1,9 @@
 """Uruchamia lokalny serwer Flask aplikacji japanese_app.
 
-Uzycie:
+Użycie:
     python run.py
 
-Domyslnie startuje na http://127.0.0.1:5000 - mozna zmienic w .env
+Domyślnie startuje na http://127.0.0.1:5000 - można zmienić w .env
 (FLASK_HOST, FLASK_PORT).
 """
 from __future__ import annotations

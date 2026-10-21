@@ -26,11 +26,7 @@
       <p class="text-slate-500 text-sm text-center">Brak danych z kanjiapi.dev (pierwsze pobranie wymaga internetu).</p>
     {% endif %}
     {% if wk_kanji %}
-      <div class="mt-4 w-full rounded-lg border p-3 text-center text-sm
-                  {% if wk_kanji.known %}bg-emerald-50 border-emerald-200 text-emerald-800
-                  {% elif wk_kanji.status == 'apprentice' %}bg-pink-50 border-pink-200 text-pink-800
-                  {% elif wk_kanji.status == 'lesson' %}bg-sky-50 border-sky-200 text-sky-800
-                  {% else %}bg-slate-50 border-slate-200 text-slate-600{% endif %}">
+      <div class="mt-4 w-full rounded-lg border p-3 text-center text-sm srs-{{ wk_kanji.tier }}">
         <div class="font-semibold">WaniKani: poziom {{ wk_kanji.level }}</div>
         <div>Twój etap: {{ wk_kanji.stage_name }}</div>
       </div>

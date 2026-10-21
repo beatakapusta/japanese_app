@@ -1,8 +1,8 @@
-"""Listy kanji per JLPT + szczegolowe info z kanjiapi.dev.
+"""Listy kanji per JLPT + szczegółowe info z kanjiapi.dev.
 
 - Listy kanji per poziom: pobierane z kanjiapi.dev (np. /v1/kanji/jlpt-5),
-  cache na dysku w data/kanji/{level}.json. Plik mozna edytowac recznie.
-- Szczegoly kanji (znaczenia, czytania, kreski): kanjiapi.dev (bez klucza).
+  cache na dysku w data/kanji/{level}.json. Plik można edytować ręcznie.
+- Szczegóły kanji (znaczenia, czytania, kreski): kanjiapi.dev (bez klucza).
 """
 from __future__ import annotations
 
@@ -28,10 +28,10 @@ class KanjiService:
         self._throttle = Throttle(0.2)
 
     def list_for_level(self, level: str) -> list[str]:
-        """Zwraca liste kanji dla danego poziomu JLPT.
+        """Zwraca listę kanji dla danego poziomu JLPT.
 
         Pierwsze uruchomienie pobiera z kanjiapi.dev i zapisuje na dysku.
-        Kolejne korzystaja z lokalnego pliku.
+        Kolejne korzystają z lokalnego pliku.
         """
         upper = level.upper()
         path = self._kanji_dir / f"{upper.lower()}.json"
@@ -79,7 +79,7 @@ class KanjiService:
         return None
 
     def details(self, character: str) -> dict | None:
-        """Pobiera szczegoly o danym kanji z kanjiapi.dev (z cache)."""
+        """Pobiera szczegóły o danym kanji z kanjiapi.dev (z cache)."""
         if not character:
             return None
         key = hash_key("kanji", character)

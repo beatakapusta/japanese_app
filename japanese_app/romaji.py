@@ -1,13 +1,13 @@
 """Romaji -> hiragana dla wyszukiwarki ("temo" -> "ても", "taberu" -> "たべる").
 
-Obsluguje Hepburna i popularne warianty (si/shi, ti/chi, tu/tsu, hu/fu, zi/ji),
-podwojone spolgloski (kitte -> きって) i n/n' (konnichiwa, kin'en).
+Obsługuje Hepburna i popularne warianty (si/shi, ti/chi, tu/tsu, hu/fu, zi/ji),
+podwojone spółgłoski (kitte -> きって) i n/n' (konnichiwa, kin'en).
 """
 from __future__ import annotations
 
 import re
 
-_BASE = {
+ROMAJI_TABLE = {
     "a": "あ", "i": "い", "u": "う", "e": "え", "o": "お",
     "ka": "か", "ki": "き", "ku": "く", "ke": "け", "ko": "こ",
     "ga": "が", "gi": "ぎ", "gu": "ぐ", "ge": "げ", "go": "ご",
@@ -29,14 +29,14 @@ _BASE = {
     "zya": "じゃ", "zyu": "じゅ", "zyo": "じょ",
 }
 for _c, _kana in {"k": "き", "g": "ぎ", "n": "に", "h": "ひ", "b": "び", "p": "ぴ", "m": "み", "r": "り"}.items():
-    _BASE.update({f"{_c}ya": _kana + "ゃ", f"{_c}yu": _kana + "ゅ", f"{_c}yo": _kana + "ょ"})
+    ROMAJI_TABLE.update({f"{_c}ya": _kana + "ゃ", f"{_c}yu": _kana + "ゅ", f"{_c}yo": _kana + "ょ"})
 
 _ROMAJI_RE = re.compile(r"^[a-z'\- ]+$")
 _VOWELS = set("aiueo")
 
 
 def to_hiragana(text: str) -> str | None:
-    """Hiragana albo None, gdy tekst nie jest poprawnym romaji (np. polskie slowo)."""
+    """Hiragana albo None, gdy tekst nie jest poprawnym romaji (np. polskie słowo)."""
     s = text.strip().lower()
     if not s or not _ROMAJI_RE.match(s):
         return None
@@ -52,19 +52,19 @@ def to_hiragana(text: str) -> str | None:
         if ch == "'":
             i += 1
             continue
-        # podwojona spolgloska (poza n) -> っ
+        # podwojona spółgłoska (poza n) -> っ
         if ch not in _VOWELS and ch != "n" and i + 1 < len(s) and s[i + 1] == ch:
             out.append("っ")
             i += 1
             continue
-        # n przed spolgloska / apostrofem / na koncu -> ん
+        # n przed spółgłoską / apostrofem / na końcu -> ん
         if ch == "n" and (i + 1 == len(s) or s[i + 1] == "'" or
                           (s[i + 1] not in _VOWELS and s[i + 1] != "y")):
             out.append("ん")
             i += 1
             continue
         for size in (3, 2, 1):
-            kana = _BASE.get(s[i:i + size])
+            kana = ROMAJI_TABLE.get(s[i:i + size])
             if kana:
                 out.append(kana)
                 i += size
@@ -75,7 +75,7 @@ def to_hiragana(text: str) -> str | None:
 
 
 def kana_variants(text: str) -> list[str]:
-    """Mozliwe zapisy kana zapytania; partykuly maja tez swoj zapis ("wa" -> は)."""
+    """Możliwe zapisy kana zapytania; partykuły mają też swój zapis ("wa" -> は)."""
     kana = to_hiragana(text)
     if not kana:
         return []

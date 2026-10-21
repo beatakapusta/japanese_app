@@ -1,15 +1,15 @@
-"""Discord bot motywujacy do nauki WaniKani.
+"""Discord bot motywujący do nauki WaniKani.
 
-Uzycie:
+Użycie:
     python bot.py
 
 Wymaga w .env:
     WANIKANI_API_TOKEN
     DISCORD_BOT_TOKEN
-    DISCORD_USER_ID  (twoj userid Discord, do DM-ow)
+    DISCORD_USER_ID  (twój userid Discord, do DM-ów)
 
 Opcjonalnie:
-    DISCORD_GUILD_ID         - serwer, na ktorym rejestrujemy slash commandy (szybciej)
+    DISCORD_GUILD_ID         - serwer, na którym rejestrujemy slash commandy (szybciej)
     DAILY_MORNING_HOUR_UTC=8
     DAILY_EVENING_HOUR_UTC=20
 """

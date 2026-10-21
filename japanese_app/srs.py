@@ -1,8 +1,8 @@
-"""Powtorki gramatyki w odstepach (SRS) - zapis w SQLite (data/cache/, poza gitem).
+"""Powtórki gramatyki w odstępach (SRS) - zapis w SQLite (data/cache/, poza gitem).
 
-Etapy jak w WaniKani: punkt dodany do powtorek jest do zrobienia od razu (etap 0),
-kazda dobra odpowiedz przesuwa go o etap dalej i wydluza przerwe, zla cofa
-o dwa etapy. Po ostatnim etapie punkt jest "zapamietany" i nie wraca.
+Etapy jak w WaniKani: punkt dodany do powtórek jest do zrobienia od razu (etap 0),
+każda dobra odpowiedź przesuwa go o etap dalej i wydłuża przerwę, zła cofa
+o dwa etapy. Po ostatnim etapie punkt jest "zapamiętany" i nie wraca.
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Iterator
 
-# Przerwa po dobrej odpowiedzi na danym etapie -> przejscie na etap+1.
+# Przerwa po dobrej odpowiedzi na danym etapie -> przejście na etap+1.
 INTERVALS = {
     1: timedelta(hours=4),
     2: timedelta(hours=8),
@@ -27,7 +27,7 @@ INTERVALS = {
 DONE_STAGE = 9
 WRONG_PENALTY = 2
 
-# Grupy etapow (jak w WaniKani) - do etykiet i statystyk.
+# Grupy etapów (jak w WaniKani) - do etykiet i statystyk.
 STAGE_GROUPS = (
     ("new", "Nowe", range(0, 1)),
     ("learning", "Uczysz się", range(1, 5)),
@@ -122,7 +122,7 @@ class GrammarSrs:
         )
 
     def add(self, level: str, point_id: str) -> None:
-        """Dodaje punkt do powtorek (pierwsza od razu). Juz dodany zostaje bez zmian."""
+        """Dodaje punkt do powtórek (pierwsza od razu). Już dodany zostaje bez zmian."""
         now = _now().isoformat()
         with self._conn() as conn:
             conn.execute(
@@ -148,7 +148,7 @@ class GrammarSrs:
         return [self._item(r) for r in rows]
 
     def due(self, now: datetime | None = None) -> list[SrsItem]:
-        """Punkty do powtorki teraz - najdawniej zalegle pierwsze."""
+        """Punkty do powtórki teraz - najdawniej zaległe pierwsze."""
         now = now or _now()
         with self._conn() as conn:
             rows = conn.execute(
@@ -158,7 +158,7 @@ class GrammarSrs:
         return [self._item(r) for r in rows]
 
     def record(self, level: str, point_id: str, correct: bool, now: datetime | None = None) -> SrsItem:
-        """Zapisuje odpowiedz i ustala nastepny termin."""
+        """Zapisuje odpowiedź i ustala następny termin."""
         item = self.get(level, point_id)
         if item is None:
             raise KeyError(f"{level}/{point_id} nie jest w powtórkach")
@@ -178,7 +178,7 @@ class GrammarSrs:
         return self.get(level, point_id)
 
     def learned_ids(self) -> set[tuple[str, str]]:
-        """(poziom, id) wszystkich punktow w powtorkach - plan ich juz nie poleca."""
+        """(poziom, id) wszystkich punktów w powtórkach - plan ich już nie poleca."""
         with self._conn() as conn:
             rows = conn.execute("SELECT level, point_id FROM grammar_srs").fetchall()
         return {(r["level"], r["point_id"]) for r in rows}

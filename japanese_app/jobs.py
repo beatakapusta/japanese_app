@@ -1,7 +1,7 @@
-"""Wspolna obsluga zadan w tle (translator, import gramatyki).
+"""Wspólna obsługa zadań w tle (translator, import gramatyki).
 
-Kazdy runner trzyma swoje joby w pamieci, pozwala uruchomic tylko jeden naraz
-i zbiera logi wybranych loggerow do joba, zeby UI moglo je pokazywac na zywo.
+Każdy runner trzyma swoje joby w pamięci, pozwala uruchomić tylko jeden naraz
+i zbiera logi wybranych loggerów do joba, żeby UI mogło je pokazywać na żywo.
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from typing import Any, Generic, TypeVar
 
-# Do wyswietlania w UI (status w kodzie zostaje po angielsku).
+# Do wyświetlania w UI (status w kodzie zostaje po angielsku).
 STATUS_LABELS = {
     "pending": "czeka na start",
     "running": "w toku",
@@ -80,13 +80,13 @@ class _JobLogHandler(logging.Handler):
 
 
 class JobRunner(Generic[J]):
-    """Baza runnerow: jeden job naraz, logi z `logger_names` trafiaja do joba.
+    """Baza runnerów: jeden job naraz, logi z `logger_names` trafiają do joba.
 
-    Podklasy implementuja `_execute(job)`.
+    Podklasy implementują `_execute(job)`.
     """
 
     busy_message = "Poprzednie zadanie jeszcze trwa. Poczekaj na jego zakończenie."
-    # Wystarczy logger nadrzedny - logi z modulow podrzednych propaguja do niego.
+    # Wystarczy logger nadrzędny - logi z modułów podrzędnych propagują do niego.
     logger_names: tuple[str, ...] = ()
 
     def __init__(self) -> None:

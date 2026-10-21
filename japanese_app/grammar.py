@@ -1,12 +1,12 @@
-"""Wczytuje definicje gramatyki z plikow JSON per poziom JLPT.
+"""Wczytuje definicje gramatyki z plików JSON per poziom JLPT.
 
-Dwa zrodla:
-- data/grammar/{level}.json - wlasny, kuratorowany zestaw (trafia do gita),
+Dwa źródła:
+- data/grammar/{level}.json - własny, kuratorowany zestaw (trafia do gita),
 - data/grammar/imported/{level}.json - punkty zaimportowane z Bunpro (git je
-  pomija - tresci Bunpro sa tylko do uzytku wlasnego).
+  pomija - treści Bunpro są tylko do użytku własnego).
 
-Gdy zaimportowany punkt ma ten sam wzorzec co wlasny (np. "は"), wlasny opis
-wygrywa, a zdania przykladowe z importu sa do niego dokladane.
+Gdy zaimportowany punkt ma ten sam wzorzec co własny (np. "は"), własny opis
+wygrywa, a zdania przykładowe z importu są do niego dokładane.
 
 Format punktu:
 {
@@ -20,11 +20,11 @@ Format punktu:
   ],
   "bunpro_url": "https://bunpro.jp/grammar_points/..."
 }
-Import z Bunpro dodaje "pattern", "meaning_en", "explanation_en" i "en" w przykladach -
-polskie tlumaczenia objasnien i zdan powstaja dopiero przy otwarciu punktu. Zdania
-cwiczeniowe Bunpro maja tez dane do powtorek: "cloze" (zdanie z luka ＿＿),
-"answers" (poprawne odpowiedzi), "prompt" (slowo do odmiany), "tense" (wymagana
-forma) i "near_misses" (prawie dobre odpowiedzi -> podpowiedz po angielsku).
+Import z Bunpro dodaje "pattern", "meaning_en", "explanation_en" i "en" w przykładach -
+polskie tłumaczenia objaśnień i zdań powstają dopiero przy otwarciu punktu. Zdania
+ćwiczeniowe Bunpro mają też dane do powtórek: "cloze" (zdanie z luką ＿＿),
+"answers" (poprawne odpowiedzi), "prompt" (słowo do odmiany), "tense" (wymagana
+forma) i "near_misses" (prawie dobre odpowiedzi -> podpowiedź po angielsku).
 """
 from __future__ import annotations
 
@@ -43,13 +43,39 @@ _PATTERN_NOISE_RE = re.compile(r"[~〜～\s]")
 _VARIANT_SPLIT_RE = re.compile(r"[/・,、\s\[\]［］+]+")  # "Verb[て]" -> Verb, て
 _VARIANT_NOISE_RE = re.compile(r"[~〜～]|\(.*?\)|（.*?）")
 
-# Ranking wynikow wyszukiwania: im mniejszy, tym wyzej.
+# Angielskie terminy w nazwach wzorców i strukturach Bunpro -> po polsku
+# ("る-Verb (Negative)" -> "る-Czasownik (przeczenie)"). Dane zostają po angielsku,
+# tłumaczymy przy wyświetlaniu - wyszukiwanie po nazwach form ("nai form") dalej działa.
+GRAMMAR_TERMS_PL = {
+    "Question Word": "Słowo pytające", "Question-phrase": "Zdanie pytające",
+    "Negative-Past": "przeczenie, przeszły", "Causative-Passive": "Forma kauzatywno-bierna",
+    "Non-past": "nieprzeszły", "Adjectives": "Przymiotniki", "Adjective": "Przymiotnik",
+    "Adj": "Przym.", "Verbs": "Czasowniki", "Verb": "Czasownik", "Noun": "Rzeczownik",
+    "Adverb": "Przysłówek", "Phrase": "Zdanie", "Number": "Liczba", "Amount": "Ilość",
+    "Particle": "Partykuła", "Dictionary": "słownikowa", "Negative": "przeczenie",
+    "Past": "przeszły", "Predicate": "orzeczenie", "Potential": "potencjalna",
+    "volitional": "wolicjonalna", "Questions": "pytania", "Subject": "podmiot",
+    "Frequency": "częstotliwość", "Have": "mieć", "Wear": "nosić", "Time": "czas",
+    "Price": "cena", "Cost": "koszt", "counter": "klasyfikator", "Interjection": "wykrzyknik",
+    "Filler": "wypełniacz", "Casual": "potocznie",
+}
+_GRAMMAR_TERMS_RE = re.compile(
+    r"(?<![A-Za-z])(" + "|".join(sorted(map(re.escape, GRAMMAR_TERMS_PL), key=len, reverse=True))
+    + r")(?![A-Za-z])"
+)
+
+
+def polish_grammar_terms(text: str) -> str:
+    return _GRAMMAR_TERMS_RE.sub(lambda m: GRAMMAR_TERMS_PL[m.group(1)], text)
+
+
+# Ranking wyników wyszukiwania: im mniejszy, tym wyżej.
 TIER_EXACT, TIER_PATTERN, TIER_MEANING, TIER_EXPLANATION, TIER_EXAMPLES = range(5)
-# Krotkie zapytania pasuja do wszystkiego - tniemy szum:
-LATIN_MIN_LEN = 3  # "te", "wa" - tylko jako romaji, nie poczatek polskich slow
-# "te form", "masu-form", "forma te": slowo "form/forma" + romaji samej formy
+# Krótkie zapytania pasują do wszystkiego - tniemy szum:
+LATIN_MIN_LEN = 3  # "te", "wa" - tylko jako romaji, nie początek polskich słów
+# "te form", "masu-form", "forma te": słowo "form/forma" + romaji samej formy
 _FORM_WORD_RE = re.compile(r"\bform(a|y|ie|e|s)?\b")
-# Formy, ktore Bunpro nazywa po angielsku ("る-Verb (Negative)", "Verb[volitional]").
+# Formy, które Bunpro nazywa po angielsku ("る-Verb (Negative)", "Verb[volitional]").
 FORM_LABELS = {
     "nai": "negative",
     "ta": "past",
@@ -57,7 +83,7 @@ FORM_LABELS = {
     "you": "volitional",
     "ou": "volitional",
 }
-JAPANESE_MIN_LEN_FOR_TEXT = 2  # "は" - tylko we wzorcach, nie w objasnieniach i zdaniach
+JAPANESE_MIN_LEN_FOR_TEXT = 2  # "は" - tylko we wzorcach, nie w objaśnieniach i zdaniach
 ROMAJI_MIN_LEN_FOR_EXAMPLES = 3  # "mimo" -> みも nie szuka w zdaniach, "taberu" -> たべる tak
 
 
@@ -106,25 +132,30 @@ class GrammarPoint:
 
     @property
     def display_pattern(self) -> str:
-        """Sam wzorzec, np. "~ても" - do list i nawigacji."""
+        """Sam wzorzec, np. "~ても" (oryginalny zapis - do wyszukiwania i dopasowań)."""
         return self.pattern or self.title.split(" (")[0]
 
     @property
+    def label(self) -> str:
+        """Wzorzec do wyświetlania - angielskie terminy Bunpro po polsku."""
+        return polish_grammar_terms(self.display_pattern)
+
+    @property
     def short_meaning(self) -> str:
-        """Krotki opis: dla wlasnych punktow to, co w nawiasie tytulu."""
+        """Krótki opis: dla własnych punktów to, co w nawiasie tytułu."""
         if not self.pattern and " (" in self.title and self.title.endswith(")"):
             return self.title.split(" (", 1)[1][:-1]
         return self.meaning
 
     @property
     def pattern_variants(self) -> list[str]:
-        """Formy wzorca, najdluzsze pierwsze ("~わりに(は)" -> ["わりに"], "如く・如き" -> 2)."""
+        """Formy wzorca, najdłuższe pierwsze ("~わりに(は)" -> ["わりに"], "如く・如き" -> 2)."""
         parts = _VARIANT_SPLIT_RE.split(_VARIANT_NOISE_RE.sub("", self.display_pattern))
         return sorted({p for p in parts if p}, key=len, reverse=True)
 
     @property
     def pattern_key(self) -> str:
-        """Wzorzec do wykrywania duplikatow miedzy wlasnym zestawem a importem."""
+        """Wzorzec do wykrywania duplikatów między własnym zestawem a importem."""
         raw = self.pattern or self.title.split(" (")[0]
         return _PATTERN_NOISE_RE.sub("", raw)
 
@@ -173,7 +204,7 @@ class GrammarService:
     def neighbors(
         self, level: str, point_id: str
     ) -> tuple[GrammarPoint | None, GrammarPoint | None, int, int]:
-        """(poprzedni, nastepny, numer punktu od 1, liczba punktow) w kolejnosci listy."""
+        """(poprzedni, następny, numer punktu od 1, liczba punktów) w kolejności listy."""
         points = self._load_level(level)
         idx = next(i for i, p in enumerate(points) if p.id == point_id)
         prev = points[idx - 1] if idx > 0 else None
@@ -181,7 +212,7 @@ class GrammarService:
         return prev, nxt, idx + 1, len(points)
 
     def grouped(self, level: str) -> list[tuple[str, list[tuple[int, GrammarPoint]]]]:
-        """Punkty pogrupowane wg lekcji (kolejnosc zachowana), z numerem na liscie."""
+        """Punkty pogrupowane wg lekcji (kolejność zachowana), z numerem na liście."""
         groups: list[tuple[str, list[tuple[int, GrammarPoint]]]] = []
         for number, p in enumerate(self._load_level(level), 1):
             label = p.lesson or "Twoje punkty"
@@ -191,11 +222,11 @@ class GrammarService:
         return groups
 
     def search(self, query: str, level: str | None = None) -> list[tuple[int, GrammarPoint]]:
-        """Punkty pasujace do zapytania jako (poziom dopasowania, punkt), najlepsze pierwsze.
+        """Punkty pasujące do zapytania jako (poziom dopasowania, punkt), najlepsze pierwsze.
 
-        Zapytanie japonskie lub romaji ("temo" -> ても) szuka we wzorcach, objasnieniach
-        i przykladach; polskie/angielskie - w znaczeniu i objasnieniu, od poczatku
-        slowa i bez wzgledu na ogonki ("jesli" znajdzie "jeśli").
+        Zapytanie japońskie lub romaji ("temo" -> ても) szuka we wzorcach, objaśnieniach
+        i przykładach; polskie/angielskie - w znaczeniu i objaśnieniu, od początku
+        słowa i bez względu na ogonki ("jeśli" znajdzie "jeśli").
         """
         q = query.strip()
         if not q:
@@ -223,7 +254,7 @@ class GrammarService:
         return {lvl: len(self._load_level(lvl)) for lvl in JLPT_LEVELS}
 
     def reload(self) -> None:
-        """Czysci cache - wymusza ponowne odczytanie JSON-ow z dysku."""
+        """Czyści cache - wymusza ponowne odczytanie JSON-ów z dysku."""
         self._cache.clear()
 
 
@@ -234,13 +265,13 @@ def _normalize_jp(text: str) -> str:
 
 
 def _fold(text: str) -> str:
-    """Male litery bez polskich znakow, lacznik jak spacja: "Te-forma" -> "te forma"."""
+    """Małe litery bez polskich znaków, łącznik jak spacja: "Te-forma" -> "te forma"."""
     text = unicodedata.normalize("NFD", text.lower().replace("ł", "l").replace("-", " "))
     return "".join(c for c in text if not unicodedata.combining(c))
 
 
 def _form_query(query: str) -> tuple[list[str], list[str]]:
-    """Zapytanie o forme: "te form", "masu-form", "forma te", "past form".
+    """Zapytanie o formę: "te form", "masu-form", "forma te", "past form".
 
     Zwraca (kana formy, angielskie nazwy z Bunpro), np. "nai form" -> (["ない"], ["negative"]).
     """
@@ -267,7 +298,7 @@ def _match_tier(
             return TIER_EXACT
         if any(q in pattern for q in japanese):
             return TIER_PATTERN
-    if word_re and word_re.search(_fold(f"{p.short_meaning} {p.meaning} {p.title}")):
+    if word_re and word_re.search(_fold(f"{p.label} {p.short_meaning} {p.meaning} {p.title}")):
         return TIER_MEANING
     if word_re and word_re.search(_fold(f"{p.structure} {p.explanation} {p.explanation_en}")):
         return TIER_EXPLANATION

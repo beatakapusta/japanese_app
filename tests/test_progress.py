@@ -1,4 +1,4 @@
-"""Postep WaniKani: prognoza konca poziomu, snapshot, tempo, streak, baza SQLite."""
+"""Postęp WaniKani: prognoza końca poziomu, snapshot, tempo, streak, baza SQLite."""
 import sqlite3
 from datetime import datetime, timedelta, timezone
 
@@ -18,7 +18,7 @@ def iso(dt: datetime) -> str:
 def level_10_account() -> FakeWaniKani:
     """Poziom 10: 10 kanji - 5 zaliczonych, 3 w trakcie, 2 zablokowane; do tego 1 ukryte.
 
-    Zablokowany kanji 8 ma radykal 100 (juz Guru), kanji 9 - radykal 101 (Apprentice 2).
+    Zablokowany kanji 8 ma radykał 100 (już Guru), kanji 9 - radykał 101 (Apprentice 2).
     """
     subjects = [
         {"id": i, "data": {"level": 10, "component_subject_ids": [100 if i < 9 else 101]}}
@@ -57,8 +57,8 @@ def test_prediction_counts_locked_kanji_and_skips_hidden():
     pred = predict_level_completion(level_10_account(), user_level=10)
     assert pred.kanji_total == 10
     assert pred.blocked_by_locked == 2
-    assert pred.kanji_needed == 4  # prog 9 z 10, zaliczone 5
-    # 9. najszybszy: zablokowany kanji 8 (radykal juz Guru) -> pelna sciezka 82h
+    assert pred.kanji_needed == 4  # próg 9 z 10, zaliczone 5
+    # 9. najszybszy: zablokowany kanji 8 (radykał już Guru) -> pełna ścieżka 82h
     assert pred.eta_seconds == 82 * H
 
 
@@ -71,7 +71,7 @@ def test_snapshot_counts_level_kanji_and_cumulative_totals():
 
 
 def make_old_database(path):
-    """Baza w schemacie sprzed dodania licznikow (reviews_total itd.)."""
+    """Baza w schemacie sprzed dodania liczników (reviews_total itd.)."""
     con = sqlite3.connect(path)
     con.execute(
         "CREATE TABLE snapshots (id INTEGER PRIMARY KEY AUTOINCREMENT, taken_at TEXT NOT NULL, "
@@ -105,7 +105,7 @@ def test_store_migrates_old_database_and_computes_velocity(tmp_path):
     assert len(history) == len(totals) + 1  # stary rekord zachowany
     stats = velocity(history)
     assert abs(stats.avg_reviews_done_per_day - round(100 / 6, 2)) < 0.01
-    assert stats.streak_days in (4, 5)  # zalezy od tego, gdzie wypada polnoc w Twojej strefie
+    assert stats.streak_days in (4, 5)  # zależy od tego, gdzie wypada północ w Twojej strefie
 
     without_reviews = [dict(h, reviews_total=0) for h in history]
     assert velocity(without_reviews).streak_days == 0

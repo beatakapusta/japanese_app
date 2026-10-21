@@ -1,4 +1,4 @@
-// Czytania kanji (ruby.wk-kanji): klikniecie lub Enter/spacja pokazuje/chowa;
+// Czytania kanji (ruby.wk-kanji): kliknięcie lub Enter/spacja pokazuje/chowa;
 // przycisk #toggle-readings pokazuje/chowa wszystkie naraz.
 function toggleReading(ruby) {
   ruby.classList.toggle('show');

@@ -29,7 +29,7 @@ JISHO_EXAMPLE_GLOSS_CONTEXT = (
 
 
 def polish_kanjiapi_meanings(meanings_en: list[str], kanji: str, deepl: DeepLClient) -> str:
-    """Jedna linia znaczen kanji (kanjiapi.dev) po angielsku → polski."""
+    """Jedna linia znaczeń kanji (kanjiapi.dev) po angielsku → polski."""
     if not meanings_en:
         return ""
     line = ", ".join(meanings_en[:16])
@@ -65,10 +65,10 @@ def _enrich_jisho_examples_with_polish(
 def polish_jisho_search_entries(
     entries: list[dict], deepl: DeepLClient, max_entries: int = 5, max_senses: int = 3
 ) -> None:
-    """Dopisuje polish_definitions do pierwszych senses pierwszych wpisow (in-place).
+    """Dopisuje polish_definitions do pierwszych senses pierwszych wpisów (in-place).
 
     Jedno zapytanie DeepL na wpis (wszystkie jego znaczenia razem) i tylko
-    `max_entries` wpisow - dalsze zostaja po angielsku.
+    `max_entries` wpisów - dalsze zostają po angielsku.
     """
     for entry in entries[:max_entries]:
         jp = entry.get("japanese", [{}])[0]
@@ -116,10 +116,10 @@ class JishoClient:
         return data if limit is None else data[:limit]
 
     def lookup_kanji(self, character: str) -> dict[str, Any] | None:
-        """Zwraca pierwszy wpis Jisho zawierajacy znak `character` w polu word/kanji.
+        """Zwraca pierwszy wpis Jisho zawierający znak `character` w polu word/kanji.
 
         Jisho nie ma osobnego endpointu kanji w API, ale searchem dostajemy
-        slowa zawierajace ten kanji + jego czytania.
+        słowa zawierające ten kanji + jego czytania.
         """
         results = self.search(character, limit=10)
         if not results:
@@ -136,9 +136,9 @@ class JishoClient:
         limit: int = 6,
         deepl: DeepLClient | None = None,
     ) -> list[dict]:
-        """Slowa zawierajace dany znak (z podstawowymi czytaniami i znaczeniami).
+        """Słowa zawierające dany znak (z podstawowymi czytaniami i znaczeniami).
 
-        Jesli podasz ``deepl``, dopisuje ``meanings_pl`` (tlumaczenie glossow Jisho).
+        Jeśli podasz ``deepl``, dopisuje ``meanings_pl`` (tłumaczenie glossów Jisho).
         """
         results = self.search(character, limit=30)
         out: list[dict] = []

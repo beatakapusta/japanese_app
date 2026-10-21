@@ -1,4 +1,4 @@
-"""Translator WaniKani: co tlumaczymy, rownolegle tlumaczenie, wyniki na zywo, DeepL."""
+"""Translator WaniKani: co tłumaczymy, równoległe tłumaczenie, wyniki na żywo, DeepL."""
 import threading
 import time
 
@@ -27,11 +27,11 @@ def test_only_needed_parts_are_translated():
     parts = TranslationPipeline._parts_to_translate(
         existing, "kanji", update_synonyms=True, update_meaning_note=True, update_reading_note=True,
         synonym_strategy="merge", note_strategy="only_if_empty")
-    assert parts == (True, False, True)  # wypelniona notatka zostaje, za nia nie placimy
+    assert parts == (True, False, True)  # wypełniona notatka zostaje, za nią nie płacimy
     parts = TranslationPipeline._parts_to_translate(
         None, "radical", update_synonyms=True, update_meaning_note=True, update_reading_note=True,
         synonym_strategy="merge", note_strategy="only_if_empty")
-    assert parts == (True, True, False)  # radykaly nie maja czytan
+    assert parts == (True, True, False)  # radykały nie mają czytań
 
 
 def test_run_skips_hidden_and_filled_and_shows_results(pipeline_factory):
@@ -47,12 +47,12 @@ def test_run_skips_hidden_and_filled_and_shows_results(pipeline_factory):
         on_result=lambda r, done, total: seen.append((r.characters, r.action, done, total, r.synonyms)),
     )
     assert result["stats"]["created"] == 1 and result["stats"]["skipped"] == 1
-    assert [s[0] for s in seen] == ["大", "小"]  # ukryty element pominiety calkowicie
+    assert [s[0] for s in seen] == ["大", "小"]  # ukryty element pominięty całkowicie
     assert seen[0][4] == ["PL:meaning-1"]
-    assert seen[1][4] == ["mały"]  # pominiety pokazuje to, co juz masz
+    assert seen[1][4] == ["mały"]  # pominięty pokazuje to, co już masz
     assert all("小" not in text for texts, _ in deepl.calls for text in texts)
     assert deepl.flushed
-    assert wk.material_requests[0] is not None  # notatki pobierane tylko dla wybranych elementow
+    assert wk.material_requests[0] is not None  # notatki pobierane tylko dla wybranych elementów
 
 
 def test_notes_go_in_one_request_without_markup(pipeline_factory):
@@ -76,7 +76,7 @@ def test_translations_run_in_parallel_and_rerun_skips_everything(pipeline_factor
     assert not wk.writes and rerun["stats"]["skipped"] == 12
 
 
-# --- DeepL: ponawianie, wspolna przerwa, limit znakow ---
+# --- DeepL: ponawianie, wspólna przerwa, limit znaków ---
 
 class Resp:
     def __init__(self, code, texts=(), retry_after=None):
@@ -91,7 +91,7 @@ class Resp:
 
 @pytest.fixture
 def deepl_with_script(tmp_path, monkeypatch):
-    """Klient DeepL, ktory dostaje kolejno odpowiedzi ze `script`, potem 200."""
+    """Klient DeepL, który dostaje kolejno odpowiedzi ze `script`, potem 200."""
     monkeypatch.setattr(deepl_module, "MAX_BACKOFF_S", 0.2)
 
     def make(script):

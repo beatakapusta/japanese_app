@@ -1,4 +1,4 @@
-"""Liczy ETA poziomu, predkosc nauki i metryki postepu."""
+"""Liczy ETA poziomu, prędkość nauki i metryki postępu."""
 from __future__ import annotations
 
 import math
@@ -10,7 +10,7 @@ from ..translator import WaniKaniClient
 from .store import parse_iso
 
 
-# Czas spedzany na kazdym etapie SRS (w sekundach) do nastepnej recenzji.
+# Czas spędzany na każdym etapie SRS (w sekundach) do następnej recenzji.
 SRS_INTERVALS = {
     1: 4 * 3600,        # Apprentice 1 -> 2 (4h)
     2: 8 * 3600,        # Apprentice 2 -> 3 (8h)
@@ -21,7 +21,7 @@ SRS_INTERVALS = {
     7: 30 * 86400,      # Master -> Enlightened
     8: 120 * 86400,     # Enlightened -> Burned
 }
-# Poziomy 1-2 WaniKani maja przyspieszone interwaly Apprentice.
+# Poziomy 1-2 WaniKani mają przyspieszone interwały Apprentice.
 ACCELERATED_LEVELS = (1, 2)
 ACCELERATED_INTERVALS = {**SRS_INTERVALS, 1: 2 * 3600, 2: 4 * 3600, 3: 8 * 3600, 4: 23 * 3600}
 
@@ -35,11 +35,11 @@ def time_to_guru_seconds(
     now: datetime,
     accelerated: bool = False,
 ) -> float:
-    """Oczekiwany czas (s) do osiagniecia Guru zakladajac bezbledne recenzje.
+    """Oczekiwany czas (s) do osiągnięcia Guru zakładając bezbłędne recenzje.
 
-    Na etapie s (1-4) `available_at` to termin najblizszej recenzji, po ktorej
-    element przechodzi na s+1 - liczymy wiec czekanie + interwaly etapow s+1..4.
-    Etap 0 = lekcja jeszcze niezrobiona (zakladamy, ze zostanie zrobiona od razu).
+    Na etapie s (1-4) `available_at` to termin najbliższej recenzji, po której
+    element przechodzi na s+1 - liczymy więc czekanie + interwały etapów s+1..4.
+    Etap 0 = lekcja jeszcze niezrobiona (zakładamy, że zostanie zrobiona od razu).
     """
     if srs_stage >= GURU_STAGE:
         return 0.0
@@ -88,9 +88,9 @@ def predict_level_completion(
 ) -> LevelPrediction:
     """Predykcja na bazie aktualnego stanu kanji w obecnym poziomie.
 
-    Kanji poziomu bierzemy z subjects - zablokowane kanji nie maja jeszcze
-    assignmentu. Dla nich szacujemy: czas do Guru najwolniejszego skladowego
-    radykalu (wtedy kanji sie odblokowuje) + pelna sciezka Apprentice.
+    Kanji poziomu bierzemy z subjects - zablokowane kanji nie mają jeszcze
+    assignmentu. Dla nich szacujemy: czas do Guru najwolniejszego składowego
+    radykału (wtedy kanji się odblokowuje) + pełna ścieżka Apprentice.
     """
     now = datetime.now(timezone.utc)
     accelerated = user_level in ACCELERATED_LEVELS
@@ -204,10 +204,10 @@ class VelocityStats:
 
 
 def velocity(snapshots: Iterable[dict], window_days: int = 7) -> VelocityStats:
-    """Oblicza predkosc nauki z roznic licznikow narastajacych w snapshotach.
+    """Oblicza prędkość nauki z różnic liczników narastających w snapshotach.
 
-    Tempo liczymy z ostatnich `window_days` dni, streak - z calej podanej historii.
-    Snapshoty sprzed dodania licznikow (reviews_total = NULL) sa pomijane.
+    Tempo liczymy z ostatnich `window_days` dni, streak - z całej podanej historii.
+    Snapshoty sprzed dodania liczników (reviews_total = NULL) są pomijane.
     """
     all_snaps = sorted(snapshots, key=lambda s: s["taken_at"])
     latest = all_snaps[-1] if all_snaps else {}
@@ -262,8 +262,8 @@ def _local_date(iso: str) -> date:
 def _calc_streak(snaps: list[dict]) -> int:
     """Liczba kolejnych dni z co najmniej jedna zrobiona recenzja.
 
-    Dzien jest aktywny, gdy reviews_total wzrosl miedzy snapshotami (przypisujemy
-    to do dnia pozniejszego snapshotu, w czasie lokalnym). Brak recenzji dzisiaj
+    Dzień jest aktywny, gdy reviews_total wzrósł między snapshotami (przypisujemy
+    to do dnia późniejszego snapshotu, w czasie lokalnym). Brak recenzji dzisiaj
     jeszcze nie przerywa serii - liczymy wtedy od wczoraj.
     """
     active: set[date] = set()

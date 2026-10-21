@@ -1,21 +1,21 @@
-"""Importer punktow gramatycznych z Bunpro z tlumaczeniem na polski przez DeepL.
+"""Importer punktów gramatycznych z Bunpro z tłumaczeniem na polski przez DeepL.
 
-Bunpro to aplikacja Next.js - kazda strona osadza swoje dane jako JSON
-w ``<script id="__NEXT_DATA__">``. Czytamy ten JSON zamiast parsowac HTML:
+Bunpro to aplikacja Next.js - każda strona osadza swoje dane jako JSON
+w ``<script id="__NEXT_DATA__">``. Czytamy ten JSON zamiast parsować HTML:
 
 - listing ``https://bunpro.jp/grammar_points`` -> ``pageProps.grammarPoints``
-  (~950 punktow: tytul, poziom JLPT, znaczenie EN, lekcja, kolejnosc),
+  (~950 punktów: tytuł, poziom JLPT, znaczenie EN, lekcja, kolejność),
 - detal ``https://bunpro.jp/grammar_points/{slug}`` -> ``pageProps.reviewable``
-  (struktura, niuans) + ``pageProps.included.writeups`` (objasnienie)
-  + ``pageProps.included.studyQuestions`` (zdania przykladowe z furigana).
+  (struktura, niuans) + ``pageProps.included.writeups`` (objaśnienie)
+  + ``pageProps.included.studyQuestions`` (zdania przykładowe z furiganą).
 
-Punkty zapisuja sie do data/grammar/imported/ (git je pomija). Przy imporcie
-tlumaczymy tylko krotkie znaczenia; objasnienia i zdania przykladowe tlumaczy
+Punkty zapisują się do data/grammar/imported/ (git je pomija). Przy imporcie
+tłumaczymy tylko krótkie znaczenia; objaśnienia i zdania przykładowe tłumaczy
 `translate_for_view` dopiero przy otwarciu punktu (wynik zostaje w cache DeepL),
-zeby import calosci nie zjadal miesiecznego limitu DeepL.
+żeby import całości nie zjadał miesięcznego limitu DeepL.
 
-UWAGA na warunki Bunpro: pobieramy publicznie dostepne strony do uzytku
-WLASNEGO (offline notatnik). Nie redystrybuuj wynikow.
+UWAGA na warunki Bunpro: pobieramy publicznie dostępne strony do użytku
+WŁASNEGO (offline notatnik). Nie redystrybuuj wyników.
 """
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ from urllib.parse import quote
 import requests
 
 from .config import JLPT_LEVELS
-from .grammar import CLOZE_BLANK, IMPORTED_SUBDIR, GrammarPoint
+from .grammar import CLOZE_BLANK, IMPORTED_SUBDIR, GrammarPoint, polish_grammar_terms
 from .throttle import Throttle
 from .translator.deepl_client import DeepLClient
 
@@ -80,21 +80,6 @@ SPEAKER_HINTS = {
             "(np. byłem, zrobiłem, chciałbym, jestem studentem).",
 }
 
-# Angielskie etykiety w strukturach Bunpro ("Noun + だ", "Verb[ます] + ...").
-_STRUCTURE_TERMS = {
-    "Noun": "Rzeczownik",
-    "Verb": "Czasownik",
-    "Adjective": "Przymiotnik",
-    "Adverb": "Przysłówek",
-    "Phrase": "Zdanie",
-    "Number": "Liczba",
-    "Particle": "Partykuła",
-    "Question Word": "Słowo pytające",
-}
-_STRUCTURE_TERMS_RE = re.compile(
-    r"\b(" + "|".join(sorted(map(re.escape, _STRUCTURE_TERMS), key=len, reverse=True)) + r")\b"
-)
-
 _NEXT_DATA_RE = re.compile(
     r'<script id="__NEXT_DATA__" type="application/json">(.*?)</script>', re.S
 )
@@ -131,7 +116,7 @@ class BunproPoint:
             "structure": self.structure,
             "meaning": self.polish_meaning or self.english_meaning,
             "meaning_en": self.english_meaning,
-            "explanation": "",  # polskie objasnienie powstaje przy otwarciu punktu
+            "explanation": "",  # polskie objaśnienie powstaje przy otwarciu punktu
             "explanation_en": self.explanation_en,
             "examples": self.examples,
             "bunpro_url": self.full_url or BUNPRO_DETAIL_URL_TPL.format(slug=quote(self.slug)),
@@ -158,7 +143,7 @@ def _page_props(page_html: str) -> dict:
 
 
 def _html_to_text(fragment: str) -> str:
-    """HTML z Bunpro -> zwykly tekst; akapity oddzielone pustym wierszem."""
+    """HTML z Bunpro -> zwykły tekst; akapity oddzielone pustym wierszem."""
     text = re.sub(r"(?i)<br\s*/?>", "\n", fragment or "")
     text = re.sub(r"(?i)</(p|li|h[1-6]|section)>", "\n\n", text)
     text = re.sub(r"<[^>]+>", "", text)
@@ -174,12 +159,8 @@ def _split_furigana(text: str) -> tuple[str, str]:
     return _FURIGANA_RE.sub(r"\1", text), _FURIGANA_RE.sub(r"\2", text)
 
 
-def _polish_structure(structure: str) -> str:
-    return _STRUCTURE_TERMS_RE.sub(lambda m: _STRUCTURE_TERMS[m.group(1)], structure)
-
-
 def _cloze_fields(question: dict, content: str) -> dict:
-    """Dane do powtorek ze zdania cwiczeniowego Bunpro (zdanie z luka + odpowiedzi)."""
+    """Dane do powtórek ze zdania ćwiczeniowego Bunpro (zdanie z luką + odpowiedzi)."""
     cloze, _ = _split_furigana(_html_to_text(content))
     answers = []
     for raw in (question.get("kanji_answer"), question.get("answer")):
@@ -225,7 +206,7 @@ def _parse_listing(props: dict) -> list[BunproPoint]:
 
 
 def _parse_detail(props: dict) -> tuple[str, str, list[dict]]:
-    """Zwraca (struktura, objasnienie EN, przyklady)."""
+    """Zwraca (struktura, objaśnienie EN, przykłady)."""
     reviewable = props.get("reviewable") or {}
     included = props.get("included") or {}
 
@@ -235,7 +216,7 @@ def _parse_detail(props: dict) -> tuple[str, str, list[dict]]:
         structure = f"Potocznie:\n{casual}\n\nGrzecznie:\n{polite}"
     else:
         structure = casual or polite
-    structure = _polish_structure(structure)
+    structure = polish_grammar_terms(structure)
 
     paragraphs: list[str] = []
     nuance = _html_to_text(reviewable.get("nuance_translation", ""))
@@ -250,7 +231,7 @@ def _parse_detail(props: dict) -> tuple[str, str, list[dict]]:
         explanation = explanation[:MAX_EXPLANATION_CHARS].rsplit("\n\n", 1)[0]
 
     examples: list[dict] = []
-    # Najpierw zdania cwiczeniowe punktu, potem te z objasnienia.
+    # Najpierw zdania ćwiczeniowe punktu, potem te z objaśnienia.
     questions = sorted(
         included.get("studyQuestions", []),
         key=lambda q: q.get("sentenceable_type") != "GrammarPoint",
@@ -300,7 +281,7 @@ class BunproImporter:
         return self.deepl
 
     def fetch_listing(self) -> list[BunproPoint]:
-        """Pobiera liste punktow N5..N1 z Bunpro."""
+        """Pobiera listę punktów N5..N1 z Bunpro."""
         log.info("Bunpro: pobieram listę z %s", self._listing_url)
         points = _parse_listing(self._get_props(self._listing_url))
         if not points:
@@ -309,7 +290,7 @@ class BunproImporter:
         return points
 
     def fetch_detail(self, point: BunproPoint) -> None:
-        """Dociaga strukture, objasnienie i zdania przykladowe danego punktu."""
+        """Dociąga strukturę, objaśnienie i zdania przykładowe danego punktu."""
         url = point.full_url or BUNPRO_DETAIL_URL_TPL.format(slug=quote(point.slug))
         log.debug("Bunpro: pobieram szczegóły %s", point.japanese)
         try:
@@ -320,7 +301,7 @@ class BunproImporter:
         point.structure, point.explanation_en, point.examples = _parse_detail(props)
 
     def translate_meanings(self, points: list[BunproPoint]) -> None:
-        """Tlumaczy krotkie znaczenie kazdego punktu na polski (DeepL z kontekstem)."""
+        """Tłumaczy krótkie znaczenie każdego punktu na polski (DeepL z kontekstem)."""
         deepl = self._require_deepl()
         todo = [p for p in points if p.english_meaning and not p.polish_meaning]
         log.info("DeepL: tłumaczę %d krótkich opisów gramatyki", len(todo))
@@ -340,11 +321,11 @@ def translate_for_view(
     deepl: DeepLClient,
     speaker_gender: str = "female",
 ) -> tuple[str, list[str]]:
-    """Polskie objasnienie i tlumaczenia zdan punktu do wyswietlenia.
+    """Polskie objaśnienie i tłumaczenia zdań punktu do wyświetlenia.
 
-    Tlumaczy tylko brakujace teksty (jedno zapytanie na objasnienie, jedno na
-    wszystkie zdania); wynik zostaje w cache DeepL, wiec kolejne otwarcie jest
-    natychmiastowe. Zwraca (objasnienie, [tlumaczenie zdania i]).
+    Tłumaczy tylko brakujące teksty (jedno zapytanie na objaśnienie, jedno na
+    wszystkie zdania); wynik zostaje w cache DeepL, więc kolejne otwarcie jest
+    natychmiastowe. Zwraca (objaśnienie, [tłumaczenie zdania i]).
     """
     explanation = point.explanation
     if not explanation and point.explanation_en:
@@ -372,7 +353,7 @@ def collect_points(
     details: bool = False,
     translate: bool = True,
 ) -> list[BunproPoint]:
-    """Caly przebieg importu bez zapisu: lista -> filtr -> limit -> znaczenia PL -> detale."""
+    """Cały przebieg importu bez zapisu: lista -> filtr -> limit -> znaczenia PL -> detale."""
     levels = list(levels)
     points = [p for p in importer.fetch_listing() if p.level in levels]
     log.info("Po filtrze poziomów (%s): %d", ",".join(levels), len(points))

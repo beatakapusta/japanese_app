@@ -1,4 +1,4 @@
-"""Wspolny limiter odstepu miedzy zapytaniami HTTP (bezpieczny watkowo)."""
+"""Wspólny limiter odstępu między zapytaniami HTTP (bezpieczny wątkowo)."""
 from __future__ import annotations
 
 import threading
@@ -12,7 +12,7 @@ class Throttle:
         self._lock = threading.Lock()
 
     def wait(self) -> None:
-        """Czeka, az od poprzedniego wywolania minie co najmniej `min_interval_s`."""
+        """Czeka, aż od poprzedniego wywołania minie co najmniej `min_interval_s`."""
         with self._lock:
             delta = time.monotonic() - self._last_call
             if delta < self._min_interval:

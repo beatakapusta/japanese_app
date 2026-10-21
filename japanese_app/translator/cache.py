@@ -23,7 +23,7 @@ class JsonCache:
                 self._data = {}
         else:
             self._data = {}
-        # Przy flush_if_due ostatnie wpisy moglyby zostac tylko w pamieci.
+        # Przy flush_if_due ostatnie wpisy mogłyby zostać tylko w pamięci.
         atexit.register(self.flush)
 
     def get(self, key: str) -> Any | None:
@@ -49,7 +49,7 @@ class JsonCache:
             self._last_flush = time.monotonic()
 
     def flush_if_due(self, interval_s: float = 5.0) -> None:
-        """Zapis na dysk najwyzej co `interval_s` - caly plik jest przepisywany."""
+        """Zapis na dysk najwyżej co `interval_s` - cały plik jest przepisywany."""
         if self._dirty and time.monotonic() - self._last_flush >= interval_s:
             self.flush()
 

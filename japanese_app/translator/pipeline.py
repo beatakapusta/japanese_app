@@ -1,5 +1,5 @@
-"""Glowna logika tlumaczenia: pobiera subjects, tlumaczy DeepL z kontekstem,
-zapisuje study_materials z roznymi strategiami merge/replace."""
+"""Główna logika tłumaczenia: pobiera subjects, tłumaczy DeepL z kontekstem,
+zapisuje study_materials z różnymi strategiami merge/replace."""
 from __future__ import annotations
 
 import logging
@@ -21,10 +21,10 @@ WANIKANI_NOTE_MAX = 500
 WANIKANI_SYNONYM_MAX = 64
 WANIKANI_SYNONYMS_MAX_COUNT = 8
 
-# Ile subjectow tlumaczymy naraz (DeepL; zapis do WaniKani i tak idzie po kolei).
-# Wiecej watkow = czestsze 429 "za duzo zapytan" na darmowym koncie DeepL.
+# Ile subjectów tłumaczymy naraz (DeepL; zapis do WaniKani i tak idzie po kolei).
+# Więcej wątków = częstsze 429 "za dużo zapytań" na darmowym koncie DeepL.
 TRANSLATE_WORKERS = 3
-# Do tylu subjectow pobieramy study_materials z filtrem subject_ids (mniej stron).
+# Do tylu subjectów pobieramy study_materials z filtrem subject_ids (mniej stron).
 MATERIALS_FILTER_MAX = 1000
 MATERIALS_IDS_PER_REQUEST = 300
 
@@ -34,7 +34,7 @@ NoteStrategy = Literal["replace", "only_if_empty", "append"]
 Action = Literal["created", "updated", "skipped", "error", "dry_run"]
 
 # Pseudo-tagi WaniKani - potrzebne DeepL-owi (tag_handling=xml), ale notatki
-# w WaniKani to zwykly tekst, wiec po tlumaczeniu je zdejmujemy.
+# w WaniKani to zwykły tekst, więc po tłumaczeniu je zdejmujemy.
 _WK_MARKUP_RE = re.compile(r"</?(?:radical|kanji|vocabulary|meaning|reading|ja)>")
 
 
@@ -61,7 +61,7 @@ PART_OF_SPEECH_LABELS = {
     "conjunction": "conjunction (spójnik)",
     "pronoun": "pronoun (zaimek)",
     "interjection": "interjection (wykrzyknienie)",
-    "counter": "counter (klasyfikator licznikowy)",
+    "counter": "counter (klasyfikator licznikówy)",
     "numeral": "numeral (liczebnik)",
     "auxiliary_verb": "auxiliary verb (czasownik posiłkowy)",
 }
@@ -91,7 +91,7 @@ class TranslatedSubject:
 
 @dataclass
 class SubjectResult:
-    """Co stalo sie z jednym subjectem - do raportu i UI."""
+    """Co stało się z jednym subjectem - do raportu i UI."""
 
     subject_id: int
     object_type: str
@@ -100,7 +100,7 @@ class SubjectResult:
     action: Action
     reason: str = ""
     diff: dict[str, Any] = field(default_factory=dict)
-    # Co widac w WaniKani po operacji (do tabeli wynikow w UI).
+    # Co widać w WaniKani po operacji (do tabeli wyników w UI).
     synonyms: list[str] = field(default_factory=list)
     meaning_note: str = ""
     reading_note: str = ""
@@ -112,7 +112,7 @@ def _build_subject_context_prefix(
     parts_of_speech: list[str],
     readings: list[str],
 ) -> str:
-    """Wspolny opis lematu (bez konkretnego glossu) - do kontekstu DeepL."""
+    """Wspólny opis lematu (bez konkretnego glossu) - do kontekstu DeepL."""
     parts: list[str] = []
 
     if object_type == "kanji":
@@ -156,7 +156,7 @@ def _build_single_meaning_context(
     all_meanings_en: list[str],
     this_gloss_en: str,
 ) -> str:
-    """Kontekst dla JEDNEGO angielskiego glossu - wymusza zgodnosc czesci mowy po polsku."""
+    """Kontekst dla JEDNEGO angielskiego glossu - wymusza zgodność części mowy po polsku."""
     base = _build_subject_context_prefix(
         object_type, characters, parts_of_speech, readings
     )
@@ -262,7 +262,7 @@ class TranslationPipeline:
         meaning_note: bool = True,
         reading_note: bool = True,
     ) -> TranslatedSubject:
-        """Tlumaczy wybrane czesci subjectu (pominiete czesci zostaja puste)."""
+        """Tłumaczy wybrane części subjectu (pominięte części zostają puste)."""
         sid: int = subject["id"]
         obj: str = subject["object"]
         data: dict[str, Any] = subject["data"]
@@ -311,7 +311,7 @@ class TranslationPipeline:
             "Prefer everyday wording; verbs as infinitives or natural phrasing matching the English sense."
         )
 
-        # Obie notatki maja ten sam kontekst - jedno zapytanie do DeepL zamiast dwoch.
+        # Obie notatki mają ten sam kontekst - jedno zapytanie do DeepL zamiast dwóch.
         notes_en: dict[str, str] = {}
         if meaning_note and meaning_explanation_en:
             notes_en["meaning"] = meaning_explanation_en
@@ -403,7 +403,7 @@ class TranslationPipeline:
         return kwargs, diff
 
     def _check_deepl_quota(self) -> None:
-        """Loguje zuzycie DeepL i przerywa od razu, gdy limit jest wyczerpany."""
+        """Loguje zużycie DeepL i przerywa od razu, gdy limit jest wyczerpany."""
         try:
             usage = self.deepl.usage()
         except Exception as exc:  # noqa: BLE001
@@ -426,8 +426,8 @@ class TranslationPipeline:
         synonym_strategy: SynonymStrategy,
         note_strategy: NoteStrategy,
     ) -> tuple[bool, bool, bool]:
-        """Ktore czesci warto tlumaczyc - przy 'only_if_empty' nie placimy za
-        tlumaczenie czegos, co i tak nie zostaloby zapisane."""
+        """Które części warto tłumaczyć - przy 'only_if_empty' nie płacimy za
+        tłumaczenie czegoś, co i tak nie zostałoby zapisane."""
         data = (existing or {}).get("data", {})
         has_synonyms = bool(data.get("meaning_synonyms"))
         has_meaning_note = bool((data.get("meaning_note") or "").strip())
@@ -442,7 +442,7 @@ class TranslationPipeline:
         )
 
     def _fetch_existing_materials(self, subject_ids: list[int]) -> dict[int, dict]:
-        """study_materials konta - tylko dla wybranych subjectow, gdy jest ich malo."""
+        """study_materials konta - tylko dla wybranych subjectów, gdy jest ich mało."""
         if len(subject_ids) > MATERIALS_FILTER_MAX:
             materials = self.wk.iter_study_materials()
         else:
@@ -471,11 +471,11 @@ class TranslationPipeline:
         note_strategy: NoteStrategy = "only_if_empty",
         on_result: Callable[[SubjectResult, int, int], None] | None = None,
     ) -> dict[str, Any]:
-        """Tlumaczy i zapisuje subjecty.
+        """Tłumaczy i zapisuje subjecty.
 
-        Tlumaczenia DeepL ida rownolegle w tle (TRANSLATE_WORKERS watkow), a zapis
-        do WaniKani - po kolei, bo tam limitem jest 60 zapytan/min. `on_result`
-        dostaje kazdy wynik od razu (do podgladu na zywo w UI).
+        Tłumaczenia DeepL idą równolegle w tle (TRANSLATE_WORKERS wątków), a zapis
+        do WaniKani - po kolei, bo tam limitem jest 60 zapytań/min. `on_result`
+        dostaje każdy wynik od razu (do podglądu na żywo w UI).
         """
         self._check_deepl_quota()
 
@@ -502,7 +502,7 @@ class TranslationPipeline:
             if on_result is not None:
                 on_result(result, len(results), total)
 
-        # Najpierw tanio ustalamy, co trzeba tlumaczyc; tlumaczenia startuja od razu w tle.
+        # Najpierw tanio ustalamy, co trzeba tłumaczyć; tłumaczenia startują od razu w tle.
         plan: list[tuple[dict, dict | None, Future | None, str]] = []
         executor = ThreadPoolExecutor(max_workers=TRANSLATE_WORKERS, thread_name_prefix="deepl")
         for subject in subjects:
@@ -641,7 +641,7 @@ class TranslationPipeline:
 
 
 def _display_values(existing: dict | None, kwargs: dict) -> dict[str, Any]:
-    """Co bedzie widac w WaniKani po tej operacji: nowe wartosci albo dotychczasowe."""
+    """Co będzie widać w WaniKani po tej operacji: nowe wartości albo dotychczasowe."""
     data = (existing or {}).get("data", {})
     return {
         "synonyms": kwargs.get("meaning_synonyms", data.get("meaning_synonyms") or []),
@@ -710,7 +710,7 @@ def _format_summary_lines(stats: dict[str, int], summary: dict[str, list[str]]) 
 
 
 def build_pipeline(wk_token: str, deepl: DeepLClient, data_dir: Path) -> TranslationPipeline:
-    """`data_dir` trzyma applied.json (fingerprinty juz wyslanych elementow)."""
+    """`data_dir` trzyma applied.json (fingerprinty już wysłanych elementów)."""
     data_dir.mkdir(parents=True, exist_ok=True)
     return TranslationPipeline(
         wk=WaniKaniClient(token=wk_token),

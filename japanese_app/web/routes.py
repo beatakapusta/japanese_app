@@ -28,8 +28,8 @@ from ..recommend import (
     readability_by_id,
     recommend,
 )
-from ..reviews import build_question
-from ..romaji import to_hiragana
+from ..reviews import build_question, kanji_answer
+from ..romaji import ROMAJI_TABLE, to_hiragana
 from ..srs import GrammarSrs
 from ..translator import parse_levels
 from ..translator_runner import TranslatorRunner
@@ -69,7 +69,7 @@ def _plan() -> Recommendations | None:
 
 
 def _point_translations(point) -> tuple[str, list[str], str]:
-    """(objasnienie, tlumaczenia zdan, blad) - punkty Bunpro tlumaczone przy otwarciu (cache DeepL)."""
+    """(objaśnienie, tłumaczenia zdań, błąd) - punkty Bunpro tłumaczone przy otwarciu (cache DeepL)."""
     explanation = point.explanation
     translations = [ex.pl for ex in point.examples]
     deepl = current_app.config.get("DEEPL")
@@ -88,13 +88,13 @@ READABILITY_COOKIE = "czytelnosc"
 
 
 def readability_mode() -> str:
-    """Tryb czytelnosci gramatyki wybrany w "Moim planie" (ciasteczko)."""
+    """Tryb czytelności gramatyki wybrany w "Moim planie" (ciasteczko)."""
     mode = request.cookies.get(READABILITY_COOKIE, MODE_SENTENCES)
     return mode if mode in READABILITY_MODES else MODE_SENTENCES
 
 
 def _safe_next(default_endpoint: str = "home") -> str:
-    """Adres powrotu z formularza - tylko sciezki lokalne, bez przekierowan na inne domeny."""
+    """Adres powrotu z formularza - tylko ścieżki lokalne, bez przekierowań na inne domeny."""
     next_url = request.form.get("next", "")
     if not next_url.startswith("/") or next_url.startswith("//"):
         return url_for(default_endpoint)
@@ -190,6 +190,7 @@ def register_routes(app: Flask) -> None:
             level=level,
             grammar=grammar,
             groups=_grammar().grouped(level),
+            lesson_names=_lesson_names(p.lesson for p in grammar),
             readability=readability_by_id(grammar, _wk(), readability_mode()),
             learned=_srs().learned_ids(),
         )
@@ -218,6 +219,7 @@ def register_routes(app: Flask) -> None:
             point=point,
             prev_point=prev_point,
             next_point=next_point,
+            lesson_names=_lesson_names([point.lesson]),
             srs_item=_srs().get(level, point.id),
             position=position,
             total=total,
@@ -390,7 +392,7 @@ def register_routes(app: Flask) -> None:
     def wanikani_status_api():
         return jsonify(_wk().public_state())
 
-    # --- powtorki gramatyki ---
+    # --- powtórki gramatyki ---
 
     @app.route("/powtorki")
     def reviews():
@@ -421,17 +423,21 @@ def register_routes(app: Flask) -> None:
         due = _srs().due()
         for item in due:
             point = _grammar().get(item.level, item.point_id)
-            if point is None:  # punkt zniknal z danych (np. usuniety import)
+            if point is None:  # punkt zniknął z danych (np. usunięty import)
                 _srs().remove(item.level, item.point_id)
                 continue
             question = build_question(point, _wk())
             _, translations, _ = _point_translations(point)
             example_index = point.examples.index(question.example) if question.example else -1
             hints = _near_miss_hints(question)
+            written, kanji_known = kanji_answer(question, _wk())
             return render_template(
                 "review_session.html",
                 item=item,
                 question=question,
+                romaji_table=ROMAJI_TABLE,
+                answer_kanji=written,
+                answer_kanji_known=kanji_known,
                 translation=translations[example_index] if example_index >= 0 else "",
                 near_misses=hints,
                 remaining=len(due),
@@ -455,7 +461,7 @@ def register_routes(app: Flask) -> None:
 
     @app.route("/grammar/reload", methods=["POST"])
     def grammar_reload():
-        """Po imporcie - czysci cache GrammarService zeby zobaczyc nowe wpisy."""
+        """Po imporcie - czyści cache GrammarService żeby zobaczyć nowe wpisy."""
         gs: GrammarService = current_app.config["GRAMMAR"]
         gs.reload()
         flash("Gramatyka przeładowana z dysku.", "info")
@@ -474,13 +480,13 @@ def _parse_int(value: str) -> int | None:
 
 
 def _session_stats() -> dict[str, int]:
-    """Wyniki biezacej sesji powtorek (ciasteczko sesji, znika po zamknieciu przegladarki)."""
+    """Wyniki bieżącej sesji powtórek (ciasteczko sesji, znika po zamknięciu przeglądarki)."""
     stats = session.get("reviews") or {}
     return {"correct": int(stats.get("correct", 0)), "wrong": int(stats.get("wrong", 0))}
 
 
 def _near_miss_hints(question) -> dict[str, str]:
-    """Prawie dobre odpowiedzi -> podpowiedz po polsku (DeepL z cache; inaczej po angielsku)."""
+    """Prawie dobre odpowiedzi -> podpowiedź po polsku (DeepL z cache; inaczej po angielsku)."""
     misses = question.example.near_misses if question.example else {}
     if not misses:
         return {}
@@ -500,11 +506,11 @@ def _near_miss_hints(question) -> dict[str, str]:
 
 
 def _jisho_query(query: str, grammar_tiers: set[int]) -> tuple[str, str]:
-    """(zapytanie do Jisho, notka dla UI). Jisho to slownik japonsko-angielski.
+    """(zapytanie do Jisho, notka dla UI). Jisho to słownik japońsko-angielski.
 
-    Japonski i romaji ("taberu") idzie bez zmian. Polskie zapytanie ("mimo",
-    "nawet jeśli") tlumaczymy na angielski - jedno zapytanie DeepL, z cache.
-    Romaji, ktore pasuje tylko do polskich znaczen gramatyki, traktujemy jak polskie.
+    Japoński i romaji ("taberu") idzie bez zmian. Polskie zapytanie ("mimo",
+    "nawet jeśli") tłumaczymy na angielski - jedno zapytanie DeepL, z cache.
+    Romaji, które pasuje tylko do polskich znaczeń gramatyki, traktujemy jak polskie.
     """
     if not query or has_japanese(query):
         return query, ""
@@ -524,3 +530,26 @@ def _jisho_query(query: str, grammar_tiers: set[int]) -> tuple[str, str]:
     if not english or english.lower() == query.lower():
         return query, ""
     return english, f"Jisho jest słownikiem angielskim - szukam „{english}” (z polskiego „{query}”)."
+
+
+def _lesson_names(lessons) -> dict[str, str]:
+    """Polskie nazwy lekcji Bunpro: "Lekcja 15: Amounts/Counting" -> "Lekcja 15: Ilości...".
+
+    Jedno zapytanie DeepL na wszystkie nazwy na stronie, potem z cache. Bez DeepL - {}.
+    """
+    deepl = current_app.config.get("DEEPL")
+    titles = {
+        lesson: lesson.split(": ", 1)[1]
+        for lesson in dict.fromkeys(lessons)
+        if lesson and lesson.startswith("Lekcja ") and ": " in lesson
+    }
+    if deepl is None or not titles:
+        return {}
+    try:
+        polish = deepl.translate_many(
+            list(titles.values()), source_lang="EN",
+            context="Titles of lessons in a Japanese grammar course. Short, natural Polish titles.",
+        )
+    except Exception:  # noqa: BLE001
+        return {}
+    return {lesson: f"{lesson.split(': ', 1)[0]}: {pl}" for lesson, pl in zip(titles, polish)}

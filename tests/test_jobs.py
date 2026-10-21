@@ -1,4 +1,4 @@
-"""Zadania w tle: start bez blokowania, jedno naraz, logi i bledy w jobie."""
+"""Zadania w tle: start bez blokowania, jedno naraz, logi i błędy w jobie."""
 import logging
 import threading
 import time

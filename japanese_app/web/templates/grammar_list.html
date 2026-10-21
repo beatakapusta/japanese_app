@@ -8,7 +8,6 @@
     <a href="{{ url_for('jlpt_overview', level=level) }}"
        class="text-sm text-slate-500 hover:text-slate-800">&larr; JLPT {{ level }}</a>
     <h1 class="text-3xl font-bold mt-2">Gramatyka {{ level }} <span class="text-slate-400 font-normal">({{ grammar|length }})</span></h1>
-    <p class="text-sm text-slate-500 mt-1">W kolejności nauki. Na stronie punktu przejdziesz dalej strzałkami ← → na klawiaturze.</p>
     {% if readability %}<div class="mt-2">{{ wkui.readability_switch() }}</div>{% endif %}
   </div>
   <a href="{{ url_for('grammar_import') }}"
@@ -28,15 +27,15 @@
     {% for lesson, items in groups %}
       <section class="lesson-group">
         <h2 class="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">
-          {{ lesson }} <span class="font-normal normal-case text-slate-400">· {{ items|length }}</span>
+          {{ lesson_names.get(lesson, lesson) }} <span class="font-normal normal-case text-slate-400">· {{ items|length }}</span>
         </h2>
         <ol class="bg-white rounded-xl shadow-sm border border-slate-200 divide-y divide-slate-100 overflow-hidden">
           {% for number, g in items %}
-            <li class="grammar-row" data-search="{{ (g.display_pattern ~ ' ' ~ g.short_meaning ~ ' ' ~ g.meaning)|lower }}">
+            <li class="grammar-row" data-search="{{ (g.label ~ ' ' ~ g.short_meaning ~ ' ' ~ g.meaning)|lower }}">
               <a href="{{ url_for('grammar_detail', level=level, point_id=g.id) }}"
                  class="flex items-center gap-4 px-4 py-3 hover:bg-sakura-50/60 transition">
                 <span class="w-10 shrink-0 text-right text-sm tabular-nums text-slate-400">{{ number }}</span>
-                <span class="font-jp text-lg font-semibold min-w-[6rem]">{{ g.display_pattern }}</span>
+                <span class="font-jp text-lg font-semibold min-w-[6rem]">{{ g.label }}</span>
                 <span class="flex-1 text-sm text-slate-600 truncate">{{ g.short_meaning }}</span>
                 <span class="shrink-0">
                   {% if (level, g.id) in learned %}

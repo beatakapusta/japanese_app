@@ -1,14 +1,14 @@
-"""Discord bot motywujacy do nauki WaniKani.
+"""Discord bot motywujący do nauki WaniKani.
 
 Funkcje:
 - /status, /plan, /predict, /stats, /streak, /motivation - slash commandy
-- Codzienna wiadomosc rano (plan dnia + motywacja)
-- Codzienna wiadomosc wieczor (podsumowanie + przypomnienie o niezalatwionych recenzjach)
+- Codzienna wiadomość rano (plan dnia + motywacja)
+- Codzienna wiadomość wieczór (podsumowanie + przypomnienie o niezałatwionych recenzjach)
 - Snapshoty co 6h zapisywane do SQLite
 
-Zapytania do WaniKani sa synchroniczne (requests) i przy duzym koncie trwaja
-dziesiatki sekund - zawsze puszczamy je przez `asyncio.to_thread`, zeby nie
-blokowac petli zdarzen discord.py (heartbeat, inne komendy).
+Zapytania do WaniKani są synchroniczne (requests) i przy dużym koncie trwają
+dziesiątki sekund - zawsze puszczamy je przez `asyncio.to_thread`, żeby nie
+blokować pętli zdarzeń discord.py (heartbeat, inne komendy).
 """
 from __future__ import annotations
 
@@ -109,10 +109,10 @@ class WaniKaniBot(commands.Bot):
     async def collect(
         self, *, save: bool
     ) -> tuple[Snapshot, LevelPrediction, VelocityStats | None]:
-        """Pobiera stan z WaniKani (w watku), predykcje i tempo z historii.
+        """Pobiera stan z WaniKani (w wątku), predykcje i tempo z historii.
 
-        `save=True` tylko dla zaplanowanych snapshotow - komendy nie dopisuja
-        rekordow, zeby nie przekrzywiac statystyk.
+        `save=True` tylko dla zaplanowanych snapshotów - komendy nie dopisują
+        rekordów, żeby nie przekrzywiać statystyk.
         """
 
         def work():

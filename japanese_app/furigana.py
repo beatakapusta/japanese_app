@@ -1,9 +1,9 @@
-"""Dopasowuje zapis w kana do blokow kanji w zdaniu (do furigany).
+"""Dopasowuje zapis w kana do bloków kanji w zdaniu (do furigany).
 
-Przyklady gramatyki maja pelne zdanie (`jp`) i jego zapis w kanie (`kana`),
-ale bez informacji, ktore czytanie nalezy do ktorego kanji. Tekst poza kanji
-(hiragana, katakana, interpunkcja) jest w obu wersjach taki sam, wiec traktujemy
-go jak "kotwice", a bloki kanji wypelniamy tym, co zostaje pomiedzy.
+Przykłady gramatyki mają pełne zdanie (`jp`) i jego zapis w kanie (`kana`),
+ale bez informacji, które czytanie należy do którego kanji. Tekst poza kanji
+(hiragana, katakana, interpunkcja) jest w obu wersjach taki sam, więc traktujemy
+go jak "kotwicę", a bloki kanji wypełniamy tym, co zostaje pomiędzy.
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ _JAPANESE_RE = re.compile(f"[぀-ヿ{KANJI_CHARS}]")
 @dataclass(frozen=True)
 class Segment:
     text: str
-    reading: str = ""  # tylko dla blokow kanji
+    reading: str = ""  # tylko dla bloków kanji
 
     @property
     def is_kanji(self) -> bool:
@@ -32,27 +32,27 @@ def is_kanji(ch: str) -> bool:
 
 
 def has_japanese(text: str) -> bool:
-    """Czy tekst zawiera kane albo kanji."""
+    """Czy tekst zawiera kanę albo kanji."""
     return bool(_JAPANESE_RE.search(text))
 
 
 def kanji_in(text: str) -> list[str]:
-    """Unikalne kanji w kolejnosci wystapienia."""
+    """Unikalne kanji w kolejności wystąpienia."""
     return list(dict.fromkeys(_KANJI_RE.findall(text)))
 
 
 def _to_hiragana(text: str) -> str:
-    """Katakana -> hiragana (zeby 'アイス' w jp pasowalo do 'あいす' w kana)."""
+    """Katakana -> hiragana (żeby 'アイス' w jp pasowało do 'あいす' w kana)."""
     return "".join(
         chr(ord(ch) - 0x60) if "ァ" <= ch <= "ヶ" else ch for ch in text
     )
 
 
 def align(jp: str, kana: str) -> list[Segment] | None:
-    """Dzieli `jp` na segmenty; bloki kanji dostaja czytanie z `kana`.
+    """Dzieli `jp` na segmenty; bloki kanji dostają czytanie z `kana`.
 
-    Zwraca None, gdy zapisow nie da sie jednoznacznie dopasowac
-    (np. rozna interpunkcja albo literowka w danych).
+    Zwraca None, gdy zapisów nie da się jednoznacznie dopasować
+    (np. różna interpunkcja albo literówka w danych).
     """
     jp = _WHITESPACE_RE.sub("", jp or "")
     kana = _WHITESPACE_RE.sub("", kana or "")

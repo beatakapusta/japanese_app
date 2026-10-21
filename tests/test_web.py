@@ -1,4 +1,4 @@
-"""Strony aplikacji: render, polskie teksty, postep WaniKani, plan, nawigacja, translator."""
+"""Strony aplikacji: render, polskie teksty, postęp WaniKani, plan, nawigacja, translator."""
 import html
 import re
 import time
@@ -15,7 +15,7 @@ from japanese_app.web.app import plural_pl
 
 PAGES = ["/", "/plan", "/jlpt/N5", "/jlpt/N5/kanji", "/jlpt/N5/grammar", "/jlpt/N5/grammar/n5-001",
          "/kanji/日", "/translator", "/grammar/import", "/search?q=xyz"]
-# Typowe polskie slowa zapisane bez ogonkow - nie moga wrocic do interfejsu.
+# Typowe polskie słowa zapisane bez ogonków - nie mogą wrócić do interfejsu.
 NO_DIACRITICS = re.compile(
     r"\b(Otworz|Przyklad\w*|przyklad\w*|wiecej|jesli|zostana|lacznie|punktow|recznie|Wskazowki|"
     r"Przeladuj|pobrac|tlumacz\w*|Tlumacz\w*|znaczen|mozesz|Mozesz|Pomin|sie)\b")
@@ -48,12 +48,12 @@ def test_without_wanikani_pages_hint_token(client):
     assert "Zacznij tutaj" in visible_text(client.get("/"))
 
 
-# --- postep WaniKani ---
+# --- postęp WaniKani ---
 
 def test_kanji_tiles_and_detail_show_progress(client, set_progress):
     set_progress({"日": "known", "本": "apprentice", "人": "lesson"})
     body = client.get("/jlpt/N5/kanji").data.decode()
-    assert "Znasz" in body and re.search(r'title="WaniKani poz\. 1 · Guru 1"[^>]*\n?\s*class="[^"]*emerald', body)
+    assert "Znasz" in body and re.search(r'title="WaniKani poz\. 1 · Guru 1"[^>]*\n?\s*class="[^"]*srs-guru', body)
     detail = visible_text(client.get("/kanji/本"))
     assert "Apprentice 2" in detail and "JLPT: N5" in detail
     assert "Tego kanji nie ma w WaniKani" in visible_text(client.get("/kanji/々"))
@@ -83,7 +83,7 @@ def test_refresh_redirect_stays_local(client):
     assert client.post("/wanikani/refresh", data={"next": "/jlpt/N4/kanji"}).headers["Location"] == "/jlpt/N4/kanji"
 
 
-# --- gramatyka: czytania po kliknieciu, nawigacja, lista ---
+# --- gramatyka: czytania po kliknięciu, nawigacja, lista ---
 
 def test_example_readings_hidden_until_click(client, set_progress):
     set_progress({"私": "known"})
@@ -110,7 +110,7 @@ def test_grammar_list_grouped_with_filter(client):
     assert body.count('class="grammar-row"') == 12 and 'id="filter"' in body and "Twoje punkty" in body
 
 
-# --- plan i strona glowna ---
+# --- plan i strona główna ---
 
 def test_plan_and_home_with_progress(client, set_progress):
     set_progress({ch: "known" for ch in "私学生今日寒山田先猫雨降語本水飲公園散歩学校行七時起部屋"})
@@ -174,3 +174,31 @@ def test_translator_without_keys_shows_error_in_polish(app):
     while job.status in ("pending", "running"):
         time.sleep(0.02)
     assert job.status == "error" and "Brakuje" in job.error
+
+
+@pytest.mark.parametrize("stage, tier", [
+    (None, "locked"), (0, "lesson"), (1, "apprentice"), (4, "apprentice"), (5, "guru"),
+    (6, "guru"), (7, "master"), (8, "enlightened"), (9, "burned"),
+])
+def test_srs_tiers_follow_wanikani_stages(stage, tier):
+    from japanese_app.wk_progress import KanjiProgress
+    from japanese_app.wk_progress import _status_for_stage
+    status = "locked" if stage is None else _status_for_stage(stage)
+    assert KanjiProgress("日", 1, status, stage).tier == tier
+    assert KanjiProgress("日", 1, "locked", 0).tier == "locked"  # zablokowane wygrywa z etapem
+
+
+def test_summary_counts_every_tier_and_known(app, set_progress):
+    from datetime import datetime, timezone
+
+    from japanese_app.wk_progress import KanjiProgress
+
+    progress = app.config["WK_PROGRESS"]
+    progress._kanji = {ch: KanjiProgress(ch, 1, status, stage) for ch, status, stage in [
+        ("日", "known", 9), ("月", "known", 7), ("火", "known", 5),
+        ("水", "apprentice", 2), ("木", "lesson", 0), ("金", "locked", None)]}
+    progress._updated_at = datetime.now(timezone.utc)
+    summary = progress.summary(list("日月火水木金土"))
+    assert summary["known"] == 3 and summary["total"] == 7
+    assert {k: v for k, v in summary["counts"].items() if v} == {
+        "burned": 1, "master": 1, "guru": 1, "apprentice": 1, "lesson": 1, "locked": 1, "not_in_wk": 1}

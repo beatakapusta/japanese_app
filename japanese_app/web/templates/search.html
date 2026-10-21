@@ -13,7 +13,7 @@
     <li>
       <a href="{{ url_for('grammar_detail', level=g.level, point_id=g.id) }}"
          class="flex items-center gap-4 px-4 py-3 hover:bg-sakura-50/60 transition">
-        <span class="font-jp text-lg font-semibold min-w-[6rem]">{{ g.display_pattern }}</span>
+        <span class="font-jp text-lg font-semibold min-w-[6rem]">{{ g.label }}</span>
         <span class="flex-1 text-sm text-slate-600 truncate">{{ g.short_meaning }}</span>
         {% if note %}<span class="hidden sm:inline text-xs text-slate-400">{{ note }}</span>{% endif %}
         <span class="shrink-0 text-xs bg-sakura-100 text-sakura-600 px-2 py-0.5 rounded">{{ g.level }}</span>

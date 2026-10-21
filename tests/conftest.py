@@ -1,7 +1,7 @@
-"""Wspolne fixtury: kopia danych w folderze tymczasowym, aplikacja bez kluczy API i bez sieci.
+"""Wspólne fixtury: kopia danych w folderze tymczasowym, aplikacja bez kluczy API i bez sieci.
 
-Testy nigdy nie lacza sie z WaniKani, DeepL, Bunpro, Jisho ani kanjiapi.dev -
-kazda proba zapytania HTTP konczy test bledem.
+Testy nigdy nie łączą się z WaniKani, DeepL, Bunpro, Jisho ani kanjiapi.dev -
+każda próba zapytania HTTP kończy test błędem.
 """
 from __future__ import annotations
 
@@ -22,14 +22,14 @@ def offline(monkeypatch):
         monkeypatch.setenv(key, "")
 
     def no_network(self, method, url, *args, **kwargs):
-        raise RuntimeError(f"test probowal polaczyc sie z siecia: {method} {url}")
+        raise RuntimeError(f"test próbował połączyć się z siecią: {method} {url}")
 
     monkeypatch.setattr(requests.Session, "request", no_network)
 
 
 @pytest.fixture
 def data_dir(tmp_path) -> Path:
-    """Wlasna gramatyka i listy kanji z repo - bez importu z Bunpro i bez cache."""
+    """Własna gramatyka i listy kanji z repo - bez importu z Bunpro i bez cache."""
     data = tmp_path / "data"
     (data / "grammar").mkdir(parents=True)
     for path in (PROJECT_ROOT / "data" / "grammar").glob("n*.json"):
@@ -63,7 +63,7 @@ def client(app):
 
 @pytest.fixture
 def set_progress(app):
-    """Wczytuje do aplikacji sztuczny postep WaniKani: {znak: status}."""
+    """Wczytuje do aplikacji sztuczny postęp WaniKani: {znak: status}."""
     from japanese_app.wk_progress import KanjiProgress
 
     stages = {"known": 5, "apprentice": 2, "lesson": 0, "locked": None}

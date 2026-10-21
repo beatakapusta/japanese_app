@@ -59,7 +59,7 @@
           <tr class="{% if item.is_due() %}bg-sakura-50/40{% endif %}">
             <td class="px-4 py-2">
               <a href="{{ url_for('grammar_detail', level=item.level, point_id=item.point_id) }}" class="hover:text-sakura-600">
-                <span class="font-jp text-lg font-semibold">{{ point.display_pattern }}</span>
+                <span class="font-jp text-lg font-semibold">{{ point.label }}</span>
                 <span class="text-slate-500">· {{ point.short_meaning|truncate(50) }}</span>
               </a>
               <span class="ml-1 text-xs text-slate-400">{{ item.level }}</span>

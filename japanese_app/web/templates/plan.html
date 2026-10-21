@@ -55,7 +55,7 @@
     <div class="flex items-end justify-between mb-3 flex-wrap gap-2">
       <h2 class="text-xl font-semibold">
         Gramatyka na teraz: {{ recs.level }}
-        <span class="text-slate-500 font-normal text-base">({{ recs.ready|length }} z {{ recs.total_points }} punktów czytelnych)</span>
+        <span class="text-slate-500 font-normal text-base">(możesz zacząć: {{ recs.ready|length }} z {{ recs.total_points }})</span>
       </h2>
       {% if recs.in_reviews %}
         <a href="{{ url_for('reviews') }}" class="text-sm text-slate-500 hover:text-sakura-600">
@@ -84,7 +84,7 @@
         </a>
       {% endif %}
     {% elif recs.total_points %}
-      <p class="text-slate-500">Żaden punkt {{ recs.level }} nie jest jeszcze czytelny w tym trybie - zobacz „prawie gotowe” poniżej.</p>
+      <p class="text-slate-500">Żadnego punktu {{ recs.level }} nie przeczytasz jeszcze bez słownika - poniżej te, które odblokujesz najszybciej.</p>
     {% else %}
       <p class="text-slate-500">
         Brak gramatyki {{ recs.level }} -
@@ -95,9 +95,11 @@
 
   {% if recs.almost_ready %}
     <section class="mb-8">
-      <h2 class="text-xl font-semibold mb-1">Prawie gotowe</h2>
+      <h2 class="text-xl font-semibold mb-1">Odblokujesz po nauce 1–2 kanji</h2>
       <p class="text-sm text-slate-500 mb-3">
-        Do progu brakuje 1-2 kanji - poniżej dokładnie te, które odblokują punkt.
+        W przykładach tych punktów są kanji, których jeszcze nie znasz. Pod każdym punktem
+        widzisz, które to znaki - gdy poznasz je w WaniKani, punkt przejdzie wyżej, do
+        „możesz zacząć już teraz”.
         Kliknij znak, żeby zobaczyć, kiedy pojawi się w WaniKani.
       </p>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3">

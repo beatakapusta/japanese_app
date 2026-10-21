@@ -121,7 +121,7 @@ class WaniKaniClient:
         return None
 
     def get_summary(self) -> dict:
-        """Aktualnie dostepne lekcje + nadchodzace recenzje (najblizsze 24h)."""
+        """Aktualnie dostępne lekcje + nadchodzące recenzje (najbliższe 24h)."""
         return self._request("GET", f"{BASE_URL}/summary").json()["data"]
 
     def iter_level_progressions(self) -> Iterator[dict]:
@@ -218,7 +218,7 @@ class WaniKaniClient:
         Zwraca (data, action) gdzie action = 'created' albo 'updated'.
 
         Odporne na "Subject ID already has a study material" 422 -
-        w razie 422 sciaga aktualne study_material po subject_id i robi PUT.
+        w razie 422 ściąga aktualne study_material po subject_id i robi PUT.
         """
         if existing:
             updated = self.update_study_material(
@@ -258,9 +258,9 @@ class WaniKaniClient:
 
 
 def parse_levels(value: str) -> list[int] | None:
-    """Parsuje zapis poziomow WaniKani: '1', '1,3,5', '1-10', '1-5,10'.
+    """Parsuje zapis poziomów WaniKani: '1', '1,3,5', '1-10', '1-5,10'.
 
-    Pusty napis lub 'all' -> None (= wszystkie poziomy). ValueError przy blednym zapisie.
+    Pusty napis lub 'all' -> None (= wszystkie poziomy). ValueError przy błędnym zapisie.
     """
     value = value.strip().lower()
     if not value or value == "all":

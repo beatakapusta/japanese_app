@@ -1,4 +1,4 @@
-"""Wyszukiwarka: romaji, ranking gramatyki, krotkie zapytania, Jisho i DeepL."""
+"""Wyszukiwarka: romaji, ranking gramatyki, krótkie zapytania, Jisho i DeepL."""
 import re
 
 import pytest
@@ -46,9 +46,9 @@ def test_polish_meaning_ignores_diacritics_and_matches_word_start(grammar):
 
 
 def test_short_queries_do_not_flood_results(grammar):
-    # "te" nie dopasowuje polskich slow (tego, temat...), tylko wzorce z て
+    # "te" nie dopasowuje polskich słów (tego, temat...), tylko wzorce z て
     assert all(tier < TIER_MEANING for tier, _ in grammar.search("te"))
-    # pojedynczy znak nie przeszukuje zdan przykladowych
+    # pojedynczy znak nie przeszukuje zdań przykładowych
     assert all(tier < TIER_EXAMPLES for tier, _ in grammar.search("は"))
 
 
