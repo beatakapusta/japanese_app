@@ -13,6 +13,7 @@ class FakeDeepL:
         self.used = used
         self.limit = limit
         self.calls: list[tuple[list[str], str]] = []
+        self.glossaries: list = []  # glosariusz przekazany w każdym zapytaniu (albo None)
         self.flushed = False
         self._lock = threading.Lock()
 
@@ -24,6 +25,7 @@ class FakeDeepL:
             time.sleep(self.delay)
         with self._lock:
             self.calls.append((list(texts), kwargs.get("context") or ""))
+            self.glossaries.append(kwargs.get("glossary"))
         return ["PL:" + t for t in texts]
 
     def translate_one(self, text, **kwargs) -> str:

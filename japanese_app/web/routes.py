@@ -17,7 +17,7 @@ from flask import (
 from ..config import JLPT_LEVELS
 from ..furigana import has_japanese
 from ..grammar import TIER_EXACT, TIER_MEANING, TIER_PATTERN, GrammarService
-from ..grammar_importer import translate_for_view
+from ..grammar_importer import GRAMMAR_GLOSSARY, translate_for_view
 from ..grammar_runner import GrammarRunner
 from ..jisho import JishoClient, polish_jisho_search_entries, polish_kanjiapi_meanings
 from ..kanji import KanjiService
@@ -524,7 +524,7 @@ def _near_miss_hints(question) -> dict[str, str]:
     if deepl:
         try:
             polish = deepl.translate_many(
-                hints_en, source_lang="EN",
+                hints_en, source_lang="EN", glossary=GRAMMAR_GLOSSARY,
                 context="Short hints for a Japanese grammar quiz answer; speak to the learner informally (ty).",
             )
             hints = dict(zip(hints_en, polish))
@@ -563,21 +563,26 @@ def _jisho_query(query: str, grammar_tiers: set[int]) -> tuple[str, str]:
 def _lesson_names(lessons) -> dict[str, str]:
     """Polskie nazwy lekcji Bunpro: "Lekcja 15: Amounts/Counting" -> "Lekcja 15: Ilości...".
 
-    Jedno zapytanie DeepL na wszystkie nazwy na stronie, potem z cache. Bez DeepL - {}.
+    Najpierw ręczne tłumaczenia z imported/lekcje.json; pozostałe - jedno zapytanie
+    DeepL na wszystkie nazwy na stronie, potem z cache.
     """
+    lessons = list(dict.fromkeys(lessons))
+    known = _grammar().lesson_names()
+    names = {lesson: known[lesson] for lesson in lessons if lesson in known}
     deepl = current_app.config.get("DEEPL")
     titles = {
         lesson: lesson.split(": ", 1)[1]
-        for lesson in dict.fromkeys(lessons)
-        if lesson and lesson.startswith("Lekcja ") and ": " in lesson
+        for lesson in lessons
+        if lesson and lesson not in names and lesson.startswith("Lekcja ") and ": " in lesson
     }
     if deepl is None or not titles:
-        return {}
+        return names
     try:
         polish = deepl.translate_many(
-            list(titles.values()), source_lang="EN",
+            list(titles.values()), source_lang="EN", glossary=GRAMMAR_GLOSSARY,
             context="Titles of lessons in a Japanese grammar course. Short, natural Polish titles.",
         )
     except Exception:  # noqa: BLE001
-        return {}
-    return {lesson: f"{lesson.split(': ', 1)[0]}: {pl}" for lesson, pl in zip(titles, polish)}
+        return names
+    names.update({lesson: f"{lesson.split(': ', 1)[0]}: {pl}" for lesson, pl in zip(titles, polish)})
+    return names

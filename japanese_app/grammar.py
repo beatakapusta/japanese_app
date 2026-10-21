@@ -39,6 +39,8 @@ from .furigana import has_japanese
 from .romaji import kana_variants, to_hiragana
 
 IMPORTED_SUBDIR = "imported"
+# Polskie nazwy lekcji Bunpro poprawione ręcznie: {"Lekcja 16: ...": "Lekcja 16: ..."}.
+LESSON_NAMES_FILE = "lekcje.json"
 _PATTERN_NOISE_RE = re.compile(r"[~〜～\s]")
 _VARIANT_SPLIT_RE = re.compile(r"[/・,、\s\[\]［］+]+")  # "Verb[て]" -> Verb, て
 _VARIANT_NOISE_RE = re.compile(r"[~〜～]|\(.*?\)|（.*?）")
@@ -57,7 +59,30 @@ GRAMMAR_TERMS_PL = {
     "volitional": "wolicjonalna", "Questions": "pytania", "Subject": "podmiot",
     "Frequency": "częstotliwość", "Have": "mieć", "Wear": "nosić", "Time": "czas",
     "Price": "cena", "Cost": "koszt", "counter": "klasyfikator", "Interjection": "wykrzyknik",
-    "Filler": "wypełniacz", "Casual": "potocznie",
+    "Filler": "wypełniacz", "Casual": "potocznie", "stem": "rdzeń", "Counter": "Klasyfikator",
+    "Antonym": "antonim", "Time-Related Expression": "Określenie czasu",
+    "Time Expression": "Określenie czasu", "Timeframe": "Okres", "Number of Times": "Liczba razy",
+    "Demonstrative noun": "Zaimek wskazujący", "Non-Past": "nieprzeszły", "Quotation": "Cytat",
+    "Giver": "Dający", "Recipient": "Odbiorca", "Object": "Dopełnienie", "Place": "Miejsce",
+    # nazwy miejsc w schematach struktur: "(Situation) Zdanie。そこで + (Solution) Zdanie"
+    "Negative Situation": "sytuacja negatywna", "Negative Result": "negatywny skutek",
+    "Unexpected Result": "nieoczekiwany skutek", "Past Tense": "czas przeszły",
+    "Desired Outcome": "pożądany skutek", "New Topic": "nowy temat",
+    "Preferred Choice": "to, co lepsze", "Chinese Origin": "pochodzenie chińskie",
+    "Western Origin": "pochodzenie zachodnie", "Additional Information": "dodatkowa informacja",
+    "Starting Point": "Punkt początkowy", "Ending Point": "Punkt końcowy",
+    "Sentence topic": "Temat zdania", "Set Expressions": "Stałe wyrażenia",
+    "Negative Forms": "Formy przeczące", "WH-Word": "Słowo pytające",
+    "Situation": "sytuacja", "Result": "skutek", "Outcome": "skutek", "Task": "zadanie",
+    "Target": "adresat", "Question": "pytanie", "Cause": "przyczyna", "Option": "Opcja",
+    "Method": "sposób", "Action": "czynność", "Quote": "Cytat", "Season": "pora roku",
+    "Exception": "Wyjątek", "Expectation": "oczekiwanie", "Definition": "definicja",
+    "Solution": "rozwiązanie", "Summary": "podsumowanie", "Chapter": "rozdział",
+    "Section": "sekcja", "Comment": "komentarz", "Suggestion": "Propozycja", "Pronoun": "Zaimek",
+    "Transitive": "przechodni", "Intransitive": "nieprzechodni", "Conjugations": "Odmiana",
+    "Category": "kategoria", "Sentence": "Zdanie", "Demonstrative": "Wskazujący",
+    "Tentative": "Przypuszczenie", "Degree": "stopień", "causative": "kauzatyw",
+    "possession": "(przynależność)", "Topic": "temat", "Pronounced": "czyt.",
 }
 _GRAMMAR_TERMS_RE = re.compile(
     r"(?<![A-Za-z])(" + "|".join(sorted(map(re.escape, GRAMMAR_TERMS_PL), key=len, reverse=True))
@@ -67,6 +92,52 @@ _GRAMMAR_TERMS_RE = re.compile(
 
 def polish_grammar_terms(text: str) -> str:
     return _GRAMMAR_TERMS_RE.sub(lambda m: GRAMMAR_TERMS_PL[m.group(1)], text)
+
+
+# Stałe nagłówki i przypisy w strukturach Bunpro ("Examples:", "(*) The same verb has to
+# be repeated") - powtarzają się w dziesiątkach punktów, więc tłumaczymy je słownikiem.
+STRUCTURE_PHRASES_PL = {
+    "Examples": "Przykłady",
+    "More common patterns": "Częstsze konstrukcje",
+    "Less common patterns": "Rzadsze konstrukcje",
+    "Most common pattern": "Najczęstsza konstrukcja",
+    "More common pairings": "Częstsze połączenia",
+    "Less common pairings": "Rzadsze połączenia",
+    "Set expression": "Stałe wyrażenie",
+    "Less formal": "Mniej formalnie",
+    "Levels of politeness": "Stopnie grzeczności",
+    "Wishing for others": "Życzenie dla innych",
+    "Wishing for oneself": "Życzenie dla siebie",
+    "Used with a limited set of expressions": "Tylko w niektórych wyrażeniach",
+    "Common": "Często",
+    "Uncommon/sometimes used in literary language": "Rzadko, czasem w języku literackim",
+    "Generally not used in modern language": "Raczej nieużywane we współczesnym języku",
+    "which is generally limited to": "zwykle tylko w wyrażeniach",
+    "The same verb has to be repeated": "Ten sam czasownik musi się powtórzyć",
+    "The same Czasownik has to be repeated": "Ten sam czasownik musi się powtórzyć",
+    "The same Przymiotnik, Czasownik or Rzeczownik has to be repeated":
+        "Ten sam przymiotnik, czasownik lub rzeczownik musi się powtórzyć",
+    "The same Przymiotnik, Czasownik, or Rzeczownik": "Ten sam przymiotnik, czasownik lub rzeczownik",
+    "Mostly found in literary/written language": "Głównie w języku pisanym i literackim",
+    "Mostly found in spoken language": "Głównie w języku mówionym",
+    "Less common": "rzadziej",
+    "Exceptions": "Wyjątki",
+    "(Polite)": "(forma grzeczna)",
+    "(Reason)": "(Powód)",
+    "Reason for": "Powód",
+    "Politeness Levels": "Stopnie grzeczności",
+    "(previously mentioned noun)": "(wcześniej wspomniany rzeczownik)",
+}
+_STRUCTURE_PHRASES_RE = re.compile(
+    r"(?<![A-Za-z])(" + "|".join(sorted(map(re.escape, STRUCTURE_PHRASES_PL), key=len, reverse=True))
+    + r")(?![A-Za-z])"
+)
+
+
+def polish_structure(text: str) -> str:
+    """Struktura punktu po polsku: najpierw stałe zwroty, potem nazwy części mowy."""
+    text = _STRUCTURE_PHRASES_RE.sub(lambda m: STRUCTURE_PHRASES_PL[m.group(1)], text)
+    return polish_grammar_terms(text)
 
 
 # Ranking wyników wyszukiwania: im mniejszy, tym wyżej.
@@ -191,6 +262,14 @@ class GrammarService:
                 points.append(p)
         self._cache[level] = points
         return points
+
+    def lesson_names(self) -> dict[str, str]:
+        """Nazwy lekcji po polsku z data/grammar/imported/lekcje.json (pusty słownik bez pliku)."""
+        try:
+            raw = json.loads((self._dir / IMPORTED_SUBDIR / LESSON_NAMES_FILE).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return {}
+        return raw if isinstance(raw, dict) else {}
 
     def by_level(self, level: str) -> list[GrammarPoint]:
         return self._load_level(level)

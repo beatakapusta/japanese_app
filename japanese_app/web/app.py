@@ -8,7 +8,7 @@ from pathlib import Path
 from flask import Flask
 
 from ..config import DATA_DIR, JLPT_LEVELS, load_config
-from ..grammar import GrammarService, polish_grammar_terms
+from ..grammar import GrammarService, polish_grammar_terms, polish_structure
 from ..grammar_runner import GrammarRunner
 from ..jobs import STATUS_LABELS as JOB_STATUS_LABELS
 from ..jisho import JishoClient
@@ -79,6 +79,7 @@ def create_app(data_dir: Path = DATA_DIR) -> Flask:
     app.add_template_filter(plural_pl, "plural")
     app.add_template_filter(number_pl, "pl_num")
     app.add_template_filter(polish_grammar_terms, "pl_terms")
+    app.add_template_filter(polish_structure, "pl_structure")
 
     register_routes(app)
     return app

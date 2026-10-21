@@ -31,9 +31,9 @@ from urllib.parse import quote
 import requests
 
 from .config import JLPT_LEVELS
-from .grammar import CLOZE_BLANK, IMPORTED_SUBDIR, GrammarPoint, polish_grammar_terms
+from .grammar import CLOZE_BLANK, IMPORTED_SUBDIR, GrammarPoint, polish_structure
 from .throttle import Throttle
-from .translator.deepl_client import DeepLClient
+from .translator.deepl_client import DeepLClient, Glossary
 
 log = logging.getLogger(__name__)
 
@@ -47,6 +47,43 @@ BUNPRO_LEVELS = {f"JLPT{n}": f"N{n}" for n in range(1, 6)}
 MAX_EXAMPLES = 8
 MAX_NEAR_MISSES = 6
 MAX_EXPLANATION_CHARS = 3000
+
+# Terminy, które DeepL tłumaczył niekonsekwentnie (topic raz "temat", raz "podmiot";
+# particle -> "cząstka"). Glosariusz DeepL stosuje je zawsze, z odmianą.
+GRAMMAR_GLOSSARY = Glossary.from_dict("grammar", {
+    "topic": "temat",
+    "topic marker": "wskaźnik tematu",
+    "subject": "podmiot",
+    "subject marker": "wskaźnik podmiotu",
+    "direct object": "dopełnienie bliższe",
+    "particle": "partykuła",
+    "particles": "partykuły",
+    "sentence-ending particle": "partykuła kończąca zdanie",
+    "auxiliary verb": "czasownik posiłkowy",
+    "conjugation": "odmiana",
+    "casual form": "forma potoczna",
+    "polite form": "forma grzeczna",
+    "dictionary form": "forma słownikowa",
+    "negative form": "forma przecząca",
+    "past form": "forma przeszła",
+    "te-form": "forma て",
+    "て-form": "forma て",
+    "volitional form": "forma wolicjonalna",
+    "potential form": "forma potencjalna",
+    "causative form": "forma kauzatywna",
+    "passive form": "strona bierna",
+    "imperative form": "tryb rozkazujący",
+    "conditional form": "forma warunkowa",
+    "stem": "rdzeń",
+    "い-Adjective": "przymiotnik い",
+    "な-Adjective": "przymiotnik な",
+    "る-Verb": "czasownik る",
+    "う-Verb": "czasownik う",
+    "counter": "klasyfikator",
+    "nuance": "niuans",
+    "predicate": "orzeczenie",
+    "nominalizer": "nominalizator",
+})
 
 GRAMMAR_TRANSLATION_CONTEXT = (
     "You translate short English glosses of Japanese grammar (JLPT) to Polish for a textbook. "
@@ -70,8 +107,47 @@ EXPLANATION_CONTEXT = (
 EXAMPLE_CONTEXT = (
     "English translations of Japanese example sentences from a grammar textbook. "
     "Translate each to natural, short Polish with diacritics (ą ę ł ó ś ć ń ż ź). "
-    "Keep any Japanese unchanged."
+    "Keep any Japanese unchanged. Follow the meaning of the Japanese original "
+    "(given below) when the English is ambiguous. "
+    "A sentence starting with 'To ...' is a dictionary-form gloss: translate it as a Polish "
+    "infinitive (To go to the station → Iść na stację), never with 'Aby'. "
+    "Keep teaching notes in brackets, e.g. (as the topic of this sentence) → "
+    "(jako temat tego zdania); do not add words that are not in the sentence."
 )
+
+STRUCTURE_CONTEXT = (
+    "Lines from the structure table of a Japanese grammar point (how to build the pattern). "
+    "Translate the English to concise Polish with diacritics. Keep Japanese, brackets ［］, "
+    "markers like (1) (*) and the + signs unchanged."
+)
+
+# Słowa, po których poznajemy, że linijka struktury jest (jeszcze) po angielsku.
+_ENGLISH_LINE_RE = re.compile(
+    r"\b(the|and|of|is|are|has|have|be|with|for|can|used|only|same|more|less|common|"
+    r"pattern|patterns|expression|related|which|where|when|not|or|it|this|that|by|as|than|"
+    r"sooner|later|better|worse|could|you|very|toward|regard|contrast|reason|some|every|"
+    r"each|per|going|back|forth|rising|falling|whether|even|if|no|matter|however|polite|casual|"
+    r"like|limited|place|near|speaker|listener|form|note|mentioned|intend|intention|giver|"
+    r"recipient|object|column|chart|ends|omitted|language|consider|grammatical|levels|"
+    r"help|want|extremely|taking|look|turns|struggling|between)\b",
+    re.I,
+)
+_LATIN_WORD_RE = re.compile(r"[A-Za-z']{3,}")
+
+
+# Słowa takie same po polsku i angielsku - nie są "resztkami" angielskiego.
+_SAME_IN_POLISH = {"problem", "model", "trend", "test", "ichidan", "godan", "kanji", "kana"}
+
+
+def english_leftovers(source_en: str, translated: str) -> list[str]:
+    """Angielskie słowa ze źródła, które DeepL zostawił bez tłumaczenia ("Will/Does/Do (nie)")."""
+    source = {w.lower() for w in _LATIN_WORD_RE.findall(source_en)} - _SAME_IN_POLISH
+    return [w for w in _LATIN_WORD_RE.findall(translated) if w.lower() in source]
+
+
+def english_lines(text: str) -> list[str]:
+    """Linijki struktury, w których zostało coś po angielsku."""
+    return [line for line in text.splitlines() if _ENGLISH_LINE_RE.search(line)]
 
 SPEAKER_HINTS = {
     "female": "When the speaker talks about themselves (I, me), use feminine Polish forms "
@@ -216,7 +292,7 @@ def _parse_detail(props: dict) -> tuple[str, str, list[dict]]:
         structure = f"Potocznie:\n{casual}\n\nGrzecznie:\n{polite}"
     else:
         structure = casual or polite
-    structure = polish_grammar_terms(structure)
+    structure = polish_structure(structure)
 
     paragraphs: list[str] = []
     nuance = _html_to_text(reviewable.get("nuance_translation", ""))
@@ -300,20 +376,54 @@ class BunproImporter:
             return
         point.structure, point.explanation_en, point.examples = _parse_detail(props)
 
-    def translate_meanings(self, points: list[BunproPoint]) -> None:
-        """Tłumaczy krótkie znaczenie każdego punktu na polski (DeepL z kontekstem)."""
+    def translate_meanings(self, points: list[BunproPoint]) -> list[BunproPoint]:
+        """Tłumaczy krótkie znaczenie każdego punktu na polski (DeepL z kontekstem).
+
+        Krótkie hasła typu "Will/Does/Do (not)" DeepL potrafi zostawić po angielsku -
+        wtedy próbujemy drugi raz z objaśnieniem i przykładem w kontekście. Zwraca
+        punkty, w których angielski i tak został (do ręcznej poprawki).
+        """
         deepl = self._require_deepl()
         todo = [p for p in points if p.english_meaning and not p.polish_meaning]
         log.info("DeepL: tłumaczę %d krótkich opisów gramatyki", len(todo))
+        leftovers: list[BunproPoint] = []
         for p in todo:
             ctx = (
                 f"{GRAMMAR_TRANSLATION_CONTEXT} "
                 f"Grammar pattern (Japanese, do not translate): «{p.japanese}». "
                 f"JLPT level: {p.level}."
             )
-            p.polish_meaning = deepl.translate_one(
-                p.english_meaning, source_lang="EN", context=ctx
+            polish = deepl.translate_one(
+                p.english_meaning, source_lang="EN", context=ctx, glossary=GRAMMAR_GLOSSARY
             ).strip()
+            missed = english_leftovers(p.english_meaning, polish)
+            if missed:
+                polish = deepl.translate_one(
+                    p.english_meaning, source_lang="EN", glossary=GRAMMAR_GLOSSARY,
+                    context=f"{ctx} {_meaning_hints(p, missed)}",
+                ).strip()
+                if english_leftovers(p.english_meaning, polish):
+                    leftovers.append(p)
+            p.polish_meaning = polish
+        if leftovers:
+            log.warning(
+                "DeepL zostawił angielski w %d znaczeniach - popraw je ręcznie w data/grammar/imported: %s",
+                len(leftovers), ", ".join(p.japanese for p in leftovers),
+            )
+        return leftovers
+
+    def translate_structures(self, points: list[BunproPoint]) -> None:
+        """Tłumaczy angielskie linijki struktur (przypisy, nagłówki spoza słownika)."""
+        deepl = self._require_deepl()
+        for p in points:
+            lines = list(dict.fromkeys(english_lines(p.structure)))
+            if not lines:
+                continue
+            polish = deepl.translate_many(
+                lines, source_lang="EN", context=STRUCTURE_CONTEXT, glossary=GRAMMAR_GLOSSARY
+            )
+            mapping = dict(zip(lines, (t.strip() for t in polish)))
+            p.structure = "\n".join(mapping.get(line, line) for line in p.structure.splitlines())
 
 
 def translate_for_view(
@@ -330,15 +440,25 @@ def translate_for_view(
     explanation = point.explanation
     if not explanation and point.explanation_en:
         explanation = deepl.translate_one(
-            point.explanation_en, source_lang="EN", context=EXPLANATION_CONTEXT
+            point.explanation_en, source_lang="EN", context=EXPLANATION_CONTEXT,
+            glossary=GRAMMAR_GLOSSARY,
         ).strip()
 
     translations = [ex.pl for ex in point.examples]
     missing = [i for i, ex in enumerate(point.examples) if not ex.pl and ex.en]
     if missing:
-        context = f"{EXAMPLE_CONTEXT} {SPEAKER_HINTS.get(speaker_gender, SPEAKER_HINTS['female'])}"
+        # Japońskie oryginały w kontekście (DeepL za nie nie liczy) - rozstrzygają
+        # dwuznaczności angielskiego (座る on/at the desk -> "na biurku").
+        originals = " ".join(
+            f"{n}. {point.examples[i].jp.split(chr(10))[0]}" for n, i in enumerate(missing, 1)
+        )
+        context = (
+            f"{EXAMPLE_CONTEXT} {SPEAKER_HINTS.get(speaker_gender, SPEAKER_HINTS['female'])} "
+            f"Grammar point: {point.display_pattern}. Japanese originals, in order: {originals}"
+        )
         polish = deepl.translate_many(
-            [point.examples[i].en for i in missing], source_lang="EN", context=context
+            [point.examples[i].en for i in missing], source_lang="EN", context=context,
+            glossary=GRAMMAR_GLOSSARY,
         )
         for i, text in zip(missing, polish):
             translations[i] = text.strip()
@@ -365,9 +485,6 @@ def collect_points(
         points = [p for lvl in levels for p in by_level.get(lvl, [])[:limit]]
         log.info("Po limicie %d/poziom: %d", limit, len(points))
 
-    if translate and points:
-        importer.translate_meanings(points)
-
     if details:
         log.info("Pobieram szczegóły dla %d punktów (~1s/req)...", len(points))
         for idx, p in enumerate(points, 1):
@@ -375,7 +492,24 @@ def collect_points(
             if idx % 25 == 0:
                 log.info("  szczegóły: %d/%d", idx, len(points))
 
+    # Po szczegółach - ponowna próba tłumaczenia znaczenia korzysta z objaśnienia i przykładów.
+    if translate and points:
+        importer.translate_meanings(points)
+        if details:
+            importer.translate_structures(points)
+
     return points
+
+
+def _meaning_hints(point: BunproPoint, missed: list[str]) -> str:
+    """Dodatkowy kontekst do ponownego tłumaczenia znaczenia: objaśnienie i przykład."""
+    parts = [f"Translate every English word, including: {', '.join(dict.fromkeys(missed))}."]
+    if point.explanation_en:
+        parts.append(f"What the pattern means: {point.explanation_en.split(chr(10))[0][:400]}")
+    if point.examples:
+        ex = point.examples[0]
+        parts.append(f"Example: {ex.get('jp', '').split(chr(10))[0]} = {ex.get('en', '')}")
+    return " ".join(parts)
 
 
 def merge_into_grammar_files(

@@ -12,12 +12,20 @@ Pozwala przekazać dodatkowy kontekst, który wpływa na tłumaczenie ale NIE je
 tłumaczony - idealne dla pojedynczych słów typu "Big" -> bez kontekstu DeepL
 nie wie czy chodzi o przymiotnik czy rzeczownik, a z kontekstem że to japoński
 i-przymiotnik daje dużo lepsze wyniki.
+
+Glosariusz (`Glossary`) wymusza stałe tłumaczenie terminów (np. topic -> temat,
+particle -> partykuła) - kontekst to tylko wskazówka, glosariusz DeepL stosuje zawsze.
+Tworzymy go w DeepL raz; jego ID trzymamy w pliku obok cache. Zmiana haseł = nowy
+glosariusz (stary jest usuwany) i nowe wpisy cache.
 """
 from __future__ import annotations
 
+import json
+import logging
 import random
 import threading
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
 
@@ -25,6 +33,8 @@ import requests
 
 from ..config import Config
 from .cache import JsonCache, hash_key
+
+log = logging.getLogger(__name__)
 
 NON_TRANSLATABLE_TAGS = ("ja", "reading")
 SPLITTING_TAGS = ("radical", "kanji", "vocabulary", "meaning", "reading", "ja")
@@ -43,6 +53,26 @@ class DeepLQuotaExceeded(DeepLError):
     """Limit znaków konta DeepL wyczerpany - nie ma sensu próbować dalej."""
 
 
+@dataclass(frozen=True)
+class Glossary:
+    """Stałe tłumaczenia terminów: {angielski termin: polski odpowiednik}."""
+
+    name: str
+    entries: tuple[tuple[str, str], ...]
+    source_lang: str = "EN"
+
+    @classmethod
+    def from_dict(cls, name: str, entries: dict[str, str], source_lang: str = "EN") -> "Glossary":
+        return cls(name, tuple(sorted(entries.items())), source_lang)
+
+    @property
+    def fingerprint(self) -> str:
+        return hash_key(self.source_lang, self.tsv())[:16]
+
+    def tsv(self) -> str:
+        return "\n".join(f"{k}\t{v}" for k, v in self.entries)
+
+
 class DeepLClient:
     def __init__(
         self,
@@ -51,6 +81,7 @@ class DeepLClient:
         target_lang: str,
         cache: JsonCache,
         formality: str | None = None,
+        glossary_path: Path | None = None,
     ):
         self._session = requests.Session()
         self._session.headers.update(
@@ -68,6 +99,12 @@ class DeepLClient:
         # zapytań", czekają wszyscy, zamiast dalej go zasypywać.
         self._cooldown_lock = threading.Lock()
         self._cooldown_until = 0.0
+        # Glosariusze: {nazwa: {"id", "fingerprint", "target_lang"}} - w pliku, żeby nie
+        # tworzyć ich przy każdym starcie. Nazw, których DeepL nie przyjął, już nie próbujemy.
+        self._glossary_path = glossary_path
+        self._glossary_lock = threading.Lock()
+        self._glossaries: dict[str, dict] = self._load_glossaries()
+        self._glossary_failed: set[str] = set()
 
     def _cache_key(
         self,
@@ -76,15 +113,19 @@ class DeepLClient:
         tag_handling: str | None,
         context: str | None,
         target_lang: str,
+        glossary_fp: str = "",
     ) -> str:
-        return hash_key(
+        parts = [
             target_lang,
             source_lang or "",
             tag_handling or "",
             context or "",
             self._formality_for(target_lang) or "",
             text,
-        )
+        ]
+        if glossary_fp:  # bez glosariusza klucze jak dawniej - stary cache dalej działa
+            parts.append(f"glossary:{glossary_fp}")
+        return hash_key(*parts)
 
     def _formality_for(self, target_lang: str) -> str | None:
         """Formalność z .env dotyczy języka docelowego aplikacji (dla EN DeepL jej nie przyjmuje)."""
@@ -97,22 +138,28 @@ class DeepLClient:
         tag_handling: str | None = None,
         context: str | None = None,
         target_lang: str | None = None,
+        glossary: Glossary | None = None,
     ) -> list[str]:
         """Tłumaczy listę tekstów zachowując kolejność.
 
         Wykorzystuje cache - tłumaczy tylko teksty, których jeszcze nie ma.
         Łączy do 50 zapytań w jednym wywołaniu DeepL. `target_lang` domyślnie z .env;
-        `source_lang=None` = DeepL sam rozpoznaje język.
+        `source_lang=None` = DeepL sam rozpoznaje język. `glossary` - stałe terminy
+        (gdy DeepL go nie przyjmie, tłumaczymy bez niego).
         """
         target_lang = target_lang or self._target_lang
         results: list[str | None] = [None] * len(texts)
         to_translate: list[tuple[int, str]] = []
+        glossary_id = glossary_fp = ""
+        if glossary and source_lang and source_lang.upper() == glossary.source_lang.upper():
+            glossary_id = self._glossary_id(glossary, target_lang) or ""
+            glossary_fp = glossary.fingerprint if glossary_id else ""
 
         for i, text in enumerate(texts):
             if not text or not text.strip():
                 results[i] = text
                 continue
-            ck = self._cache_key(text, source_lang, tag_handling, context, target_lang)
+            ck = self._cache_key(text, source_lang, tag_handling, context, target_lang, glossary_fp)
             cached = self._cache.get(ck)
             if cached is not None:
                 results[i] = cached
@@ -127,11 +174,14 @@ class DeepLClient:
                 tag_handling=tag_handling,
                 context=context,
                 target_lang=target_lang,
+                glossary_id=glossary_id,
             )
             for (orig_idx, orig_text), out in zip(chunk, translated):
                 results[orig_idx] = out
                 self._cache.set(
-                    self._cache_key(orig_text, source_lang, tag_handling, context, target_lang),
+                    self._cache_key(
+                        orig_text, source_lang, tag_handling, context, target_lang, glossary_fp
+                    ),
                     out,
                 )
             self._cache.flush_if_due()
@@ -149,6 +199,7 @@ class DeepLClient:
         tag_handling: str | None = None,
         context: str | None = None,
         target_lang: str | None = None,
+        glossary: Glossary | None = None,
     ) -> str:
         return self.translate_many(
             [text],
@@ -156,7 +207,65 @@ class DeepLClient:
             tag_handling=tag_handling,
             context=context,
             target_lang=target_lang,
+            glossary=glossary,
         )[0]
+
+    # --- glosariusze ---
+
+    def _glossary_id(self, glossary: Glossary, target_lang: str) -> str | None:
+        """ID glosariusza w DeepL - z pliku albo tworzony teraz. None, gdy DeepL go nie przyjął."""
+        with self._glossary_lock:
+            saved = self._glossaries.get(glossary.name)
+            if (saved and saved.get("fingerprint") == glossary.fingerprint
+                    and saved.get("target_lang") == target_lang):
+                return saved["id"]
+            if glossary.name in self._glossary_failed:
+                return None
+            try:
+                resp = self._session.post(
+                    f"{self._base_url}/glossaries",
+                    data={
+                        "name": f"japanese_app {glossary.name}",
+                        "source_lang": glossary.source_lang.lower(),
+                        "target_lang": target_lang.split("-")[0].lower(),
+                        "entries": glossary.tsv(),
+                        "entries_format": "tsv",
+                    },
+                    timeout=60,
+                )
+                if resp.status_code >= 400:
+                    raise DeepLError(f"{resp.status_code}: {resp.text[:200]}")
+                new_id = resp.json()["glossary_id"]
+            except (requests.RequestException, DeepLError, KeyError, ValueError) as exc:
+                log.warning("DeepL: nie udało się utworzyć glosariusza %s (%s) - tłumaczę bez niego.",
+                            glossary.name, exc)
+                self._glossary_failed.add(glossary.name)
+                return None
+            if saved:  # stara wersja haseł - sprzątamy, liczba glosariuszy na koncie jest ograniczona
+                try:
+                    self._session.delete(f"{self._base_url}/glossaries/{saved['id']}", timeout=30)
+                except requests.RequestException:
+                    pass
+            self._glossaries[glossary.name] = {
+                "id": new_id, "fingerprint": glossary.fingerprint, "target_lang": target_lang,
+            }
+            self._save_glossaries()
+            log.info("DeepL: utworzono glosariusz %s (%d haseł).", glossary.name, len(glossary.entries))
+            return new_id
+
+    def _load_glossaries(self) -> dict[str, dict]:
+        if not self._glossary_path:
+            return {}
+        try:
+            return json.loads(self._glossary_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def _save_glossaries(self) -> None:
+        if not self._glossary_path:
+            return
+        self._glossary_path.parent.mkdir(parents=True, exist_ok=True)
+        self._glossary_path.write_text(json.dumps(self._glossaries, indent=2), encoding="utf-8")
 
     def _call_api(
         self,
@@ -165,6 +274,7 @@ class DeepLClient:
         tag_handling: str | None,
         context: str | None,
         target_lang: str,
+        glossary_id: str = "",
     ) -> list[str]:
         data: list[tuple[str, str]] = [("target_lang", target_lang)]
         if source_lang:
@@ -176,6 +286,8 @@ class DeepLClient:
                 data.append(("splitting_tags", ",".join(SPLITTING_TAGS)))
         if context:
             data.append(("context", context))
+        if glossary_id:
+            data.append(("glossary_id", glossary_id))
         formality = self._formality_for(target_lang)
         if formality:
             data.append(("formality", formality))
@@ -258,4 +370,5 @@ def build_deepl(cfg: Config, cache_path: Path) -> DeepLClient | None:
         target_lang=cfg.target_lang,
         cache=JsonCache(cache_path),
         formality=cfg.deepl_formality or None,
+        glossary_path=cache_path.with_name("deepl_glossaries.json"),
     )

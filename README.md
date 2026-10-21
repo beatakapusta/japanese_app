@@ -242,6 +242,20 @@ python import_grammar.py --details                                        # wszy
   Objasnienia i zdania tlumacza sie przy pierwszym otwarciu punktu i zostaja
   w cache - placisz tylko za to, co czytasz. Zdania w 1. osobie DeepL tlumaczy
   w formie zenskiej (`TRANSLATION_SPEAKER_GENDER=female`, mozna zmienic na `male`).
+- **Jakosc tlumaczen:**
+  - Tlumaczenia gramatyki ida przez glosariusz DeepL (`GRAMMAR_GLOSSARY` w
+    `grammar_importer.py`): topic -> temat, subject -> podmiot, particle -> partykula itd.
+    Glosariusz tworzy sie w DeepL sam przy pierwszym tlumaczeniu, a jego ID zapisuje sie
+    w `data/cache/deepl_glossaries.json`. Gdy DeepL go nie przyjmie, tlumaczenie idzie
+    bez niego (ostrzezenie w logu).
+  - Zdania przykladowe ida do DeepL razem z japonskim oryginalem jako kontekstem.
+  - Znaczenia, w ktorych DeepL zostawil angielski, importer tlumaczy drugi raz
+    (z objasnieniem w kontekscie), a te, ktore dalej sa po angielsku, wypisuje w logu
+    do recznej poprawki.
+  - Angielskie linijki struktur tlumaczy przy imporcie z `--details`. Stale naglowki
+    ("Examples:", "More common patterns:") tlumaczy slownik przy wyswietlaniu.
+  - Recznie poprawione nazwy lekcji mozna trzymac w `data/grammar/imported/lekcje.json`
+    (`{"Lekcja 16: ...": "Lekcja 16: ..."}`) - maja pierwszenstwo przed DeepL.
 
 ## Translator – jak dziala
 
