@@ -1,6 +1,8 @@
 """Wszystkie HTTP routy aplikacji."""
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from flask import (
     Flask,
     abort,
@@ -10,17 +12,26 @@ from flask import (
     redirect,
     render_template,
     request,
+    send_file,
     session,
     url_for,
 )
 
 from ..config import JLPT_LEVELS
+from ..exam import EXAM_COUNTS, GENERATED_ONLY_N5, SECTIONS, SHORT_COUNT, ExamStore, build_exam
+from ..jlptsuccess import ATTRIBUTION as JLPTSUCCESS_ATTRIBUTION
+from ..official_jlpt import BOOKLETS, SOURCE_PAGE, VOLUMES, OfficialWorkbooks, Workbook, parts, score
+from ..official_jlpt import LEVELS as OFFICIAL_LEVELS
+from ..jlptsuccess import JlptSuccess, JlptSuccessUnavailable
 from ..furigana import has_japanese
 from ..grammar import TIER_EXACT, TIER_MEANING, TIER_PATTERN, GrammarService
-from ..grammar_importer import GRAMMAR_GLOSSARY, translate_for_view
+from ..grammar_importer import EXAMPLE_CONTEXT, GRAMMAR_GLOSSARY, SPEAKER_HINTS, translate_for_view
 from ..grammar_runner import GrammarRunner
 from ..jisho import JishoClient, polish_jisho_search_entries, polish_kanjiapi_meanings
 from ..kanji import KanjiService
+from ..lookups import LookupResolver
+from ..openjlpt import ATTRIBUTION as OPENJLPT_ATTRIBUTION
+from ..openjlpt import OpenJlpt, OpenJlptUnavailable
 from ..progress.collector import SnapshotCollector
 from ..progress.dashboard import build_dashboard
 from ..recommend import (
@@ -64,6 +75,14 @@ def _wk() -> WaniKaniProgress:
 
 def _srs() -> GrammarSrs:
     return current_app.config["SRS"]
+
+
+def _exams() -> ExamStore:
+    return current_app.config["EXAMS"]
+
+
+def _lookups() -> LookupResolver:
+    return current_app.config["LOOKUPS"]
 
 
 def _snapshots() -> SnapshotCollector:
@@ -121,6 +140,7 @@ def register_routes(app: Flask) -> None:
         kanji_by_level = {lvl: _kanji().list_for_level(lvl) for lvl in JLPT_LEVELS}
         return render_template(
             "index.html",
+            lookups=_lookups().store.recent(50),
             grammar_stats=grammar_stats,
             kanji_counts={lvl: len(k) for lvl, k in kanji_by_level.items()},
             kanji_summaries={lvl: _wk().summary(k) for lvl, k in kanji_by_level.items()},
@@ -386,6 +406,29 @@ def register_routes(app: Flask) -> None:
             return jsonify({"error": "not_found"}), 404
         return jsonify(job.public_state())
 
+    # --- sprawdzone znaki ---
+
+    @app.route("/api/sprawdzone", methods=["POST"])
+    def lookup_record():
+        """Kliknięte kanji (kind=kanji - zwraca czytania i znaczenie) albo czytanie słowa (kind=word)."""
+        data = request.get_json(silent=True) or {}
+        text, kind = str(data.get("text", "")), str(data.get("kind", ""))
+        lookups = _lookups()
+        if not lookups.store.record(text, kind, str(data.get("reading", ""))):
+            return jsonify({"error": "not_kanji"}), 400
+        if kind == "kanji":
+            try:
+                return jsonify(lookups.kanji_info(text))
+            except Exception:  # noqa: BLE001 - bez sieci okienko pokaże tylko znak
+                return jsonify({"text": text, "on": [], "kun": [], "meaning": ""})
+        lookups.resolve_async(text)
+        return jsonify({"ok": True})
+
+    @app.route("/sprawdzone/usun", methods=["POST"])
+    def lookup_remove():
+        _lookups().store.remove(request.form.get("text", ""))
+        return redirect(_safe_next())
+
     @app.route("/wanikani/refresh", methods=["POST"])
     def wanikani_refresh():
         if _wk().refresh_async():
@@ -419,6 +462,154 @@ def register_routes(app: Flask) -> None:
     @app.route("/api/postep/status")
     def progress_status_api():
         return jsonify({"running": _snapshots().running, "error": _snapshots().error})
+
+    # --- testy JLPT ---
+
+    @app.route("/testy", methods=["GET", "POST"])
+    def exams():
+        if request.method == "POST":
+            level = request.form.get("level", "")
+            if level not in JLPT_LEVELS:
+                abort(400)
+            full = request.form.get("tryb") == "egzamin"
+            counts = {
+                key: (EXAM_COUNTS[level][key] if full else SHORT_COUNT)
+                for key in request.form.getlist("sekcje")
+                if key in SECTIONS and EXAM_COUNTS[level][key]
+            }
+            if not counts:
+                flash("Zaznacz przynajmniej jeden rodzaj zadań.", "error")
+                return redirect(url_for("exams", level=level))
+            data: OpenJlpt = current_app.config["OPENJLPT"]
+            texts: JlptSuccess = current_app.config["JLPTSUCCESS"]
+            try:
+                questions = build_exam(level, counts, data, _grammar(), _wk(),
+                                       blocked=_exams().reported(), texts=texts)
+            except (OpenJlptUnavailable, JlptSuccessUnavailable) as exc:
+                flash(f"{exc}. Bez internetu zrobisz test z samej gramatyki.", "error")
+                return redirect(url_for("exams", level=level))
+            if not questions:
+                flash("Nie udało się ułożyć pytań dla tego wyboru - spróbuj innych rodzajów zadań.", "error")
+                return redirect(url_for("exams", level=level))
+            return redirect(url_for("exam_take", exam_id=_exams().create(level, questions)))
+
+        plan = _plan()
+        level = request.args.get("level") or (plan.level if plan else "") or JLPT_LEVELS[0]
+        if level not in JLPT_LEVELS:
+            level = JLPT_LEVELS[0]
+        return render_template(
+            "exams.html", level=level, sections=SECTIONS, exam_counts=EXAM_COUNTS,
+            short_count=SHORT_COUNT, history=_exams().history(), attribution=OPENJLPT_ATTRIBUTION,
+            n5_only=GENERATED_ONLY_N5,
+        )
+
+    @app.route("/testy/<exam_id>", methods=["GET", "POST"])
+    def exam_take(exam_id: str):
+        exam = _exams().get(exam_id) or abort(404)
+        if exam.finished:
+            return redirect(url_for("exam_result", exam_id=exam_id))
+        if request.method == "POST":
+            answers = [_choice(request.form.get(f"q{i}", "")) for i in range(len(exam.questions))]
+            _exams().finish(exam_id, answers)
+            return redirect(url_for("exam_result", exam_id=exam_id))
+        return render_template("exam_take.html", exam=exam, sections=SECTIONS,
+                               attribution=OPENJLPT_ATTRIBUTION, credits=_exam_credits(exam))
+
+    @app.route("/testy/<exam_id>/wynik")
+    def exam_result(exam_id: str):
+        exam = _exams().get(exam_id) or abort(404)
+        if not exam.finished:
+            return redirect(url_for("exam_take", exam_id=exam_id))
+        return render_template(
+            "exam_result.html", exam=exam, sections=SECTIONS, translations=_exam_translations(exam),
+            meanings=_exam_meanings(exam), passages=_exam_passages(exam), credits=_exam_credits(exam),
+            learned=_srs().learned_ids(), attribution=OPENJLPT_ATTRIBUTION,
+        )
+
+    # --- oficjalne arkusze JLPT ---
+
+    @app.route("/testy/oficjalne")
+    def official_list():
+        books: OfficialWorkbooks = current_app.config["OFFICIAL"]
+        rows = []
+        for level in OFFICIAL_LEVELS:
+            for volume in VOLUMES:
+                wb = Workbook(volume, level)
+                rows.append({"wb": wb, "ready": books.ready(wb), "downloading": books.downloading(wb),
+                             "error": books.errors.get((volume, level), "")})
+        return render_template("official_list.html", rows=rows, volumes=VOLUMES, levels=OFFICIAL_LEVELS,
+                               history=_exams().official_history(), source_page=SOURCE_PAGE)
+
+    @app.route("/testy/oficjalne/<volume>/<level>/pobierz", methods=["POST"])
+    def official_download(volume: str, level: str):
+        current_app.config["OFFICIAL"].download_async(_workbook(volume, level))
+        return redirect(url_for("official_list") + f"#{volume}-{level}")
+
+    @app.route("/api/testy/oficjalne/<volume>/<level>")
+    def official_status_api(volume: str, level: str):
+        books: OfficialWorkbooks = current_app.config["OFFICIAL"]
+        wb = _workbook(volume, level)
+        return jsonify({"ready": books.ready(wb), "downloading": books.downloading(wb),
+                        "error": books.errors.get((volume, level), "")})
+
+    @app.route("/testy/oficjalne/<volume>/<level>", methods=["GET", "POST"])
+    def official_sheet(volume: str, level: str):
+        books: OfficialWorkbooks = current_app.config["OFFICIAL"]
+        wb = _workbook(volume, level)
+        key = books.answer_key(wb) if books.ready(wb) else None
+        if key is None:
+            flash("Najpierw pobierz ten arkusz.", "error")
+            return redirect(url_for("official_list"))
+        sheet = parts(key, level)
+        if request.method == "POST":
+            answers = {f: _choice_1_4(request.form.get(f, "")) for part in sheet for f, _, _ in part.fields()}
+            try:
+                started = datetime.fromisoformat(request.form.get("started_at", ""))
+            except ValueError:
+                started = datetime.now(timezone.utc)
+            result_id = _exams().save_official(volume, level, started, answers, score(sheet, answers))
+            return redirect(url_for("official_result", result_id=result_id))
+        return render_template("official_sheet.html", wb=wb, sheet=sheet, booklets=BOOKLETS,
+                               started_at=datetime.now(timezone.utc).isoformat())
+
+    @app.route("/testy/oficjalne/wynik/<result_id>")
+    def official_result(result_id: str):
+        result = _exams().get_official(result_id) or abort(404)
+        wb = _workbook(result["volume"], result["level"])
+        key = current_app.config["OFFICIAL"].answer_key(wb)
+        return render_template("official_result.html", r=result, wb=wb,
+                               sheet=parts(key, wb.level) if key else [])
+
+    @app.route("/testy/oficjalne/<volume>/<level>/plik/<name>")
+    def official_file(volume: str, level: str, name: str):
+        path = current_app.config["OFFICIAL"].file(_workbook(volume, level), name)
+        if path is None:
+            abort(404)
+        mimetype = "audio/mpeg" if name.endswith(".mp3") else "application/pdf"
+        return send_file(path, mimetype=mimetype, conditional=True)
+
+    @app.route("/testy/nagranie/<item_id>")
+    def exam_audio(item_id: str):
+        """Nagranie do 聴解 - pobierane z JLPTSuccess przy pierwszym odsłuchu, potem z dysku."""
+        texts: JlptSuccess = current_app.config["JLPTSUCCESS"]
+        try:
+            path = texts.audio_file(item_id)
+        except JlptSuccessUnavailable:
+            abort(503)
+        if path is None:
+            abort(404)
+        return send_file(path, mimetype="audio/mpeg", conditional=True)
+
+    @app.route("/testy/<exam_id>/zglos", methods=["POST"])
+    def exam_report(exam_id: str):
+        exam = _exams().get(exam_id) or abort(404)
+        n = _parse_int(request.form.get("n", ""))
+        if n is not None and 1 <= n <= len(exam.questions):
+            key = exam.questions[n - 1].source.get("key")
+            if key:
+                _exams().report(key)
+                flash(f"Dzięki - pytanie {n} nie pojawi się już w kolejnych testach.", "info")
+        return redirect(url_for("exam_result", exam_id=exam_id) + (f"#q{n}" if n else ""))
 
     # --- powtórki gramatyki ---
 
@@ -494,6 +685,93 @@ def register_routes(app: Flask) -> None:
         gs.reload()
         flash("Gramatyka przeładowana z dysku.", "info")
         return redirect(url_for("grammar_import"))
+
+
+def _workbook(volume: str, level: str) -> Workbook:
+    if volume not in VOLUMES or level not in OFFICIAL_LEVELS:
+        abort(404)
+    return Workbook(volume, level)
+
+
+def _choice_1_4(value: str) -> int | None:
+    """Odpowiedź z karty oficjalnego arkusza (1-4, jak w kluczu); None - bez odpowiedzi."""
+    return int(value) if value in ("1", "2", "3", "4") else None
+
+
+def _choice(value: str) -> int | None:
+    """Numer wybranej odpowiedzi (0-3) z formularza testu; None - bez odpowiedzi."""
+    return int(value) if value in ("0", "1", "2", "3") else None
+
+
+def _exam_translations(exam) -> list[str]:
+    """Tłumaczenia zdań testu po polsku (DeepL z cache); bez DeepL - angielskie."""
+    texts = [q.pl or q.en for q in exam.questions]
+    deepl = current_app.config.get("DEEPL")
+    missing = [i for i, q in enumerate(exam.questions) if not q.pl and q.en]
+    if deepl is None or not missing:
+        return texts
+    originals = " ".join(f"{n}. {exam.questions[i].sentence}" for n, i in enumerate(missing, 1))
+    context = (f"{EXAMPLE_CONTEXT} {SPEAKER_HINTS.get(current_app.config['CFG'].speaker_gender, '')} "
+               f"Japanese originals (blanks shown as （　　）), in order: {originals}")
+    try:
+        polish = deepl.translate_many([exam.questions[i].en for i in missing], source_lang="EN",
+                                      context=context, glossary=GRAMMAR_GLOSSARY)
+    except Exception:  # noqa: BLE001
+        return texts
+    for i, text in zip(missing, polish):
+        texts[i] = text.strip()
+    return texts
+
+
+def _exam_credits(exam) -> list[str]:
+    """Przypisanie autorstwa czytanek i nagrań (JLPTSuccess + postacie VOICEVOX)."""
+    if not any(q.section in GENERATED_ONLY_N5 for q in exam.questions):
+        return []
+    voices = sorted({v for q in exam.questions for v in q.voices})
+    credits = [JLPTSUCCESS_ATTRIBUTION]
+    if voices:
+        credits.append("Głosy nagrań: " + ", ".join(f"VOICEVOX:{v}" for v in voices) + ".")
+    return credits
+
+
+def _exam_passages(exam) -> dict[str, str]:
+    """Tłumaczenia czytanek po polsku {id czytanki: tekst} (DeepL z cache; bez DeepL - angielskie)."""
+    passages = {q.passage["id"]: q.passage.get("en", "") for q in exam.questions if q.passage}
+    deepl = current_app.config.get("DEEPL")
+    ids = [pid for pid, en in passages.items() if en]
+    if deepl is None or not ids:
+        return passages
+    try:
+        polish = deepl.translate_many(
+            [passages[pid] for pid in ids], source_lang="EN", glossary=GRAMMAR_GLOSSARY,
+            context="Short reading passages for JLPT N5 learners (diary entries, notices, schedules). "
+                    "Translate to natural, simple Polish; keep line breaks.",
+        )
+    except Exception:  # noqa: BLE001
+        return passages
+    passages.update({pid: text.strip() for pid, text in zip(ids, polish)})
+    return passages
+
+
+def _exam_meanings(exam) -> list[str]:
+    """Znaczenia słów z pytań po polsku (angielskie glosy JMdict przez DeepL, z cache)."""
+    meanings = [q.source.get("meaning", "") for q in exam.questions]
+    deepl = current_app.config.get("DEEPL")
+    todo = [i for i, m in enumerate(meanings) if m]
+    if deepl is None or not todo:
+        return meanings
+    try:
+        polish = deepl.translate_many(
+            [meanings[i] for i in todo], source_lang="EN", glossary=GRAMMAR_GLOSSARY,
+            context=("Short English dictionary glosses of Japanese words (comma-separated senses). "
+                     "Translate to short Polish dictionary glosses: verbs as infinitives, "
+                     "adjectives in masculine singular, nouns in nominative."),
+        )
+    except Exception:  # noqa: BLE001
+        return meanings
+    for i, text in zip(todo, polish):
+        meanings[i] = text.strip()
+    return meanings
 
 
 def _parse_int(value: str) -> int | None:

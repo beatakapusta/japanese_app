@@ -94,11 +94,11 @@
               title="{% if seg.known == false %}Jeszcze nie znasz - kliknij, żeby zobaczyć czytanie{% else %}Kliknij, żeby zobaczyć czytanie{% endif %}"
         >{{ seg.text }}<rt>{{ seg.reading }}</rt></ruby>
       {%- else -%}
-        {{ seg.text }}
+        {{ seg.text|kanji_lookup }}
       {%- endif -%}
     {%- endfor -%}
   {%- else -%}
-    {{ text }}
+    {{ text|kanji_lookup }}
   {%- endif -%}
 {% endmacro %}
 

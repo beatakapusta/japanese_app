@@ -1,0 +1,47 @@
+{# Zdanie z testu: kanji z czytaniem pod kliknięciem, pozostałe kanji z okienkiem (czytania,
+   znaczenie), podkreślone słowo (m = "u"), luka (m = "b"). `fill` - co wpisać w lukę na
+   stronie wyniku; `lookup_target` - czy można sprawdzać podkreślone słowo (nie w trakcie
+   testu - to odpowiedź na pytanie 漢字読み). #}
+{% macro sentence(tokens, fill="", lookup_target=false) %}
+  {%- for t in tokens -%}
+    {%- if t.m == 'b' -%}
+      {%- if fill -%}<span class="exam-fill">{{ fill|kanji_lookup }}</span>{%- else -%}<span class="exam-blank">（　　）</span>{%- endif -%}
+    {%- elif t.m == 'u' -%}
+      <span class="exam-underline">{% if lookup_target %}{{ t.t|kanji_lookup }}{% else %}{{ t.t }}{% endif %}</span>
+    {%- elif t.r -%}
+      <ruby class="wk-kanji" tabindex="0" role="button" aria-pressed="false" title="Kliknij, żeby zobaczyć czytanie">{{ t.t }}<rt>{{ t.r }}</rt></ruby>
+    {%- else -%}
+      {{ t.t|kanji_lookup }}
+    {%- endif -%}
+  {%- endfor -%}
+{% endmacro %}
+
+{# Czytanka nad pytaniami 読解 - na arkuszu i (zwinięta) w wyniku. #}
+{% macro passage_box(passage, translation="") %}
+  <div class="mb-3 rounded-lg bg-slate-50 border border-slate-200 p-4">
+    {% if passage.title %}<div class="font-jp font-semibold mb-1">{{ passage.title }}</div>{% endif %}
+    <div class="font-jp text-lg leading-loose whitespace-pre-line">{{ passage.text|kanji_lookup }}</div>
+    {% if translation %}<p class="mt-2 text-sm text-slate-600 whitespace-pre-line">{{ translation }}</p>{% endif %}
+  </div>
+{% endmacro %}
+
+{% macro section_header(number, key, sections) %}
+  {% set s = sections[key] %}
+  <div class="mb-3">
+    <h2 class="text-lg font-semibold">
+      <span class="font-jp">もんだい{{ number }}</span> · <span class="font-jp">{{ s[0] }}</span>
+      <span class="text-slate-500 font-normal">– {{ s[1] }}</span>
+    </h2>
+    <p class="text-sm text-slate-600"><span class="font-jp">{{ s[2] }}</span> <span class="text-slate-400">· {{ s[3] }}</span></p>
+  </div>
+{% endmacro %}
+
+{% macro attribution_note(text, credits=[]) %}
+  <p class="mt-8 text-xs text-slate-400">
+    {{ text }} Pytania z gramatyki - z Twoich punktów gramatyki.
+    {% for credit in credits %}{{ credit }} {% endfor %}
+    {% if credits %}<a href="https://github.com/gauravhq/JLPTSuccess" class="underline" target="_blank" rel="noopener">JLPTSuccess</a> ·{% endif %}
+    <a href="https://github.com/evanclan/OpenJLPT" class="underline" target="_blank" rel="noopener">OpenJLPT</a> ·
+    <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.pl" class="underline" target="_blank" rel="noopener">CC BY-SA 4.0</a>
+  </p>
+{% endmacro %}

@@ -73,6 +73,56 @@
   {% endif %}
 </section>
 
+{# Sprawdzone znaki - fiszki z kanji i słów, których czytanie podejrzałaś (lookups.py). #}
+{% if lookups %}
+<section id="lookups" class="mb-8 bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5"
+         aria-roledescription="karuzela" aria-label="Sprawdzane znaki" tabindex="-1">
+  <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+    <h2 class="font-semibold">Sprawdzane znaki</h2>
+    <span class="text-xs text-slate-500">kanji i słowa, których czytanie podejrzałaś – od ostatnio sprawdzonych</span>
+  </div>
+  {% for item in lookups %}
+    {% set word = item.lemma or item.text %}
+    <div class="lookup-card relative rounded-xl bg-pink-700 text-white px-6 pt-10 pb-6 text-center {% if not loop.first %}hidden{% endif %}"
+         aria-roledescription="fiszka" aria-label="{{ loop.index }} z {{ loop.length }}">
+      <a href="{% if word|length == 1 %}{{ url_for('kanji_detail', character=word) }}{% else %}{{ url_for('search', q=word) }}{% endif %}"
+         class="absolute top-3 right-3 rounded-md p-1.5 hover:bg-white/15" title="Szczegóły" aria-label="Szczegóły: {{ word }}">
+        <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </a>
+      <div class="font-jp text-6xl leading-tight">{{ word }}</div>
+      <div class="mx-auto my-4 h-px w-1/2 bg-white/40"></div>
+      <div class="mx-auto grid max-w-lg grid-cols-2 gap-4">
+        <div>
+          <div class="text-xs text-pink-100">Czytanie</div>
+          <div class="font-jp text-lg">{{ item.lemma_reading or item.reading or '–' }}</div>
+        </div>
+        <div>
+          <div class="text-xs text-pink-100">Znaczenie</div>
+          <div class="text-lg">{{ item.meaning or '…' }}</div>
+        </div>
+      </div>
+      <div class="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-pink-100">
+        {% if item.count > 1 %}<span>sprawdzane {{ item.count }} razy</span>{% endif %}
+        <form method="post" action="{{ url_for('lookup_remove') }}" class="inline">
+          <input type="hidden" name="text" value="{{ item.text }}">
+          <input type="hidden" name="next" value="{{ url_for('home') }}#lookups">
+          <button type="submit" class="underline hover:text-white">Znam już – usuń z listy</button>
+        </form>
+      </div>
+    </div>
+  {% endfor %}
+  {% if lookups|length > 1 %}
+    <div class="mt-3 flex items-center justify-end gap-2 text-sm text-slate-600">
+      <button type="button" id="lookup-prev" class="rounded-md px-3 py-1 text-xl leading-none hover:bg-slate-100" aria-label="Poprzedni">&lsaquo;</button>
+      <span id="lookup-counter" class="tabular-nums" aria-live="polite">1/{{ lookups|length }}</span>
+      <button type="button" id="lookup-next" class="rounded-md px-3 py-1 text-xl leading-none hover:bg-slate-100" aria-label="Następny">&rsaquo;</button>
+    </div>
+  {% endif %}
+</section>
+{% endif %}
+
 <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-10">
   {% for lvl in JLPT_LEVELS %}
     {% set color_map = {
@@ -128,4 +178,26 @@
     </p>
   </a>
 </section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    const cards = [...document.querySelectorAll('.lookup-card')];
+    const counter = document.getElementById('lookup-counter');
+    if (cards.length < 2) return;
+    let i = 0;
+    const show = (n) => {
+      i = (n + cards.length) % cards.length;
+      cards.forEach((c, k) => c.classList.toggle('hidden', k !== i));
+      counter.textContent = `${i + 1}/${cards.length}`;
+    };
+    document.getElementById('lookup-prev').addEventListener('click', () => show(i - 1));
+    document.getElementById('lookup-next').addEventListener('click', () => show(i + 1));
+    document.getElementById('lookups').addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowLeft') show(i - 1);
+      if (event.key === 'ArrowRight') show(i + 1);
+    });
+  })();
+</script>
 {% endblock %}

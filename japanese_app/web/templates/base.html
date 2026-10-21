@@ -23,7 +23,8 @@
   </script>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
-<body class="bg-gradient-to-b from-slate-50 to-slate-100 text-ink-900 min-h-screen font-sans">
+<body class="bg-gradient-to-b from-slate-50 to-slate-100 text-ink-900 min-h-screen font-sans"
+      data-lookup-url="{{ url_for('lookup_record') }}" data-kanji-url="{{ url_for('kanji_detail', character='X') }}">
   <header class="bg-ink-900 text-white shadow-lg">
     <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between flex-wrap gap-3">
       <a href="{{ url_for('home') }}" class="flex items-center gap-3">
@@ -42,6 +43,10 @@
         <a href="{{ url_for('reviews') }}"
            class="ml-1 px-3 py-1.5 rounded-md hover:bg-ink-800 transition font-medium">
           Powtórki{% if reviews_due %} <span class="ml-0.5 px-1.5 py-0.5 rounded-full bg-sakura-500 text-xs">{{ reviews_due }}</span>{% endif %}
+        </a>
+        <a href="{{ url_for('exams') }}"
+           class="ml-1 px-3 py-1.5 rounded-md hover:bg-ink-800 transition font-medium">
+          Testy
         </a>
         <a href="{{ url_for('progress') }}"
            class="ml-1 px-3 py-1.5 rounded-md hover:bg-ink-800 transition font-medium">

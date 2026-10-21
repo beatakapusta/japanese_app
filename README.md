@@ -184,6 +184,35 @@ japanese_app/
   aktualizowac (synonyms / meaning note / reading note), dry-run, force.
   Po kliknieciu **Uruchom** uruchamia sie w tle, podstrona
   `/translator/jobs/<id>` na zywo pokazuje logi (poll co 1.5s) i statystyki.
+- **Sprawdzane znaki** (strona glowna) – kazde kanji, ktorego czytanie albo znaczenie
+  podejrzalas (klik w znak w testach, przykladach gramatyki i powtorkach), trafia na
+  liste fiszek: znak, czytanie, znaczenie (slowo w formie slownikowej z Jisho, kanji
+  z kanjiapi.dev; po polsku przez DeepL). "Znam juz" usuwa z listy. Dane w
+  `data/cache/lookups.db`.
+- **Testy JLPT** (`/testy`) – zadania w formacie czesci 言語知識 egzaminu, 4 odpowiedzi
+  do wyboru: 漢字読み (czytanie kanji), 表記 (zapis znakami), 文脈規定 (slowo pasujace
+  do luki) i 文法形式の判断 (gramatyka). Test "krotki" (5 pytan z kazdego rodzaju) albo
+  "jak na egzaminie" (tyle zadan, ile na prawdziwym tescie danego poziomu).
+  - Pytania ukladaja sie za kazdym razem od nowa: slownictwo i zdania (Tatoeba)
+    z [OpenJLPT](https://github.com/evanclan/OpenJLPT), gramatyka z punktow w aplikacji.
+  - Bledne odpowiedzi to pulapki jak na egzaminie: dluga samogloska, っ, dzwiecznosc
+    (せんせい / せんぜい / せんせ), kanji o tym samym czytaniu (会う / 合う).
+  - Wynik zapisuje sie w `data/cache/exams.db`: punkty za kazdy rodzaj zadan,
+    tlumaczenie zdan, link do Jisho albo do punktu gramatyki z "Dodaj do powtorek".
+  - **Zglos pytanie** – gdy pasuje wiecej niz jedna odpowiedz albo zdanie jest dziwne;
+    takie pytanie juz nie wroci.
+  - **N5: czytanie i sluchanie** (読解, 聴解) – czytanki i nagrania z
+    [JLPTSuccess](https://github.com/gauravhq/JLPTSuccess) (oryginalne teksty autorow
+    projektu, CC BY-SA 4.0; glosy VOICEVOX). Liczba zadan jak na egzaminie (もんだい1-4
+    w sluchaniu), w もんだい3/4 odpowiedzi czyta glos przegladarki; w wyniku transkrypcja.
+  - Dane OpenJLPT i JLPTSuccess pobieraja sie przy pierwszym uzyciu do `data/cache/`
+    (z ustalonych commitow, nie trafiaja do repozytorium). Bez internetu dziala test
+    z samej gramatyki.
+- **Oficjalne arkusze JLPT** (`/testy/oficjalne`) – darmowe arkusze cwiczeniowe
+  organizatora egzaminu (公式問題集, tom 1 i 2, N5–N1): zeszyt PDF obok karty odpowiedzi,
+  nagrania do sluchania przy kazdym もんだい, wynik liczony z oficjalnym kluczem
+  (正答表 czytany z PDF przez `pypdf`). Pliki pobieraja sie z jlpt.jp na zadanie do
+  `data/cache/jlpt_official/` – tylko do uzytku wlasnego, nie udostepniaj ich dalej.
 - **Postęp** (`/postep`) – panel: poziom WaniKani i dni na nim, prognoza awansu,
   recenzje czekajace, seria dni, tempo z 7 dni, skutecznosc; wykresy etapow SRS
   w czasie, recenzji dziennie i dni na poziom (najechanie pokazuje liczby, pod
@@ -436,3 +465,12 @@ Pewnosc predykcji:
 - Slowa / przyklady – Jisho.org (na ich warunkach API).
 - WaniKani – wlasnosc Tofugu (uzywamy oficjalnego API).
 - DeepL – tlumaczenia maszynowe (na warunkach DeepL).
+- Testy JLPT – slownictwo i zdania z [OpenJLPT](https://github.com/evanclan/OpenJLPT)
+  (CC BY-SA 4.0), ktore korzysta z JMdict i KANJIDIC2 (EDRDG), list JLPT Jonathana
+  Wallera i zdan z Tatoeby (CC BY 2.0 FR). Dane pobieraja sie lokalnie, a strony testow
+  pokazuja to przypisanie autorstwa.
+- Czytanki i nagrania N5 – [JLPTSuccess](https://github.com/gauravhq/JLPTSuccess)
+  (tresci CC BY-SA 4.0); nagrania wygenerowane glosami VOICEVOX (postacie podane przy
+  tescie, np. VOICEVOX:春日部つむぎ).
+- Oficjalne arkusze – © The Japan Foundation / Japan Educational Exchanges and Services
+  (jlpt.jp); aplikacja tylko pobiera je na Twoj komputer do wlasnej nauki.

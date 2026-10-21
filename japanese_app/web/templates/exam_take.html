@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% import "_exam.html" as ex %}
+{% block title %}Test {{ exam.level }} &middot; Twoja nauka japońskiego{% endblock %}
+
+{% block content %}
+<div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+  <div>
+    <h1 class="text-3xl font-bold">Test {{ exam.level }}</h1>
+    <p class="text-slate-600 mt-1">
+      {{ exam.questions|length|plural("pytanie", "pytania", "pytań") }} · kliknij kanji, żeby zobaczyć czytanie i znaczenie
+      (na egzaminie tej pomocy nie ma) – sprawdzone znaki trafiają na listę na stronie głównej.
+    </p>
+  </div>
+  <div class="text-sm text-slate-600" aria-live="off">
+    Czas: <strong id="exam-timer" class="tabular-nums" data-start="{{ exam.created_at.isoformat() }}">0:00</strong>
+  </div>
+</div>
+
+<form method="post" id="exam-sheet" class="space-y-6">
+  {% set ns = namespace(section='', number=0) %}
+  {% for q in exam.questions %}
+    {% if q.section != ns.section %}
+      {% if not loop.first %}</section>{% endif %}
+      {% set ns.section = q.section %}
+      {% set ns.number = ns.number + 1 %}
+      <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+        {{ ex.section_header(ns.number, q.section, sections) }}
+    {% endif %}
+    {% set i = loop.index0 %}
+    {% set prev = exam.questions[i - 1] if not loop.first else none %}
+    {% if q.passage and (not prev or prev.passage.get('id') != q.passage.id) %}
+      <div class="pt-4 {% if prev and prev.section == q.section %}border-t border-slate-100{% endif %}">
+        <div class="text-xs text-slate-400 mb-1 font-jp">もんだい{{ q.mondai }}</div>
+        {{ ex.passage_box(q.passage) }}
+      </div>
+    {% endif %}
+    <fieldset class="py-4 {% if prev and prev.section == q.section and not (q.passage and prev.passage.get('id') != q.passage.id) %}border-t border-slate-100{% endif %}">
+      <legend class="sr-only">Pytanie {{ loop.index }}</legend>
+      <div class="flex gap-3">
+        <span class="text-sm font-semibold text-slate-400 tabular-nums pt-2 w-6 shrink-0">{{ loop.index }}</span>
+        <div class="flex-1 min-w-0">
+          {% if q.section == 'listening' %}
+            <div class="text-xs text-slate-400 font-jp mb-1">もんだい{{ q.mondai }}</div>
+            <audio controls preload="none" class="w-full max-w-md" src="{{ url_for('exam_audio', item_id=q.audio) }}"></audio>
+            {% if q.spoken_choices %}
+              <div class="mt-2 flex flex-wrap items-center gap-3 text-sm">
+                <button type="button" class="speak-choices px-3 py-1.5 rounded-md border border-slate-300 hover:bg-slate-50"
+                        data-choices='{{ q.options|tojson }}'>▶ Odsłuchaj odpowiedzi</button>
+                <button type="button" class="show-choices text-slate-500 underline hover:text-ink-900">Pokaż tekst odpowiedzi</button>
+                <span class="text-xs text-slate-400">Na egzaminie odpowiedzi w tym zadaniu się słyszy, nie czyta.</span>
+              </div>
+            {% endif %}
+          {% else %}
+            <p class="font-jp text-xl leading-loose">{{ ex.sentence(q.tokens) }}</p>
+          {% endif %}
+          <div class="mt-2 grid gap-2 {% if q.section in ('reading', 'listening') %}grid-cols-1 sm:grid-cols-2{% else %}grid-cols-2 sm:grid-cols-4{% endif %}">
+            {% for option in q.options %}
+              <label class="exam-option flex items-baseline gap-2 rounded-lg border border-slate-200 px-3 py-2 cursor-pointer hover:bg-slate-50">
+                <input type="radio" name="q{{ i }}" value="{{ loop.index0 }}" class="accent-pink-600">
+                <span class="text-xs text-slate-400">{{ loop.index }}</span>
+                <span class="font-jp text-lg {% if q.spoken_choices %}spoken-choice{% endif %}">{{ option }}</span>
+                {% if q.option_readings and q.option_readings[loop.index0] %}
+                  <span class="text-xs text-slate-400 font-jp">{{ q.option_readings[loop.index0] }}</span>
+                {% endif %}
+              </label>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+    </fieldset>
+    {% if loop.last %}</section>{% endif %}
+  {% endfor %}
+
+  <div class="flex flex-wrap items-center gap-4">
+    <button type="submit" class="px-6 py-3 rounded-md bg-sakura-500 hover:bg-sakura-600 text-white font-semibold">
+      Oddaj test
+    </button>
+    <span id="exam-left" class="text-sm text-slate-500"></span>
+  </div>
+</form>
+
+{{ ex.attribution_note(attribution, credits) }}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/readings.js') }}"></script>
+<script>
+  (function () {
+    // もんだい3/4: odpowiedzi czyta japoński głos przeglądarki ("1、… 2、… 3、…").
+    const speak = (choices) => {
+      if (!('speechSynthesis' in window)) {
+        alert('Ta przeglądarka nie umie czytać na głos - pokaż tekst odpowiedzi.');
+        return;
+      }
+      speechSynthesis.cancel();
+      const voice = speechSynthesis.getVoices().find((v) => v.lang && v.lang.startsWith('ja'));
+      choices.forEach((text, n) => {
+        const u = new SpeechSynthesisUtterance(`${n + 1}。${text}`);
+        u.lang = 'ja-JP';
+        u.rate = 0.9;
+        if (voice) u.voice = voice;
+        speechSynthesis.speak(u);
+      });
+    };
+    document.querySelectorAll('.speak-choices').forEach((button) => {
+      button.addEventListener('click', () => speak(JSON.parse(button.dataset.choices)));
+    });
+    document.querySelectorAll('.show-choices').forEach((button) => {
+      button.addEventListener('click', () => {
+        button.closest('fieldset').classList.add('choices-visible');
+        button.remove();
+      });
+    });
+    // jedno nagranie naraz
+    document.querySelectorAll('audio').forEach((audio) => {
+      audio.addEventListener('play', () => {
+        document.querySelectorAll('audio').forEach((other) => { if (other !== audio) other.pause(); });
+      });
+    });
+
+    const timer = document.getElementById('exam-timer');
+    const start = new Date(timer.dataset.start);
+    const tick = () => {
+      const s = Math.max(0, Math.floor((Date.now() - start) / 1000));
+      timer.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    };
+    tick();
+    setInterval(tick, 1000);
+
+    const form = document.getElementById('exam-sheet');
+    const total = {{ exam.questions|length }};
+    const left = () => total - new Set([...form.querySelectorAll('input[type=radio]:checked')].map((r) => r.name)).size;
+    const info = document.getElementById('exam-left');
+    const update = () => {
+      const n = left();
+      info.textContent = n ? `Bez odpowiedzi: ${n}` : 'Wszystkie pytania mają odpowiedź.';
+    };
+    form.addEventListener('change', update);
+    update();
+    form.addEventListener('submit', (event) => {
+      const n = left();
+      if (n && !confirm(`Pytania bez odpowiedzi: ${n}. Oddać test mimo to?`)) event.preventDefault();
+    });
+  })();
+</script>
+{% endblock %}

@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Wynik {{ wb.name }} &middot; Oficjalny arkusz JLPT{% endblock %}
+
+{% block content %}
+{% set pct = (100 * r.correct / r.total)|round|int if r.total else 0 %}
+<div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+  <div>
+    <a href="{{ url_for('official_list') }}" class="text-sm text-slate-500 hover:text-ink-900">&larr; Oficjalne arkusze</a>
+    <h1 class="text-3xl font-bold mt-1">Wynik: {{ wb.name }}</h1>
+    <p class="text-slate-600 mt-1">{{ r.finished_at.astimezone().strftime('%d.%m.%Y %H:%M') }} · {{ r.minutes }} min</p>
+  </div>
+  <div class="flex flex-wrap gap-2 text-sm">
+    <a href="{{ url_for('official_file', volume=wb.volume, level=wb.level, name='script.pdf') }}" target="_blank" rel="noopener"
+       class="px-3 py-2 rounded-md border border-slate-300 hover:bg-slate-50">Transkrypcja nagrań (PDF)</a>
+    <a href="{{ url_for('official_sheet', volume=wb.volume, level=wb.level) }}"
+       class="px-3 py-2 rounded-md bg-sakura-500 hover:bg-sakura-600 text-white font-semibold">Rozwiąż jeszcze raz</a>
+  </div>
+</div>
+
+<section class="mb-6 grid grid-cols-2 md:grid-cols-4 gap-3">
+  <div class="rounded-xl bg-white border border-slate-200 shadow-sm p-4">
+    <div class="text-xs font-medium text-slate-500">Razem</div>
+    <div class="mt-1 text-2xl font-bold tabular-nums">{{ r.correct }}/{{ r.total }}</div>
+    <div class="text-sm font-semibold">{{ pct }}%</div>
+  </div>
+  {% for s in r.scores %}
+    <div class="rounded-xl bg-white border border-slate-200 shadow-sm p-4">
+      <div class="text-xs font-medium text-slate-500 font-jp">{{ s.name }}</div>
+      <div class="mt-1 text-2xl font-bold tabular-nums">{{ s.correct }}/{{ s.total }}</div>
+      <div class="mt-2 h-1.5 rounded-full bg-slate-100 overflow-hidden">
+        <div class="h-full bg-emerald-600" style="width: {{ 100 * s.correct / s.total if s.total else 0 }}%"></div>
+      </div>
+    </div>
+  {% endfor %}
+</section>
+<p class="mb-6 text-xs text-slate-500 max-w-3xl">
+  To surowy wynik (liczba poprawnych odpowiedzi). Na prawdziwym egzaminie punkty są skalowane,
+  a pytania mają różną wagę – procent jest tylko orientacyjny.
+</p>
+
+<div class="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+  {% for part in sheet %}
+    {% for m in part.mondai %}
+      <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+        <h2 class="text-sm font-semibold font-jp mb-2">{{ part.name }} · {{ m.label }}</h2>
+        <div class="flex flex-wrap gap-1.5">
+          {% for nr, answer in m.questions if nr != '例' %}
+            {% set given = r.answers.get(part.key ~ ':' ~ m.label ~ ':' ~ nr) %}
+            {% set ok = answer is not none and given == answer %}
+            <span class="px-2 py-1 rounded-md border text-xs tabular-nums
+                         {% if answer is none %}border-slate-200 text-slate-400
+                         {% elif ok %}bg-emerald-50 border-emerald-300 text-emerald-900
+                         {% else %}bg-red-50 border-red-300 text-red-900{% endif %}"
+                  title="{% if answer is none %}brak w kluczu{% elif ok %}dobrze{% else %}poprawna: {{ answer }}{% endif %}">
+              <span class="font-jp">{{ nr }}</span>:
+              {% if given %}{{ given }}{% else %}–{% endif %}
+              {%- if answer is not none and not ok %} → {{ answer }}{% endif %}
+            </span>
+          {% endfor %}
+        </div>
+      </section>
+    {% endfor %}
+  {% endfor %}
+</div>
+<p class="mt-4 text-xs text-slate-500">Zapis „12: 3 → 2” – zaznaczyłaś 3, poprawna jest 2.</p>
+{% endblock %}

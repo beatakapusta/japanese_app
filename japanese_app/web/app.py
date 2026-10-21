@@ -6,13 +6,20 @@ import secrets
 from pathlib import Path
 
 from flask import Flask
+from markupsafe import Markup, escape
 
 from ..config import DATA_DIR, JLPT_LEVELS, load_config
+from ..exam import ExamStore
 from ..grammar import GrammarService, polish_grammar_terms, polish_structure
 from ..grammar_runner import GrammarRunner
 from ..jobs import STATUS_LABELS as JOB_STATUS_LABELS
 from ..jisho import JishoClient
 from ..kanji import KanjiService
+from ..furigana import is_kanji
+from ..jlptsuccess import JlptSuccess
+from ..lookups import LookupResolver, LookupStore
+from ..official_jlpt import OfficialWorkbooks
+from ..openjlpt import OpenJlpt
 from ..progress import ProgressStore
 from ..progress.collector import SnapshotCollector
 from ..translator.deepl_client import build_deepl
@@ -56,6 +63,15 @@ def create_app(data_dir: Path = DATA_DIR) -> Flask:
     app.config["SNAPSHOTS"] = SnapshotCollector(
         cfg.wanikani_token, ProgressStore(cache_dir / "progress.db")
     )
+    # Testy JLPT: słownictwo OpenJLPT pobierane przy pierwszym użyciu + zapis testów i wyników.
+    app.config["OPENJLPT"] = OpenJlpt(cache_dir)
+    app.config["JLPTSUCCESS"] = JlptSuccess(cache_dir)
+    app.config["OFFICIAL"] = OfficialWorkbooks(cache_dir)
+    # Sprawdzone znaki (kliknięte kanji / czytania) - fiszki na stronie głównej.
+    app.config["LOOKUPS"] = LookupResolver(
+        LookupStore(cache_dir / "lookups.db"), app.config["KANJI"], app.config["JISHO"], deepl
+    )
+    app.config["EXAMS"] = ExamStore(cache_dir / "exams.db")
     app.config["JLPT_LEVELS"] = JLPT_LEVELS
 
     @app.before_request
@@ -80,9 +96,19 @@ def create_app(data_dir: Path = DATA_DIR) -> Flask:
     app.add_template_filter(number_pl, "pl_num")
     app.add_template_filter(polish_grammar_terms, "pl_terms")
     app.add_template_filter(polish_structure, "pl_structure")
+    app.add_template_filter(kanji_lookup, "kanji_lookup")
 
     register_routes(app)
     return app
+
+
+def kanji_lookup(text: str) -> Markup:
+    """Każde kanji w tekście jako klikalny znak (okienko z czytaniem i znaczeniem, static/js/readings.js)."""
+    return Markup("").join(
+        Markup('<span class="kanji-lookup" role="button" tabindex="0">{}</span>').format(ch)
+        if is_kanji(ch) else escape(ch)
+        for ch in text or ""
+    )
 
 
 def number_pl(value: float, digits: int = 1) -> str:

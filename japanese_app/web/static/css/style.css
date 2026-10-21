@@ -89,3 +89,30 @@ a.srs-apprentice:hover, a.srs-lesson:hover, a.srs-locked:hover, a.srs-not_in_wk:
 .chart-tip-total { border-top: 1px solid #e2e8f0; margin-top: 0.25rem; padding-top: 0.25rem; }
 .chart-tip-main { font-size: 0.95rem; font-weight: 600; color: #0f172a; }
 .chart-tip-note { margin-top: 0.2rem; color: #64748b; }
+
+/* Testy JLPT: podkreślone słowo (漢字読み, 表記), luka i wpisana poprawna odpowiedź. */
+.exam-underline { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
+.exam-blank { color: #94a3b8; white-space: nowrap; }
+.exam-fill { color: #047857; font-weight: 600; text-decoration: underline; text-decoration-color: #6ee7b7;
+             text-decoration-thickness: 2px; text-underline-offset: 6px; }
+.exam-option:has(input:checked) { border-color: #ec4899; background: #fdf2f8; }
+/* 聴解 もんだい3/4: tekst odpowiedzi zakryty, dopóki nie klikniesz "Pokaż tekst". */
+fieldset:not(.choices-visible) .spoken-choice { filter: blur(6px); user-select: none; }
+
+/* Karta odpowiedzi oficjalnego arkusza: kółka 1-4 jak na prawdziwej karcie. */
+.answer-bubble { display: inline-flex; align-items: center; justify-content: center; width: 1.9rem; height: 1.9rem;
+                 border-radius: 9999px; border: 1px solid #cbd5e1; font-variant-numeric: tabular-nums;
+                 color: #0f172a; }
+.answer-bubble.is-example { background: #0f172a; color: #fff; border-color: #0f172a; }
+label:hover > .answer-bubble { background: #f1f5f9; }
+
+/* Kanji bez furigany: klik otwiera okienko z czytaniami i znaczeniem (readings.js). */
+.kanji-lookup { cursor: pointer; border-radius: 0.2em; }
+.kanji-lookup:hover, .kanji-lookup:focus-visible { background: #fdf2f8; outline: none; }
+.kanji-pop { position: absolute; z-index: 50; width: 15rem; background: #fff; color: #0f172a;
+             border: 1px solid #e2e8f0; border-radius: 0.75rem; box-shadow: 0 8px 24px rgb(15 23 42 / 0.15);
+             padding: 0.75rem; font-size: 0.875rem; line-height: 1.4; }
+.kanji-pop-char { font-size: 2.25rem; line-height: 1; margin-bottom: 0.4rem; }
+.kanji-pop-row { display: grid; grid-template-columns: 5.5rem 1fr; gap: 0.5rem; margin-top: 0.15rem; }
+.kanji-pop-label { color: #64748b; }
+.kanji-pop-more { display: inline-block; margin-top: 0.5rem; color: #0f172a; text-decoration: underline; }

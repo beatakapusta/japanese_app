@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% import "_exam.html" as ex %}
+{% block title %}Wynik testu {{ exam.level }} &middot; Twoja nauka japońskiego{% endblock %}
+
+{% block content %}
+{% set total = exam.questions|length %}
+{% set pct = (100 * exam.score / total)|round|int %}
+<div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+  <div>
+    <h1 class="text-3xl font-bold">Wynik testu {{ exam.level }}</h1>
+    <p class="text-slate-600 mt-1">
+      {{ exam.created_at.astimezone().strftime('%d.%m.%Y %H:%M') }}
+      {% if exam.duration_minutes %}· {{ exam.duration_minutes }} min{% endif %}
+    </p>
+  </div>
+  <a href="{{ url_for('exams', level=exam.level) }}"
+     class="px-5 py-2.5 rounded-md bg-sakura-500 hover:bg-sakura-600 text-white font-semibold">Nowy test &rarr;</a>
+</div>
+
+<section class="mb-6 grid grid-cols-2 md:grid-cols-5 gap-3">
+  <div class="rounded-xl bg-white border border-slate-200 shadow-sm p-4">
+    <div class="text-xs font-medium text-slate-500">Razem</div>
+    <div class="mt-1 text-2xl font-bold tabular-nums">{{ exam.score }}/{{ total }}</div>
+    <div class="text-sm font-semibold {% if pct >= 80 %}text-emerald-700{% elif pct >= 60 %}text-slate-700{% else %}text-red-700{% endif %}">{{ pct }}%</div>
+  </div>
+  {% for key, good, count in exam.by_section() %}
+    <div class="rounded-xl bg-white border border-slate-200 shadow-sm p-4">
+      <div class="text-xs font-medium text-slate-500"><span class="font-jp">{{ sections[key][0] }}</span> · {{ sections[key][1] }}</div>
+      <div class="mt-1 text-2xl font-bold tabular-nums">{{ good }}/{{ count }}</div>
+      <div class="mt-2 h-1.5 rounded-full bg-slate-100 overflow-hidden">
+        <div class="h-full bg-emerald-600" style="width: {{ 100 * good / count }}%"></div>
+      </div>
+    </div>
+  {% endfor %}
+</section>
+
+<div class="mb-4 flex items-center gap-3 text-sm">
+  <label class="inline-flex items-center gap-2 cursor-pointer">
+    <input type="checkbox" id="only-wrong" class="accent-pink-600"> Pokaż tylko błędne
+  </label>
+</div>
+
+<div class="space-y-3">
+  {% for q in exam.questions %}
+    {% set i = loop.index0 %}
+    {% set answer = exam.answers[i] %}
+    {% set ok = answer == q.correct %}
+    {# Wynik widać od razu: kolorowy pasek z lewej i etykieta; linki są neutralne, żeby
+       nie wyglądały jak błąd. #}
+    <article id="q{{ loop.index }}" data-ok="{{ 1 if ok else 0 }}"
+             class="exam-result bg-white rounded-xl shadow-sm border border-l-4 p-4
+                    {% if ok %}border-slate-200 border-l-emerald-500{% elif answer is none %}border-slate-200 border-l-amber-400{% else %}border-red-200 border-l-red-500{% endif %}">
+      <div class="flex gap-3">
+        <div class="flex-1 min-w-0">
+          <div class="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+            <span class="px-2 py-0.5 rounded-full font-semibold
+                         {% if ok %}bg-emerald-100 text-emerald-800{% elif answer is none %}bg-amber-100 text-amber-800{% else %}bg-red-100 text-red-800{% endif %}">
+              {% if ok %}✓ Dobrze{% elif answer is none %}Bez odpowiedzi{% else %}✗ Źle{% endif %}
+            </span>
+            <span>{{ loop.index }} · <span class="font-jp">{{ sections[q.section][0] }}</span> · {{ sections[q.section][1] }}</span>
+          </div>
+          {% set prev = exam.questions[i - 1] if i > 0 else none %}
+          {% if q.passage and (not prev or prev.passage.get('id') != q.passage.id) %}
+            <details class="mt-1 mb-2">
+              <summary class="cursor-pointer text-sm text-slate-500 hover:text-ink-900">Czytanka: <span class="font-jp">{{ q.passage.title }}</span></summary>
+              <div class="mt-2">{{ ex.passage_box(q.passage, passages.get(q.passage.id, '')) }}</div>
+            </details>
+          {% endif %}
+          {% if q.section == 'listening' %}
+            <audio controls preload="none" class="w-full max-w-md mt-1" src="{{ url_for('exam_audio', item_id=q.audio) }}"></audio>
+            <details class="mt-1">
+              <summary class="cursor-pointer text-sm text-slate-500 hover:text-ink-900">Transkrypcja</summary>
+              <div class="mt-1 font-jp whitespace-pre-line leading-relaxed">{{ q.script|kanji_lookup }}{% if q.source.prompt and q.source.prompt not in q.script %}
+{{ q.source.prompt|kanji_lookup }}{% endif %}</div>
+            </details>
+            {% if translations[i] %}<p class="text-sm text-slate-600 mt-1">{{ translations[i] }}</p>{% endif %}
+          {% else %}
+            <p class="font-jp text-xl leading-loose">{{ ex.sentence(q.tokens, q.options[q.correct], lookup_target=true) }}</p>
+            {% if translations[i] %}<p class="text-sm text-slate-600">{{ translations[i] }}</p>{% endif %}
+          {% endif %}
+
+          <div class="mt-2 flex flex-wrap gap-2 text-sm">
+            {% for option in q.options %}
+              {% set idx = loop.index0 %}
+              <span class="font-jp px-2.5 py-1 rounded-md border
+                           {% if idx == q.correct %}bg-emerald-50 border-emerald-300 text-emerald-900
+                           {% elif idx == answer %}bg-red-50 border-red-300 text-red-900
+                           {% else %}border-slate-200 text-slate-500{% endif %}">
+                {{ loop.index }}. {{ option }}
+                {%- if idx == q.correct %} <span class="font-sans text-xs">✓</span>{% endif %}
+                {%- if idx == answer %} <span class="font-sans text-xs">(Twoja)</span>{% endif %}
+              </span>
+            {% endfor %}
+          </div>
+
+          <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+            {% if q.source.word %}
+              <span><span class="font-jp">{{ q.source.word }}</span> <span class="font-jp">【{{ q.source.reading }}】</span> – {{ meanings[i] }}</span>
+              <a href="https://jisho.org/search/{{ q.source.word|urlencode }}" target="_blank" rel="noopener" class="underline hover:text-ink-900">Jisho</a>
+            {% elif q.source.point_id %}
+              <a href="{{ url_for('grammar_detail', level=q.source.level, point_id=q.source.point_id) }}" class="underline hover:text-ink-900">
+                <span class="font-jp">{{ q.source.label }}</span> – {{ q.source.meaning|truncate(60) }}
+              </a>
+              {% if not ok and (q.source.level, q.source.point_id) not in learned %}
+                <form method="post" action="{{ url_for('review_add') }}" class="inline">
+                  <input type="hidden" name="level" value="{{ q.source.level }}">
+                  <input type="hidden" name="point_id" value="{{ q.source.point_id }}">
+                  <input type="hidden" name="next" value="{{ url_for('exam_result', exam_id=exam.id) }}#q{{ loop.index }}">
+                  <button type="submit" class="underline hover:text-ink-900">Dodaj do powtórek</button>
+                </form>
+              {% endif %}
+            {% endif %}
+            {% if q.source.key %}
+              <form method="post" action="{{ url_for('exam_report', exam_id=exam.id) }}" class="inline ml-auto">
+                <input type="hidden" name="n" value="{{ loop.index }}">
+                <button type="submit" class="text-slate-400 hover:text-red-600"
+                        title="Np. pasuje więcej niż jedna odpowiedź albo zdanie jest dziwne - to pytanie nie wróci">
+                  Zgłoś pytanie
+                </button>
+              </form>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </article>
+  {% endfor %}
+</div>
+
+{{ ex.attribution_note(attribution, credits) }}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/readings.js') }}"></script>
+<script>
+  document.getElementById('only-wrong').addEventListener('change', (event) => {
+    document.querySelectorAll('.exam-result').forEach((card) => {
+      card.hidden = event.target.checked && card.dataset.ok === '1';
+    });
+  });
+</script>
+{% endblock %}

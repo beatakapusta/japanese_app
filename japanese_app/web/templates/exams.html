@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% import "_exam.html" as ex %}
+{% block title %}Testy JLPT &middot; Twoja nauka japońskiego{% endblock %}
+
+{% block content %}
+<div class="mb-6">
+  <h1 class="text-3xl font-bold">Testy JLPT</h1>
+  <p class="text-slate-600 mt-1 max-w-3xl">
+    Zadania w formacie części <span class="font-jp">言語知識</span> egzaminu: wybór jednej z czterech odpowiedzi.
+    Pytania układają się za każdym razem od nowa ze słownictwa danego poziomu (zdania z Tatoeby)
+    i z Twoich punktów gramatyki; na N5 dochodzą czytanki i nagrania do słuchania. Błędne odpowiedzi to typowe pułapki z egzaminu:
+    długie samogłoski, <span class="font-jp">っ</span>, dźwięczność, kanji o tym samym czytaniu.
+  </p>
+</div>
+
+<a href="{{ url_for('official_list') }}"
+   class="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white shadow-sm p-4 hover:border-slate-400">
+  <span>
+    <span class="font-semibold">Oficjalne arkusze JLPT (N5–N1)</span>
+    <span class="block text-sm text-slate-600">Pełne arkusze ćwiczeniowe organizatora egzaminu – ze słuchaniem i czytaniem na każdym poziomie, wynik z oficjalnym kluczem.</span>
+  </span>
+  <span class="text-sakura-600 font-medium">Przejdź &rarr;</span>
+</a>
+
+<div class="grid lg:grid-cols-5 gap-6">
+  <form method="post" action="{{ url_for('exams') }}" id="exam-form"
+        class="lg:col-span-3 bg-white rounded-xl shadow-sm border border-slate-200 p-5 space-y-5">
+    <div>
+      <div class="text-sm font-medium text-slate-700 mb-2">Poziom</div>
+      <div class="inline-flex rounded-md border border-slate-200 overflow-hidden" role="radiogroup">
+        {% for lvl in JLPT_LEVELS %}
+          <label class="cursor-pointer">
+            <input type="radio" name="level" value="{{ lvl }}" class="peer sr-only" {% if lvl == level %}checked{% endif %}>
+            <span class="block px-4 py-2 text-sm {% if not loop.first %}border-l border-slate-200{% endif %}
+                         peer-checked:bg-ink-900 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-sakura-500
+                         text-slate-600 hover:bg-slate-50">{{ lvl }}</span>
+          </label>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div>
+      <div class="text-sm font-medium text-slate-700 mb-2">Rodzaje zadań</div>
+      <div class="grid sm:grid-cols-2 gap-2">
+        {% for key, s in sections.items() %}
+          <label class="flex items-start gap-3 rounded-lg border border-slate-200 p-3 cursor-pointer hover:bg-slate-50"
+                 data-section="{{ key }}">
+            <input type="checkbox" name="sekcje" value="{{ key }}" checked class="mt-1 accent-pink-600">
+            <span>
+              <span class="font-jp font-semibold">{{ s[0] }}</span> · {{ s[1] }}
+              <span class="block text-xs text-slate-500">{{ s[3] }}</span>
+              <span class="hidden text-xs text-amber-700 n1-note">
+                {%- if key in n5_only %}Na razie tylko N5 – wyższe poziomy w oficjalnych arkuszach.
+                {%- else %}Na N1 tego zadania nie ma.{% endif -%}
+              </span>
+            </span>
+          </label>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div>
+      <div class="text-sm font-medium text-slate-700 mb-2">Długość</div>
+      <div class="flex flex-col sm:flex-row gap-2">
+        <label class="flex items-start gap-3 rounded-lg border border-slate-200 p-3 cursor-pointer hover:bg-slate-50 flex-1">
+          <input type="radio" name="tryb" value="krotki" checked class="mt-1 accent-pink-600">
+          <span>Krótki <span class="block text-xs text-slate-500">{{ short_count }} pytań z każdego rodzaju</span></span>
+        </label>
+        <label class="flex items-start gap-3 rounded-lg border border-slate-200 p-3 cursor-pointer hover:bg-slate-50 flex-1">
+          <input type="radio" name="tryb" value="egzamin" class="mt-1 accent-pink-600">
+          <span>Jak na egzaminie
+            <span class="block text-xs text-slate-500" id="exam-length">tyle zadań każdego rodzaju, ile na prawdziwym teście</span>
+          </span>
+        </label>
+      </div>
+    </div>
+
+    <button type="submit" id="exam-start"
+            class="px-6 py-3 rounded-md bg-sakura-500 hover:bg-sakura-600 text-white font-semibold disabled:opacity-60">
+      Ułóż test &rarr;
+    </button>
+    <p class="text-xs text-slate-500">
+      Za pierwszym razem dla danego poziomu słownictwo pobiera się z OpenJLPT (do kilku sekund).
+    </p>
+  </form>
+
+  <section class="lg:col-span-2 bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+    <h2 class="text-lg font-semibold mb-3">Twoje wyniki</h2>
+    {% if history %}
+      <ul class="divide-y divide-slate-100">
+        {% for e in history %}
+          {% set pct = (100 * e.score / e.questions|length)|round|int %}
+          <li class="py-2">
+            <a href="{{ url_for('exam_result', exam_id=e.id) }}" class="flex items-center justify-between gap-3 hover:text-sakura-600">
+              <span>
+                <span class="font-semibold">{{ e.level }}</span>
+                <span class="text-sm text-slate-500">· {{ e.created_at.astimezone().strftime('%d.%m %H:%M') }}</span>
+              </span>
+              <span class="tabular-nums text-sm">
+                {{ e.score }}/{{ e.questions|length }}
+                <span class="ml-1 font-semibold {% if pct >= 80 %}text-emerald-700{% elif pct >= 60 %}text-slate-700{% else %}text-red-700{% endif %}">{{ pct }}%</span>
+              </span>
+            </a>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="text-sm text-slate-600">Tu pojawią się wyniki Twoich testów.</p>
+    {% endif %}
+  </section>
+</div>
+
+{{ ex.attribution_note(attribution) }}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    const counts = {{ exam_counts|tojson }};
+    const form = document.getElementById('exam-form');
+    const update = () => {
+      const level = form.querySelector('input[name=level]:checked').value;
+      document.querySelectorAll('[data-section]').forEach((label) => {
+        const box = label.querySelector('input');
+        const missing = !counts[level][label.dataset.section];
+        box.disabled = missing;
+        label.classList.toggle('opacity-50', missing);
+        label.querySelector('.n1-note').classList.toggle('hidden', !missing);
+      });
+      const total = Object.entries(counts[level])
+        .filter(([key]) => form.querySelector(`input[value=${key}]`).checked && !form.querySelector(`input[value=${key}]`).disabled)
+        .reduce((sum, [, n]) => sum + n, 0);
+      document.getElementById('exam-length').textContent =
+        `${total} pytań – tyle zadań każdego rodzaju, ile na prawdziwym teście ${level}`;
+    };
+    form.addEventListener('change', update);
+    form.addEventListener('submit', () => {
+      const button = document.getElementById('exam-start');
+      button.disabled = true;
+      button.textContent = 'Układam test…';
+    });
+    update();
+  })();
+</script>
+{% endblock %}
