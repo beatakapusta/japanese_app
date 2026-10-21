@@ -1,0 +1,252 @@
+{% extends "base.html" %}
+{% block title %}Postęp &middot; Twoja nauka japońskiego{% endblock %}
+
+{% macro stat(label, value, sub="") %}
+  <div class="rounded-xl bg-white border border-slate-200 shadow-sm p-4">
+    <div class="text-xs font-medium text-slate-500">{{ label }}</div>
+    <div class="mt-1 text-2xl font-bold tabular-nums">{{ value }}</div>
+    {% if sub %}<div class="mt-1 text-xs text-slate-500 leading-snug">{{ sub }}</div>{% endif %}
+  </div>
+{% endmacro %}
+
+{% macro swatch(color) %}<span class="inline-block w-3 h-3 rounded-sm" style="background: {{ color }}"></span>{% endmacro %}
+
+{% block content %}
+<div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+  <div>
+    <h1 class="text-3xl font-bold">Postęp</h1>
+    <p class="text-slate-600 mt-1 max-w-2xl">
+      Twój WaniKani i powtórki gramatyki w czasie. Pomiar robi się sam co 6 godzin, póki działa aplikacja
+      (albo bot na Discordzie) - im dłużej, tym więcej widać na wykresach.
+    </p>
+  </div>
+  <div id="progress-status" class="text-sm text-slate-600 flex flex-wrap items-center gap-x-3 gap-y-1">
+    {% if not collector.enabled %}
+      <span>Dodaj <code>WANIKANI_API_TOKEN</code> do <code>.env</code>, żeby mierzyć postęp.</span>
+    {% elif collector.running %}
+      <span>Mierzę Twój postęp w WaniKani… strona odświeży się sama.</span>
+      <script>
+        (function poll() {
+          setTimeout(async () => {
+            try {
+              const r = await fetch({{ url_for('progress_status_api')|tojson }});
+              const state = await r.json();
+              if (!state.running) { location.reload(); return; }
+            } catch (e) { /* spróbuj ponownie */ }
+            poll();
+          }, 2000);
+        })();
+      </script>
+    {% else %}
+      {% if d.latest %}<span>Ostatni pomiar: <strong>{{ d.taken_at }}</strong></span>{% endif %}
+      <form method="post" action="{{ url_for('progress_collect') }}" class="inline">
+        <input type="hidden" name="next" value="{{ request.full_path if request.query_string else request.path }}">
+        <button type="submit" class="text-sakura-600 hover:underline">Zmierz teraz</button>
+      </form>
+    {% endif %}
+    {% if collector.error %}
+      <span class="w-full text-red-700">Ostatni pomiar się nie udał: {{ collector.error[:160] }}</span>
+    {% endif %}
+  </div>
+</div>
+
+{% if not d.latest %}
+  <div class="mb-8 p-6 rounded-xl bg-white border border-slate-200 text-slate-600">
+    <p class="font-semibold text-ink-900">Nie ma jeszcze żadnego pomiaru.</p>
+    <p class="mt-1">
+      {% if collector.enabled %}
+        Pierwszy zrobi się sam po starcie aplikacji (trwa około minuty) - albo kliknij „Zmierz teraz”.
+        Poziomy i prognozę zobaczysz od razu, wykresy dzienne zapełnią się w kolejnych dniach.
+      {% else %}
+        Panel potrzebuje tokenu WaniKani - instrukcja jest w README.
+      {% endif %}
+    </p>
+  </div>
+{% else %}
+  {% set p = d.prediction %}
+  {% set v = d.velocity %}
+  <section class="mb-8 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3" aria-label="Najważniejsze liczby">
+    {{ stat("Poziom WaniKani", d.level,
+            d.days_on_level|plural("dzień", "dni", "dni") ~ " na tym poziomie" if d.days_on_level is not none else "") }}
+    {% if p %}
+      {{ stat("Awans na poziom " ~ (d.level + 1), p.eta_text,
+              ("około " ~ p.eta_date ~ " · " if p.eta_date else "")
+              ~ ("brakuje " ~ p.kanji_needed ~ " kanji do Guru" if p.kanji_needed else "próg 90% kanji osiągnięty")
+              ~ " · pewność " ~ p.confidence) }}
+    {% else %}
+      {{ stat("Awans na kolejny poziom", "–", "prognoza po następnym pomiarze") }}
+    {% endif %}
+    {{ stat("Recenzje czekają", d.latest.reviews_available,
+            "i " ~ d.latest.lessons_available|plural("lekcja", "lekcje", "lekcji") ~ " · stan z " ~ d.taken_at) }}
+    {{ stat("Seria", v.streak_days|plural("dzień", "dni", "dni"), "z rzędu z recenzjami") }}
+    {% if v.days %}
+      {{ stat("Tempo (7 dni)", v.avg_reviews_done_per_day|pl_num ~ " / dzień",
+              "recenzji · " ~ v.avg_apprentice_to_guru_per_day|pl_num ~ " el. do Guru · "
+              ~ v.avg_lessons_done_per_day|pl_num ~ " lekcji dziennie") }}
+    {% else %}
+      {{ stat("Tempo (7 dni)", "–", "policzę je, gdy będą pomiary z co najmniej dwóch chwil") }}
+    {% endif %}
+    {% if d.accuracy.total is not none %}
+      {{ stat("Skuteczność", d.accuracy.total ~ "%",
+              "znaczenia " ~ d.accuracy.meaning ~ "% · czytania " ~ d.accuracy.reading ~ "%") }}
+    {% else %}
+      {{ stat("Skuteczność", "–", "brak recenzji") }}
+    {% endif %}
+  </section>
+
+  <div class="mb-4 flex items-center gap-3 text-sm">
+    <span class="text-slate-500">Zakres wykresów:</span>
+    <div class="inline-flex rounded-md border border-slate-200 bg-white overflow-hidden" role="group">
+      {% for r in d.ranges %}
+        <a href="{{ url_for('progress', zakres=r) }}"
+           {% if r == d.range_days %}aria-current="true"{% endif %}
+           class="px-3 py-1.5 {% if not loop.first %}border-l border-slate-200{% endif %}
+                  {% if r == d.range_days %}bg-ink-900 text-white font-medium{% else %}text-slate-600 hover:bg-slate-50{% endif %}">
+          {{ r }} dni
+        </a>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="grid lg:grid-cols-2 gap-6 mb-6">
+    {# --- etapy SRS --- #}
+    {% set c = d.srs_chart %}
+    <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+      <h2 class="text-lg font-semibold">Etapy SRS w czasie</h2>
+      <p class="text-xs text-slate-500">Wszystkie elementy WaniKani (radykały, kanji, słówka) na koniec każdego dnia.</p>
+      <div class="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
+        {% for s in c.series|reverse %}
+          <span class="inline-flex items-center gap-1.5">{{ swatch(s.color) }}{{ s.label }}</span>
+        {% endfor %}
+      </div>
+      {% if c.labels %}
+        <div class="chart mt-3" data-kind="stacked" data-title="Etapy SRS w czasie" data-chart='{{ c|tojson }}'></div>
+        <details class="mt-3 text-sm">
+          <summary class="cursor-pointer text-slate-500 hover:text-ink-900">Pokaż jako tabelę</summary>
+          <div class="mt-2 overflow-x-auto">
+            <table class="w-full text-xs tabular-nums">
+              <thead class="text-slate-500">
+                <tr>
+                  <th class="text-left py-1 pr-2">Dzień</th>
+                  {% for s in c.series|reverse %}<th class="text-right py-1 px-2">{{ s.label }}</th>{% endfor %}
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                {% for title in c.titles %}
+                  {% set i = loop.index0 %}
+                  <tr>
+                    <td class="py-1 pr-2">{{ title }}</td>
+                    {% for s in c.series|reverse %}<td class="text-right py-1 px-2">{{ "–" if s["values"][i] is none else s["values"][i] }}</td>{% endfor %}
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      {% else %}
+        <p class="mt-4 text-sm text-slate-500">Brak pomiarów w tym zakresie.</p>
+      {% endif %}
+    </section>
+
+    {# --- recenzje dziennie --- #}
+    {% set c = d.reviews_chart %}
+    <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+      <h2 class="text-lg font-semibold">Recenzje dziennie</h2>
+      <p class="text-xs text-slate-500">Ile recenzji WaniKani zrobiłaś danego dnia (poprawne odpowiedzi na znaczenie).</p>
+      {% if c.labels %}
+        <div class="chart mt-3" data-kind="columns" data-unit="recenzji" data-title="Recenzje dziennie" data-chart='{{ c|tojson }}'></div>
+        <details class="mt-3 text-sm">
+          <summary class="cursor-pointer text-slate-500 hover:text-ink-900">Pokaż jako tabelę</summary>
+          <table class="mt-2 w-full text-xs tabular-nums">
+            <thead class="text-slate-500">
+              <tr><th class="text-left py-1 pr-2">Dzień</th><th class="text-right py-1 px-2">Recenzje</th><th class="text-left py-1 pl-2">Uwagi</th></tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              {% for title in c.titles %}
+                <tr>
+                  <td class="py-1 pr-2">{{ title }}</td>
+                  <td class="text-right py-1 px-2">{{ "–" if c["values"][loop.index0] is none else c["values"][loop.index0] }}</td>
+                  <td class="py-1 pl-2 text-slate-500">{{ c.notes[loop.index0] }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </details>
+      {% else %}
+        <p class="mt-4 text-sm text-slate-500">
+          Wykres pojawi się, gdy będą pomiary z co najmniej dwóch dni - recenzje dnia to różnica między nimi.
+        </p>
+      {% endif %}
+    </section>
+  </div>
+
+  {# --- dni na poziom --- #}
+  {% set c = d.levels_chart %}
+  <section class="mb-6 bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+    <div class="flex flex-wrap items-baseline justify-between gap-2">
+      <div>
+        <h2 class="text-lg font-semibold">Dni na poziom</h2>
+        <p class="text-xs text-slate-500">Cała historia z WaniKani, niezależnie od zakresu powyżej.</p>
+      </div>
+      <div class="flex gap-4 text-xs text-slate-600">
+        <span class="inline-flex items-center gap-1.5">{{ swatch(c.done_color) }}Zaliczony</span>
+        <span class="inline-flex items-center gap-1.5">{{ swatch(c.current_color) }}Obecny (w toku)</span>
+      </div>
+    </div>
+    {% if c.labels %}
+      <div class="chart mt-3" data-kind="columns" data-unit="dni" data-title="Dni na poziom" data-chart='{{ c|tojson }}'></div>
+      <details class="mt-3 text-sm">
+        <summary class="cursor-pointer text-slate-500 hover:text-ink-900">Pokaż jako tabelę</summary>
+        <table class="mt-2 w-full max-w-sm text-xs tabular-nums">
+          <thead class="text-slate-500">
+            <tr><th class="text-left py-1 pr-2">Poziom</th><th class="text-right py-1 px-2">Dni</th><th class="text-left py-1 pl-2"></th></tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            {% for label in c.labels %}
+              <tr>
+                <td class="py-1 pr-2">{{ label }}</td>
+                <td class="text-right py-1 px-2">{{ c["values"][loop.index0]|pl_num }}</td>
+                <td class="py-1 pl-2 text-slate-500">{% if c.current[loop.index0] %}w toku{% endif %}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </details>
+    {% else %}
+      <p class="mt-4 text-sm text-slate-500">Historia poziomów pojawi się po pierwszym pomiarze.</p>
+    {% endif %}
+  </section>
+{% endif %}
+
+{# --- gramatyka --- #}
+{% set g = d.grammar %}
+<section class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+  <div class="flex flex-wrap items-baseline justify-between gap-2">
+    <h2 class="text-lg font-semibold">Powtórki gramatyki</h2>
+    <a href="{{ url_for('reviews') }}" class="text-sm text-sakura-600 hover:underline">Wszystkie powtórki &rarr;</a>
+  </div>
+  {% if g.summary.total %}
+    <div class="mt-3 grid grid-cols-2 sm:grid-cols-5 gap-3">
+      {% for key, label in g.groups %}
+        <div class="rounded-lg border border-slate-200 p-3 text-center">
+          <div class="text-2xl font-bold tabular-nums">{{ g.summary.groups[key] }}</div>
+          <div class="text-xs text-slate-500">{{ label }}</div>
+        </div>
+      {% endfor %}
+    </div>
+    <p class="mt-3 text-sm text-slate-600">
+      {{ g.summary.total|plural("punkt", "punkty", "punktów") }} w powtórkach
+      {% if g.summary.due %}· <a href="{{ url_for('review_session') }}" class="text-sakura-600 hover:underline">{{ g.summary.due }} czeka teraz</a>{% endif %}
+      {% if g.accuracy is not none %}· skuteczność {{ g.accuracy }}% (z {{ g.answered }} odpowiedzi){% endif %}
+    </p>
+  {% else %}
+    <p class="mt-2 text-sm text-slate-600">
+      Nie masz jeszcze punktów w powtórkach - dodasz je przyciskiem „Nauczone” na stronie punktu gramatyki.
+    </p>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+  <script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+{% endblock %}

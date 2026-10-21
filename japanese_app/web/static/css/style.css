@@ -70,3 +70,22 @@ a.srs-apprentice:hover, a.srs-lesson:hover, a.srs-locked:hover, a.srs-not_in_wk:
 .srs-bar-lesson { background: #e8ece9; }
 .srs-bar-locked { background: #f1f3f1; }
 .srs-bar-not_in_wk { background: #f7f8f7; }
+
+/* Panel postępu: wykresy (static/js/charts.js) i ich podpowiedzi. */
+.chart { position: relative; min-height: 220px; }
+.chart svg { display: block; overflow: visible; }
+.chart rect[tabindex]:focus { outline: none; }
+.chart rect[tabindex]:focus-visible { stroke: #0f172a; stroke-width: 1; stroke-dasharray: 3 3; }
+.chart-tip {
+  position: absolute; pointer-events: none; z-index: 10; min-width: 9rem;
+  background: #ffffff; border: 1px solid #e2e8f0; border-radius: 0.5rem;
+  box-shadow: 0 4px 12px rgb(15 23 42 / 0.12); padding: 0.5rem 0.65rem;
+  font-size: 0.75rem; color: #334155;
+}
+.chart-tip-title { font-weight: 600; color: #0f172a; margin-bottom: 0.25rem; }
+.chart-tip-row { display: grid; grid-template-columns: 0.65rem 1fr auto; gap: 0.4rem; align-items: center; }
+.chart-tip-swatch { width: 0.65rem; height: 0.65rem; border-radius: 2px; }
+.chart-tip-value { font-variant-numeric: tabular-nums; font-weight: 600; color: #0f172a; }
+.chart-tip-total { border-top: 1px solid #e2e8f0; margin-top: 0.25rem; padding-top: 0.25rem; }
+.chart-tip-main { font-size: 0.95rem; font-weight: 600; color: #0f172a; }
+.chart-tip-note { margin-top: 0.2rem; color: #64748b; }

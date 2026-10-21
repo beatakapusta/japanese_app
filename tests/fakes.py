@@ -36,8 +36,10 @@ class FakeDeepL:
 class FakeWaniKani:
     """Konto WaniKani w pamięci: subjects, assignmenty, study_materials, statystyki."""
 
-    def __init__(self, subjects=(), assignments=(), materials=(), review_stats=(), user_level=1):
+    def __init__(self, subjects=(), assignments=(), materials=(), review_stats=(), user_level=1,
+                 level_progressions=()):
         self.subjects = list(subjects)
+        self.level_progressions = list(level_progressions)  # słowniki "data" (level, started_at, ...)
         self.assignments = list(assignments)  # słowniki "data" assignmentu (z subject_id)
         self.materials = list(materials)
         self.review_stats = list(review_stats)
@@ -58,6 +60,10 @@ class FakeWaniKani:
         for data in self.assignments:
             if subject_ids is None or data["subject_id"] in subject_ids:
                 yield {"data": data}
+
+    def iter_level_progressions(self):
+        for data in self.level_progressions:
+            yield {"data": data}
 
     def iter_review_statistics(self):
         for stat in self.review_stats:

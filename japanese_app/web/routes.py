@@ -21,6 +21,8 @@ from ..grammar_importer import translate_for_view
 from ..grammar_runner import GrammarRunner
 from ..jisho import JishoClient, polish_jisho_search_entries, polish_kanjiapi_meanings
 from ..kanji import KanjiService
+from ..progress.collector import SnapshotCollector
+from ..progress.dashboard import build_dashboard
 from ..recommend import (
     MODE_SENTENCES,
     READABILITY_MODES,
@@ -62,6 +64,10 @@ def _wk() -> WaniKaniProgress:
 
 def _srs() -> GrammarSrs:
     return current_app.config["SRS"]
+
+
+def _snapshots() -> SnapshotCollector:
+    return current_app.config["SNAPSHOTS"]
 
 
 def _plan() -> Recommendations | None:
@@ -391,6 +397,28 @@ def register_routes(app: Flask) -> None:
     @app.route("/api/wanikani/status")
     def wanikani_status_api():
         return jsonify(_wk().public_state())
+
+    # --- panel postępu ---
+
+    @app.route("/postep")
+    def progress():
+        collector = _snapshots()
+        data = build_dashboard(
+            collector.store, _srs(), _parse_int(request.args.get("zakres", "")) or 0
+        )
+        return render_template("progress.html", d=data, collector=collector)
+
+    @app.route("/postep/zmierz", methods=["POST"])
+    def progress_collect():
+        if _snapshots().collect_async():
+            flash("Mierzę Twój postęp w WaniKani - strona odświeży się sama.", "info")
+        elif not _snapshots().enabled:
+            flash("Brakuje WANIKANI_API_TOKEN w .env", "error")
+        return redirect(_safe_next("progress"))
+
+    @app.route("/api/postep/status")
+    def progress_status_api():
+        return jsonify({"running": _snapshots().running, "error": _snapshots().error})
 
     # --- powtórki gramatyki ---
 

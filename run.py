@@ -36,6 +36,9 @@ def main() -> int:
     print("=" * 60)
     print()
 
+    # Snapshoty postępu WaniKani do panelu "Postęp" - co 6 h, póki serwer działa.
+    app.config["SNAPSHOTS"].start_ticker()
+
     if not cfg.flask_debug:
         Timer(1.5, _open_browser, args=(url,)).start()
 

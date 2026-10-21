@@ -13,6 +13,8 @@ from ..grammar_runner import GrammarRunner
 from ..jobs import STATUS_LABELS as JOB_STATUS_LABELS
 from ..jisho import JishoClient
 from ..kanji import KanjiService
+from ..progress import ProgressStore
+from ..progress.collector import SnapshotCollector
 from ..translator.deepl_client import build_deepl
 from ..translator_runner import TranslatorRunner
 from ..wk_progress import SRS_TIERS, WaniKaniProgress
@@ -50,6 +52,10 @@ def create_app(data_dir: Path = DATA_DIR) -> Flask:
         cfg.wanikani_token, cache_dir / "wk_progress.json"
     )
     app.config["SRS"] = GrammarSrs(cache_dir / "grammar_srs.db")
+    # Ta sama baza co bot na Discordzie - snapshoty z obu źródeł trafiają w jedno miejsce.
+    app.config["SNAPSHOTS"] = SnapshotCollector(
+        cfg.wanikani_token, ProgressStore(cache_dir / "progress.db")
+    )
     app.config["JLPT_LEVELS"] = JLPT_LEVELS
 
     @app.before_request
@@ -71,10 +77,17 @@ def create_app(data_dir: Path = DATA_DIR) -> Flask:
         }
 
     app.add_template_filter(plural_pl, "plural")
+    app.add_template_filter(number_pl, "pl_num")
     app.add_template_filter(polish_grammar_terms, "pl_terms")
 
     register_routes(app)
     return app
+
+
+def number_pl(value: float, digits: int = 1) -> str:
+    """Liczba po polsku, z przecinkiem i bez zbędnego ",0": 34,3 · 12."""
+    text = f"{value:.{digits}f}".replace(".", ",")
+    return text.rstrip("0").rstrip(",") if "," in text else text
 
 
 def plural_pl(n: int, one: str, few: str, many: str) -> str:

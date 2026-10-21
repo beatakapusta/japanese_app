@@ -149,10 +149,12 @@ japanese_app/
     │   ├── cache.py
     │   └── pipeline.py
     ├── translator_runner.py
-    ├── progress/           # sledzenie postepow (uzywa bot)
+    ├── progress/           # sledzenie postepow (bot i panel "Postep")
     │   ├── snapshot.py     # zbiera stan z WK (SRS, accuracy)
     │   ├── store.py        # SQLite store
     │   ├── analytics.py    # ETA poziomu, velocity, streak
+    │   ├── collector.py    # pomiary w tle z aplikacji webowej (co 6 h)
+    │   ├── dashboard.py    # dane do panelu postepu (tylko z bazy)
     │   └── plan.py         # generator planu dziennego/tygodniowego
     ├── discord_bot/        # bot motywujacy
     │   ├── runner.py       # discord.py: slash commands + scheduled tasks
@@ -182,6 +184,14 @@ japanese_app/
   aktualizowac (synonyms / meaning note / reading note), dry-run, force.
   Po kliknieciu **Uruchom** uruchamia sie w tle, podstrona
   `/translator/jobs/<id>` na zywo pokazuje logi (poll co 1.5s) i statystyki.
+- **Postęp** (`/postep`) – panel: poziom WaniKani i dni na nim, prognoza awansu,
+  recenzje czekajace, seria dni, tempo z 7 dni, skutecznosc; wykresy etapow SRS
+  w czasie, recenzji dziennie i dni na poziom (najechanie pokazuje liczby, pod
+  kazdym wykresem jest tabela) oraz podsumowanie powtorek gramatyki.
+  Pomiar robi sie sam co 6 h, dopoki dziala `run.py` (albo bot - wspolna baza
+  `data/cache/progress.db`), mozna tez kliknac **Zmierz teraz**. Historia poziomow
+  pobiera sie z WaniKani od razu; recenzji dziennych WaniKani nie udostepnia
+  wstecz, wiec ten wykres zapelnia sie od pierwszego pomiaru.
 
 ## Rozszerzanie bazy gramatyki
 
@@ -404,7 +414,6 @@ Pewnosc predykcji:
 - Pelne listy slownictwa per JLPT (Jisho ma tag `#jlpt-nX`).
 - Tryb fiszek (SRS) na bazie gramatyki + kanji.
 - Eksport gramatyki do Anki / CSV.
-- Wykresy postepu w UI (na bazie snapshotow z `data/cache/progress.db`).
 
 ## Licencja danych
 

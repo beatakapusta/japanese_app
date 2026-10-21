@@ -47,7 +47,13 @@ class WaniKaniClient:
                 "User-Agent": "japanese_app/1.0",
             }
         )
-        self._throttle = Throttle(60.0 / max(1, requests_per_minute))
+        # Jeden limiter na proces: odświeżanie kanji, snapshoty i translator dzielą
+        # limit WaniKani (60 zapytań/min), nawet gdy działają naraz w osobnych wątkach.
+        self._throttle = WaniKaniClient._shared_throttles.setdefault(
+            requests_per_minute, Throttle(60.0 / max(1, requests_per_minute))
+        )
+
+    _shared_throttles: dict[int, Throttle] = {}
 
     def _request(self, method: str, url: str, **kwargs: Any) -> requests.Response:
         for attempt in range(5):
