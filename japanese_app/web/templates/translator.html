@@ -76,7 +76,7 @@
       <div>
         <span class="text-sm font-medium text-slate-700">Rodzaje elementów</span>
         <div class="mt-1 grid grid-cols-2 gap-2">
-          {% for value, title in [('radical', 'Radykały'), ('kanji', 'Kanji'), ('vocabulary', 'Słówka'), ('kana_vocabulary', 'Słówka w kanie')] %}
+          {% for value, title in [('radical', 'Klucze'), ('kanji', 'Kanji'), ('vocabulary', 'Słówka'), ('kana_vocabulary', 'Słówka w kanie')] %}
             {{ choice('types', value, title, '', checked=true, type='checkbox') }}
           {% endfor %}
         </div>

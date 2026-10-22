@@ -27,26 +27,15 @@ function toggleReading(ruby) {
     recordLookup({ kind: 'word', text: rubyBase(ruby), reading: rt ? rt.textContent : '' }).catch(() => {});
   }
 }
-document.querySelectorAll('ruby.wk-kanji').forEach((ruby) => {
-  ruby.addEventListener('click', () => toggleReading(ruby));
-  ruby.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      toggleReading(ruby);
-    }
+
+function toggleAllReadings(button) {
+  const rubies = document.querySelectorAll('ruby.wk-kanji');
+  const showAll = [...rubies].some((r) => !r.classList.contains('show'));
+  rubies.forEach((r) => {
+    r.classList.toggle('show', showAll);
+    r.setAttribute('aria-pressed', showAll);
   });
-});
-const toggleAll = document.getElementById('toggle-readings');
-if (toggleAll) {
-  toggleAll.addEventListener('click', () => {
-    const rubies = document.querySelectorAll('ruby.wk-kanji');
-    const showAll = [...rubies].some((r) => !r.classList.contains('show'));
-    rubies.forEach((r) => {
-      r.classList.toggle('show', showAll);
-      r.setAttribute('aria-pressed', showAll);
-    });
-    toggleAll.textContent = showAll ? 'Schowaj wszystkie' : 'Pokaż wszystkie';
-  });
+  button.textContent = showAll ? 'Schowaj wszystkie' : 'Pokaż wszystkie';
 }
 
 // --- okienko z czytaniem pojedynczego kanji ---
@@ -105,21 +94,33 @@ async function showKanji(span) {
     body.textContent = 'Nie udało się pobrać czytania.';
   }
 }
-document.querySelectorAll('.kanji-lookup').forEach((span) => {
-  span.addEventListener('click', (event) => {
-    event.stopPropagation();
-    showKanji(span);
-  });
-  span.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      showKanji(span);
-    }
-  });
-});
+// Zdarzenia na całym dokumencie (nie na pojedynczych znakach) - działają też w treści
+// doładowanej później (deferred.js podmienia fragmenty strony).
 document.addEventListener('click', (event) => {
+  const lookup = event.target.closest('.kanji-lookup');
+  if (lookup) {
+    showKanji(lookup);
+    return;
+  }
   if (kanjiPop && !kanjiPop.contains(event.target)) closeKanjiPop();
+  const ruby = event.target.closest('ruby.wk-kanji');
+  if (ruby) toggleReading(ruby);
+  const toggleAll = event.target.closest('#toggle-readings');
+  if (toggleAll) toggleAllReadings(toggleAll);
 });
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') closeKanjiPop();
+  if (event.key === 'Escape') {
+    closeKanjiPop();
+    return;
+  }
+  if ((event.key !== 'Enter' && event.key !== ' ') || !event.target.closest) return;
+  const lookup = event.target.closest('.kanji-lookup');
+  const ruby = event.target.closest('ruby.wk-kanji');
+  if (lookup) {
+    event.preventDefault();
+    showKanji(lookup);
+  } else if (ruby) {
+    event.preventDefault();
+    toggleReading(ruby);
+  }
 });

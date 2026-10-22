@@ -430,18 +430,20 @@ def translate_for_view(
     point: GrammarPoint,
     deepl: DeepLClient,
     speaker_gender: str = "female",
+    cached_only: bool = False,
 ) -> tuple[str, list[str]]:
     """Polskie objaśnienie i tłumaczenia zdań punktu do wyświetlenia.
 
     Tłumaczy tylko brakujące teksty (jedno zapytanie na objaśnienie, jedno na
     wszystkie zdania); wynik zostaje w cache DeepL, więc kolejne otwarcie jest
-    natychmiastowe. Zwraca (objaśnienie, [tłumaczenie zdania i]).
+    natychmiastowe. Zwraca (objaśnienie, [tłumaczenie zdania i]). `cached_only` - tylko
+    z cache DeepL (NotCached, gdy czegoś brakuje).
     """
     explanation = point.explanation
     if not explanation and point.explanation_en:
         explanation = deepl.translate_one(
             point.explanation_en, source_lang="EN", context=EXPLANATION_CONTEXT,
-            glossary=GRAMMAR_GLOSSARY,
+            glossary=GRAMMAR_GLOSSARY, cached_only=cached_only,
         ).strip()
 
     translations = [ex.pl for ex in point.examples]
@@ -458,7 +460,7 @@ def translate_for_view(
         )
         polish = deepl.translate_many(
             [point.examples[i].en for i in missing], source_lang="EN", context=context,
-            glossary=GRAMMAR_GLOSSARY,
+            glossary=GRAMMAR_GLOSSARY, cached_only=cached_only,
         )
         for i, text in zip(missing, polish):
             translations[i] = text.strip()

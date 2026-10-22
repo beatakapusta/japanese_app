@@ -103,8 +103,8 @@ def build_weekly_plan(
     notes: list[str] = []
     if prediction.confidence == "low":
         notes.append(
-            "Predykcja niepewna - dużo kanji jest jeszcze zablokowanych radykałami. "
-            "Skupiaj się na radykałach do Guru."
+            "Predykcja niepewna - dużo kanji jest jeszcze zablokowanych kluczami. "
+            "Skupiaj się na kluczach do Guru."
         )
     if velocity_stats and velocity_stats.accuracy_reading is not None:
         if velocity_stats.accuracy_reading < 0.85:

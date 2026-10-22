@@ -4,24 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{% block title %}Twoja nauka japońskiego{% endblock %}</title>
-  <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          colors: {
-            sakura: { 50: '#fdf2f8', 100: '#fce7f3', 500: '#ec4899', 600: '#db2777' },
-            ink:    { 900: '#0f172a', 800: '#1e293b', 700: '#334155' },
-          },
-          fontFamily: {
-            jp: ['"Noto Sans JP"', '"Yu Gothic"', '"Hiragino Sans"', 'sans-serif'],
-          }
-        }
-      }
-    }
-  </script>
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  {# Tailwind zbudowany lokalnie (npm run build:css, tailwind.config.js) - po style.css, jak dawniej z CDN #}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/tailwind.css') }}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  {# Tylko font japoński - polski tekst i tak idzie czcionką systemową (font-sans na body) #}
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 </head>
 <body class="bg-gradient-to-b from-slate-50 to-slate-100 text-ink-900 min-h-screen font-sans"
       data-lookup-url="{{ url_for('lookup_record') }}" data-kanji-url="{{ url_for('kanji_detail', character='X') }}">
@@ -66,7 +55,7 @@
       <form action="{{ url_for('search') }}" method="get" class="flex gap-2">
         <input
           type="text" name="q" value="{{ request.args.get('q', '') }}"
-          placeholder="Szukaj gramatyki, słowa lub kanji (np. ても, 食べる, 食)"
+          placeholder="Szukaj gramatyki, słowa lub kanji"
           class="flex-1 min-w-0 px-4 py-2 rounded-md bg-ink-800 border border-ink-700 text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sakura-500"
         >
         <select name="level" class="px-3 py-2 rounded-md bg-ink-800 border border-ink-700 text-white">
@@ -106,6 +95,7 @@
     przykłady z <a href="https://jisho.org" class="underline">Jisho</a>.
   </footer>
 
+  <script src="{{ url_for('static', filename='js/deferred.js') }}"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

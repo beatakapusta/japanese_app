@@ -13,7 +13,7 @@ from typing import Any
 import requests
 
 from .throttle import Throttle
-from .translator.cache import JsonCache, hash_key
+from .translator.cache import JsonCache, NotCached, hash_key
 from .translator.deepl_client import DeepLClient
 
 JISHO_BASE = "https://jisho.org/api/v1/search/words"
@@ -28,7 +28,8 @@ JISHO_EXAMPLE_GLOSS_CONTEXT = (
 )
 
 
-def polish_kanjiapi_meanings(meanings_en: list[str], kanji: str, deepl: DeepLClient) -> str:
+def polish_kanjiapi_meanings(meanings_en: list[str], kanji: str, deepl: DeepLClient,
+                             cached_only: bool = False) -> str:
     """Jedna linia znaczeń kanji (kanjiapi.dev) po angielsku → polski."""
     if not meanings_en:
         return ""
@@ -39,11 +40,11 @@ def polish_kanjiapi_meanings(meanings_en: list[str], kanji: str, deepl: DeepLCli
         "verb-like English words → Polish infinitives. Preserve order and comma separation. "
         "Use Polish diacritics. No English left in output."
     )
-    return deepl.translate_one(line, source_lang="EN", context=ctx).strip()
+    return deepl.translate_one(line, source_lang="EN", context=ctx, cached_only=cached_only).strip()
 
 
 def _enrich_jisho_examples_with_polish(
-    examples: list[dict], deepl: DeepLClient
+    examples: list[dict], deepl: DeepLClient, cached_only: bool = False
 ) -> list[dict]:
     out: list[dict] = []
     for ex in examples:
@@ -57,7 +58,9 @@ def _enrich_jisho_examples_with_polish(
                 f"{JISHO_EXAMPLE_GLOSS_CONTEXT} "
                 f"Lemma: '{word}' (reading: {reading})."
             )
-            row["meanings_pl"] = deepl.translate_one(line, source_lang="EN", context=ctx).strip()
+            row["meanings_pl"] = deepl.translate_one(
+                line, source_lang="EN", context=ctx, cached_only=cached_only
+            ).strip()
         out.append(row)
     return out
 
@@ -98,11 +101,13 @@ class JishoClient:
         self._throttle = Throttle(0.4)
 
 
-    def search(self, keyword: str, limit: int | None = None) -> list[dict]:
+    def search(self, keyword: str, limit: int | None = None, cached_only: bool = False) -> list[dict]:
         key = hash_key("search", keyword)
         cached = self._cache.get(key)
         if cached is not None:
             return cached if limit is None else cached[:limit]
+        if cached_only:
+            raise NotCached(f"Jisho: {keyword}")
 
         self._throttle.wait()
         resp = self._session.get(
@@ -135,12 +140,14 @@ class JishoClient:
         character: str,
         limit: int = 6,
         deepl: DeepLClient | None = None,
+        cached_only: bool = False,
     ) -> list[dict]:
         """Słowa zawierające dany znak (z podstawowymi czytaniami i znaczeniami).
 
         Jeśli podasz ``deepl``, dopisuje ``meanings_pl`` (tłumaczenie glossów Jisho).
+        ``cached_only`` - tylko z cache (Jisho i DeepL), inaczej NotCached.
         """
-        results = self.search(character, limit=30)
+        results = self.search(character, limit=30, cached_only=cached_only)
         out: list[dict] = []
         for entry in results:
             jp = entry.get("japanese", [{}])[0]
@@ -164,5 +171,5 @@ class JishoClient:
             if len(out) >= limit:
                 break
         if deepl and out:
-            return _enrich_jisho_examples_with_polish(out, deepl)
+            return _enrich_jisho_examples_with_polish(out, deepl, cached_only=cached_only)
         return out

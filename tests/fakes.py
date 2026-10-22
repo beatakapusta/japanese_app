@@ -15,17 +15,25 @@ class FakeDeepL:
         self.calls: list[tuple[list[str], str]] = []
         self.glossaries: list = []  # glosariusz przekazany w każdym zapytaniu (albo None)
         self.flushed = False
+        self.translated: set[str] = set()  # "cache": cached_only przepuszcza tylko te teksty
         self._lock = threading.Lock()
 
     def usage(self) -> dict:
         return {"character_count": self.used, "character_limit": self.limit}
 
-    def translate_many(self, texts, **kwargs) -> list[str]:
+    def translate_many(self, texts, cached_only=False, **kwargs) -> list[str]:
+        if cached_only:
+            if not set(texts) <= self.translated:
+                from japanese_app.translator.cache import NotCached
+
+                raise NotCached("FakeDeepL: brak w cache")
+            return ["PL:" + t for t in texts]
         if self.delay:
             time.sleep(self.delay)
         with self._lock:
             self.calls.append((list(texts), kwargs.get("context") or ""))
             self.glossaries.append(kwargs.get("glossary"))
+            self.translated.update(texts)
         return ["PL:" + t for t in texts]
 
     def translate_one(self, text, **kwargs) -> str:

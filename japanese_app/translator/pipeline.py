@@ -12,7 +12,7 @@ from typing import Any, Callable, Literal
 from tqdm import tqdm
 
 from .cache import JsonCache, hash_key
-from .deepl_client import DeepLClient, DeepLQuotaExceeded
+from .deepl_client import DeepLClient, DeepLQuotaExceeded, Glossary
 from .wanikani import WaniKaniClient
 
 log = logging.getLogger(__name__)
@@ -178,6 +178,10 @@ def _build_single_meaning_context(
     return f"{base}{sib} The gloss to translate (English only): «{this_gloss_en}». {rules}"
 
 
+# Stałe terminy w mnemonikach WaniKani: składnik kanji ("radical") to po polsku klucz.
+WANIKANI_GLOSSARY = Glossary.from_dict("wanikani", {"radical": "klucz", "radicals": "klucze"})
+
+
 class TranslationPipeline:
     def __init__(
         self,
@@ -324,6 +328,7 @@ class TranslationPipeline:
                 source_lang="EN",
                 tag_handling="xml",
                 context=notes_context,
+                glossary=WANIKANI_GLOSSARY,
             )
             notes_pl = {
                 key: self._truncate(_strip_wk_markup(text), WANIKANI_NOTE_MAX)

@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% import "_wanikani.html" as wkui with context %}
+{% import "_grammar.html" as gui with context %}
 {% block title %}JLPT {{ level }} &middot; Twoja nauka japońskiego{% endblock %}
 
 {% block content %}
@@ -25,6 +26,15 @@
   {% endif %}
 </section>
 
+<a href="{{ url_for('vocab_list', level=level) }}"
+   class="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white shadow p-5 hover:border-sakura-500 transition">
+  <span>
+    <span class="text-xl font-semibold">Słownictwo {{ level }}</span>
+    <span class="block text-sm text-slate-600">Słowa z poziomu z czytaniem, polskim znaczeniem i zdaniem przykładowym.</span>
+  </span>
+  <span class="text-sakura-600 font-medium">Lista słówek &rarr;</span>
+</a>
+
 <section class="bg-white rounded-xl shadow border border-slate-200 p-5">
   <div class="flex items-center justify-between mb-4">
     <h2 class="text-xl font-semibold">Gramatyka ({{ grammar|length }})</h2>
@@ -32,15 +42,9 @@
        class="text-sm text-sakura-600 hover:underline">Pełna lista &rarr;</a>
   </div>
   {% if grammar %}
-    <ul class="grid grid-cols-1 md:grid-cols-2 gap-x-6 divide-y divide-slate-100 md:divide-y-0">
+    <ul class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
       {% for g in grammar[:12] %}
-        <li class="py-1">
-          <a href="{{ url_for('grammar_detail', level=level, point_id=g.id) }}"
-             class="block hover:bg-slate-50 -mx-2 px-2 py-1.5 rounded">
-            <div class="font-jp font-medium">{{ g.title }}</div>
-            <div class="text-sm text-slate-500 truncate">{{ g.meaning }}</div>
-          </a>
-        </li>
+        <li>{{ gui.grammar_tile(g, level, learned) }}</li>
       {% endfor %}
     </ul>
     {% if grammar|length > 12 %}

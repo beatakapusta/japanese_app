@@ -226,3 +226,11 @@ def test_romaji_input_js_matches_expected_kana(tmp_path):
     assert out["typed"] == "もっていく"
     assert out["words"] == ["こんにちわ", "おんな", "きん", "しんぶん", "らーめん"]
     assert out["pending"] == "こn"  # n czeka na kolejną literę
+
+
+def test_learned_points_are_tinted_on_level_page_and_list(client):
+    assert "✓ w powtórkach" not in client.get("/jlpt/N5").data.decode()
+    client.post("/powtorki/dodaj", data={"level": "N5", "point_id": "n5-001", "next": "/"})
+    for url in ("/jlpt/N5", "/jlpt/N5/grammar"):
+        body = client.get(url).data.decode()
+        assert body.count("✓ w powtórkach") == 1 and "bg-violet-50" in body

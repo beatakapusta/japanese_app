@@ -8,7 +8,8 @@ Zadania jak w części 言語知識 egzaminu (pytania wyboru, 4 odpowiedzi):
   czytaniu, np. 会う / 合う),
 - 文脈規定 - które słowo pasuje do luki (ta sama część mowy i poziom),
 - 文法形式の判断 - która konstrukcja gramatyczna pasuje do luki (z punktów gramatyki),
-- 読解 i 聴解 (N5) - czytanki i nagrania z JLPTSuccess, z liczbą zadań jak na egzaminie.
+- 読解 i 聴解 (N5, N4) - czytanki i nagrania z JLPTSuccess; N5 z liczbą zadań jak na
+  egzaminie, N4 - tyle, ile jest w źródle (nagrań dużo mniej niż na egzaminie).
 
 Słownictwo i zdania z OpenJLPT (Tatoeba), gramatyka z GrammarService. Test zapisuje
 się w SQLite razem z odpowiedziami - wynik i historia są do obejrzenia później.
@@ -50,19 +51,29 @@ SECTIONS = {
     "listening": ("聴解", "Słuchanie", "もんだいを きいて、いちばん いい ものを えらんで ください。",
                   "Wysłuchaj nagrania i wybierz najlepszą odpowiedź."),
 }
-# Czytanki i nagrania są na razie tylko dla N5 (JLPTSuccess); N4-N1 - oficjalne arkusze.
-GENERATED_ONLY_N5 = ("reading", "listening")
+# Czytanki i nagrania są tylko dla poziomów z JLPTSuccess (jlptsuccess.LEVELS: N5, N4);
+# N3-N1 - oficjalne arkusze.
+TEXT_SECTIONS = ("reading", "listening")
 # Mniej więcej tyle zadań danego typu jest na prawdziwym egzaminie (N1 nie ma 表記).
 EXAM_COUNTS = {
     "N5": {"kanji_reading": 7, "orthography": 5, "context": 6, "grammar": 9, "reading": 6, "listening": 24},
-    "N4": {"kanji_reading": 7, "orthography": 5, "context": 8, "grammar": 13, "reading": 0, "listening": 0},
+    "N4": {"kanji_reading": 7, "orthography": 5, "context": 8, "grammar": 13, "reading": 10, "listening": 6},
     "N3": {"kanji_reading": 8, "orthography": 6, "context": 11, "grammar": 13, "reading": 0, "listening": 0},
     "N2": {"kanji_reading": 5, "orthography": 5, "context": 7, "grammar": 12, "reading": 0, "listening": 0},
     "N1": {"kanji_reading": 6, "orthography": 0, "context": 7, "grammar": 10, "reading": 0, "listening": 0},
 }
-# Ile czytanek (z iloma pytaniami) i nagrań z każdego もんだい ma egzamin N5.
-READING_PLAN = {"full": ((4, 3), (5, 1), (6, 1)), "short": ((4, 2), (5, 1))}  # (もんだい, czytanek)
-LISTENING_PLAN = {"full": {1: 7, 2: 6, 3: 5, 4: 6}, "short": {1: 2, 2: 1, 3: 1, 4: 1}}
+# Ile czytanek z każdego もんだい i ile nagrań: N5 jak na egzaminie; N4 - z tego, co jest
+# w źródle (10 czytanek, ~18 nagrań jednego rodzaju 課題理解).
+READING_PLAN = {  # (もんだい, czytanek)
+    "N5": {"full": ((4, 3), (5, 1), (6, 1)), "short": ((4, 2), (5, 1))},
+    "N4": {"full": ((4, 2), (5, 2)), "short": ((4, 1), (5, 1))},
+}
+# Na N4 każda czytanka ma jedno pytanie "egzaminacyjne" i 1-2 dodatkowe - bierzemy wszystkie.
+READING_WITH_EXTRA = ("N4",)
+LISTENING_PLAN = {
+    "N5": {"full": {1: 7, 2: 6, 3: 5, 4: 6}, "short": {1: 2, 2: 1, 3: 1, 4: 1}},
+    "N4": {"full": {1: 6}, "short": {1: 2}},
+}
 SHORT_COUNT = 5
 # Zdania z Tatoeby bywają długie i potoczne - na niższych poziomach bierzemy krótsze.
 MAX_SENTENCE_LEN = {"N5": 28, "N4": 32, "N3": 40, "N2": 50, "N1": 60}
@@ -496,7 +507,7 @@ def build_exam(level: str, counts: dict[str, int], data: OpenJlpt | None, gramma
     if counts.get("grammar"):
         questions += grammar_questions(grammar, level, wk, rng, counts["grammar"], blocked)
     if texts is not None:
-        full = {s: counts.get(s, 0) >= EXAM_COUNTS[level][s] for s in GENERATED_ONLY_N5}
+        full = {s: counts.get(s, 0) >= EXAM_COUNTS[level][s] for s in TEXT_SECTIONS}
         if counts.get("reading"):
             questions += reading_questions(texts, level, full["reading"], rng, blocked)
         if counts.get("listening"):
@@ -506,17 +517,21 @@ def build_exam(level: str, counts: dict[str, int], data: OpenJlpt | None, gramma
 
 def reading_questions(data: JlptSuccess, level: str, full: bool, rng: random.Random,
                       blocked: set[str]) -> list[ExamQuestion]:
-    """Czytanki jak w 読解 N5: krótkie teksty (もんだい4), średni (5), szukanie informacji (6)."""
+    """Czytanki jak w 読解: krótkie teksty (もんだい4), średni (5), szukanie informacji (6, N5)."""
+    if level not in READING_PLAN:
+        return []
     by_mondai: dict[int, list] = {}
     for passage in data.reading(level):
         by_mondai.setdefault(passage.mondai, []).append(passage)
     out: list[ExamQuestion] = []
-    for mondai, how_many in READING_PLAN["full" if full else "short"]:
+    with_extra = level in READING_WITH_EXTRA
+    for mondai, how_many in READING_PLAN[level]["full" if full else "short"]:
         passages = list(by_mondai.get(mondai, []))
         rng.shuffle(passages)
         taken = 0
         for passage in passages:
-            questions = [q for q in passage.questions if q.primary and f"reading:{q.id}" not in blocked]
+            questions = [q for q in passage.questions
+                         if (q.primary or with_extra) and f"reading:{q.id}" not in blocked]
             if not questions:
                 continue
             for q in questions:
@@ -537,15 +552,27 @@ def reading_questions(data: JlptSuccess, level: str, full: bool, rng: random.Ran
 
 def listening_questions(data: JlptSuccess, level: str, full: bool, rng: random.Random,
                         blocked: set[str]) -> list[ExamQuestion]:
-    """Nagrania jak w 聴解 N5: 課題理解, ポイント理解, 発話表現, 即時応答 (もんだい1-4)."""
+    """Nagrania jak w 聴解: 課題理解, ポイント理解, 発話表現, 即時応答 (もんだい1-4).
+
+    Nagrania z tego samego szablonu (ten sam tytuł, np. N4 "何を 買いましたか") idą na
+    zmianę z innymi, żeby test nie był serią prawie identycznych dialogów.
+    """
+    if level not in LISTENING_PLAN:
+        return []
     by_mondai: dict[int, list] = {}
     for item in data.listening(level):
         if f"listening:{item.id}" not in blocked and item.answer in item.choices:
             by_mondai.setdefault(item.mondai, []).append(item)
     out: list[ExamQuestion] = []
-    for mondai, how_many in LISTENING_PLAN["full" if full else "short"].items():
+    for mondai, how_many in LISTENING_PLAN[level]["full" if full else "short"].items():
         items = list(by_mondai.get(mondai, []))
         rng.shuffle(items)
+        per_title: dict[str, int] = {}
+        nth = []  # które z kolei nagranie z tym tytułem: najpierw pierwsze z każdego, potem drugie...
+        for item in items:
+            per_title[item.title] = per_title.get(item.title, 0) + 1
+            nth.append(per_title[item.title])
+        items = [item for _, item in sorted(zip(nth, items), key=lambda pair: pair[0])]
         for item in items[:how_many]:
             options = list(item.choices)
             if mondai in (1, 2):  # w もんだい3/4 kolejność odpowiedzi jest w nagraniu - nie mieszamy

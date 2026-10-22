@@ -100,6 +100,20 @@ Bunpro, Jisho i kanjiapi.dev sa zastapione sztucznymi odpowiednikami
 Kazdy test pracuje na tymczasowej kopii `data/`, wiec nie rusza Twoich danych
 ani zaimportowanej gramatyki.
 
+## Style (Tailwind)
+
+Gotowy CSS jest w repo (`japanese_app/web/static/css/tailwind.css`), wiec do
+uruchomienia aplikacji Node nie jest potrzebny. Dopiero gdy dopiszesz w
+szablonach nowe klasy Tailwinda, przebuduj go (Node.js):
+
+```powershell
+npm install
+npm run build:css
+```
+
+Test `tests/test_static_css.py` przypomni o przebudowie, jesli w szablonie
+pojawi sie klasa, ktorej nie ma w zbudowanym CSS.
+
 ## Uruchomienie
 
 ```powershell
@@ -205,9 +219,19 @@ japanese_app/
     [JLPTSuccess](https://github.com/gauravhq/JLPTSuccess) (oryginalne teksty autorow
     projektu, CC BY-SA 4.0; glosy VOICEVOX). Liczba zadan jak na egzaminie (もんだい1-4
     w sluchaniu), w もんだい3/4 odpowiedzi czyta glos przegladarki; w wyniku transkrypcja.
+  - **N4: czytanie i sluchanie** – 10 czytanek i nagrania z JLPTSuccess (JLPT N4 Tutor,
+    CC BY 4.0, nagrania z syntezatora gTTS). Nagran jest duzo mniej niz na egzaminie,
+    a zepsute (dwie takie same odpowiedzi, odpowiedzi po angielsku) sa pomijane; czytanki
+    w wyniku tlumaczone z japonskiego. N3–N1 – w oficjalnych arkuszach.
   - Dane OpenJLPT i JLPTSuccess pobieraja sie przy pierwszym uzyciu do `data/cache/`
     (z ustalonych commitow, nie trafiaja do repozytorium). Bez internetu dziala test
     z samej gramatyki.
+- **Slownictwo** (`/jlpt/N5/slowka` ... `/jlpt/N1/slowka`, link na stronie poziomu) –
+  slowa z OpenJLPT (N5–N1, razem ok. 8800) stronami po 60: zapis, czytanie, czesc mowy,
+  polskie znaczenie i zdanie przykladowe z Tatoeby (tlumaczenie na klikniecie).
+  Szukanie po zapisie, czytaniu, romaji (`taberu`) albo angielskim slowie. Na zielono
+  slowa, ktorych wszystkie kanji znasz z WaniKani. Polskie znaczenia tlumaczy DeepL
+  dla ogladanej strony (w tle, potem z cache) - limit schodzi tylko na otwarte strony.
 - **Oficjalne arkusze JLPT** (`/testy/oficjalne`) – darmowe arkusze cwiczeniowe
   organizatora egzaminu (公式問題集, tom 1 i 2, N5–N1): zeszyt PDF obok karty odpowiedzi,
   nagrania do sluchania przy kazdym もんだい, wynik liczony z oficjalnym kluczem
@@ -341,7 +365,7 @@ Bot:
   recenzje sie nawarstwily.
 - Liczy **ETA poziomu** na podstawie SRS stage'ow Twoich kanji – sumuje czasy
   do Guru z 90-percentyla (taki jest prog WaniKani na awans). Bierze pod uwage
-  Twoja accuracy i kanji jeszcze zablokowane radykalami.
+  Twoja accuracy i kanji jeszcze zablokowane kluczami.
 - Liczy **velocity** z roznic licznikow miedzy snapshotami: recenzje/dzien,
   lekcje/dzien, elementy, ktore doszly do Guru, oraz **streak** - kolejne dni
   z co najmniej jedna recenzja.
@@ -439,7 +463,7 @@ zablokowane nie maja jeszcze assignmentu):
    - Apprentice 3 → 4: 23h
    - Apprentice 4 → Guru 1: 47h
    (poziomy 1-2 maja przyspieszone interwaly: 2h / 4h / 8h / 23h).
-3. Kanji zablokowane: czas do Guru najwolniejszego radykalu skladowego
+3. Kanji zablokowane: czas do Guru najwolniejszego klucza skladowego
    + pelna sciezka Apprentice.
 4. Jesli accuracy `< 100%` – dzieli oczekiwany czas przez accuracy
    (srednia skutecznosci znaczen i czytan).
@@ -453,6 +477,8 @@ Pewnosc predykcji:
 - **low** – wiecej niz 30% kanji jest jeszcze zablokowanych
 
 ## Co dorobic / pomysly
+
+Aktualny plan z priorytetami: [PLAN.md](PLAN.md).
 
 - Pelne listy slownictwa per JLPT (Jisho ma tag `#jlpt-nX`).
 - Tryb fiszek (SRS) na bazie gramatyki + kanji.
@@ -472,5 +498,8 @@ Pewnosc predykcji:
 - Czytanki i nagrania N5 – [JLPTSuccess](https://github.com/gauravhq/JLPTSuccess)
   (tresci CC BY-SA 4.0); nagrania wygenerowane glosami VOICEVOX (postacie podane przy
   tescie, np. VOICEVOX:春日部つむぎ).
+- Czytanki i nagrania N4 – JLPTSuccess, "JLPT N4 Tutor" (tresci CC BY 4.0); nagrania
+  z syntezatora mowy gTTS.
+- Listy slowek – OpenJLPT (jak wyzej, CC BY-SA 4.0); polskie znaczenia z DeepL.
 - Oficjalne arkusze – © The Japan Foundation / Japan Educational Exchanges and Services
   (jlpt.jp); aplikacja tylko pobiera je na Twoj komputer do wlasnej nauki.

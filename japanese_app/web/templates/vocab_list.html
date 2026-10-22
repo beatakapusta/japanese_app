@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% block title %}Słownictwo {{ level }} &middot; Twoja nauka japońskiego{% endblock %}
+
+{% macro page_link(n, label=None) %}
+  <a href="{{ url_for('vocab_list', level=level, q=query or None, strona=n) }}"
+     class="min-w-[2.25rem] px-2.5 py-1.5 rounded-md text-center text-sm border
+            {% if n == page.number %}bg-ink-900 text-white border-ink-900{% else %}bg-white border-slate-200 hover:border-sakura-500{% endif %}"
+     {% if n == page.number %}aria-current="page"{% endif %}>{{ label or n }}</a>
+{% endmacro %}
+
+{% macro pagination() %}
+  {% if page.pages > 1 %}
+    <nav class="flex flex-wrap items-center gap-1.5" aria-label="Strony listy">
+      {% if page.number > 1 %}{{ page_link(page.number - 1, '←') }}{% endif %}
+      {% for n in page.window() %}
+        {% if n %}{{ page_link(n) }}{% else %}<span class="px-1 text-slate-400">…</span>{% endif %}
+      {% endfor %}
+      {% if page.number < page.pages %}{{ page_link(page.number + 1, '→') }}{% endif %}
+    </nav>
+  {% endif %}
+{% endmacro %}
+
+{% block content %}
+<div class="mb-6">
+  <a href="{{ url_for('jlpt_overview', level=level) }}" class="text-sm text-slate-500 hover:text-slate-800">&larr; JLPT {{ level }}</a>
+  <h1 class="text-3xl font-bold mt-2">Słownictwo {{ level }} <span class="text-slate-400 font-normal">({{ total }})</span></h1>
+  <p class="text-slate-600 mt-1">Kliknij kanji, żeby zobaczyć czytanie. Na zielono - słowa, których wszystkie kanji znasz z WaniKani.</p>
+</div>
+
+<form method="get" action="{{ url_for('vocab_list', level=level) }}" class="mb-4 flex gap-2">
+  <input type="search" name="q" value="{{ query }}" placeholder="Szukaj: 食べる, たべる, taberu albo „eat”"
+         class="flex-1 min-w-0 px-4 py-2 rounded-md border border-slate-300 focus:ring-2 focus:ring-sakura-500 focus:outline-none">
+  <button class="px-4 py-2 rounded-md bg-sakura-500 hover:bg-sakura-600 text-white font-semibold">Szukaj</button>
+  {% if query %}<a href="{{ url_for('vocab_list', level=level) }}" class="px-3 py-2 text-sm text-slate-500 hover:text-slate-800 self-center">Wyczyść</a>{% endif %}
+</form>
+
+{% if error %}
+  <div class="mb-4 p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-sm">
+    {{ error }}. Lista pobiera się z internetu przy pierwszym otwarciu poziomu.
+  </div>
+{% endif %}
+
+{# pending: polskich znaczeń tej strony nie ma jeszcze w cache - doładuje je deferred.js #}
+<div id="vocab-main" {% if pending %}data-deferred="{{ url_for('vocab_list', level=level, q=query or None, strona=page.number, pelne=1) }}"{% endif %}>
+  <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <p class="text-sm text-slate-500">
+      {% if query %}Znaleziono {{ page.total }} · {% endif %}{% if page.total %}słowa {{ page.first }}–{{ page.last }}{% endif %}
+    </p>
+    {{ pagination() }}
+  </div>
+
+  {% if pending %}
+    <p data-deferred-status class="mb-3 flex items-center gap-2 text-sm text-slate-500">
+      <span class="spinner" aria-hidden="true"></span> Tłumaczę znaczenia na polski - za chwilę podmienię angielskie.
+    </p>
+  {% endif %}
+
+  {% if rows %}
+    <ul class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+      {% for r in rows %}
+        <li class="flex flex-col rounded-lg border px-4 py-3 {% if r.known %}border-emerald-200 bg-emerald-50{% else %}border-slate-200 bg-white{% endif %}">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <span class="font-jp text-2xl font-semibold leading-tight text-ink-900">{{ r.word.word|kanji_lookup }}</span>
+              {% if r.word.reading != r.word.word %}<span class="ml-1 font-jp text-sm text-slate-500">{{ r.word.reading }}</span>{% endif %}
+            </div>
+            <span class="pt-1 text-xs tabular-nums text-slate-400">{{ r.index + 1 }}</span>
+          </div>
+          <p class="mt-1 text-sm text-slate-800">{{ r.meaning }}</p>
+          <div class="mt-2 flex flex-wrap gap-1">
+            {% for p in r.pos %}<span class="text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-600">{{ p }}</span>{% endfor %}
+            {% if r.known %}<span class="text-xs px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">✓ znasz kanji</span>{% endif %}
+          </div>
+          {% if r.example %}
+            <details class="mt-2 text-sm group">
+              <summary class="cursor-pointer text-slate-500 hover:text-slate-800">Przykład</summary>
+              <p class="mt-1 font-jp text-base leading-relaxed text-slate-900">{{ r.example.ja|kanji_lookup }}</p>
+              <button type="button" class="example-translate mt-1 text-xs text-slate-500 underline hover:text-ink-900"
+                      data-url="{{ url_for('vocab_example_translation', level=level, index=r.index) }}">Pokaż tłumaczenie</button>
+              <p class="example-text hidden mt-1 italic text-slate-600"></p>
+            </details>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  {% elif not error %}
+    <p class="text-slate-500">Nic nie pasuje do „{{ query }}”.</p>
+  {% endif %}
+
+  <div class="mt-6">{{ pagination() }}</div>
+</div>
+
+<p class="mt-8 text-xs text-slate-400">
+  Słówka i zdania przykładowe:
+  <a href="https://github.com/evanclan/OpenJLPT" class="underline" target="_blank" rel="noopener">OpenJLPT</a>
+  (zdania z <a href="https://tatoeba.org" class="underline" target="_blank" rel="noopener">Tatoeby</a>) ·
+  <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.pl" class="underline" target="_blank" rel="noopener">CC BY-SA 4.0</a>.
+  Polskie znaczenia i tłumaczenia: DeepL.
+</p>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/readings.js') }}"></script>
+<script>
+  // Tłumaczenie zdania przykładowego dopiero na kliknięcie (nasłuch na dokumencie -
+  // działa też po podmianie listy przez deferred.js).
+  document.addEventListener('click', async (event) => {
+    const button = event.target.closest('.example-translate');
+    if (!button) return;
+    const out = button.nextElementSibling;
+    button.disabled = true;
+    button.textContent = 'Tłumaczę…';
+    try {
+      const data = await (await fetch(button.dataset.url)).json();
+      out.textContent = data.text + (data.lang === 'en' ? ' (ang.)' : '');
+      button.remove();
+    } catch (e) {
+      out.textContent = 'Nie udało się przetłumaczyć.';
+      button.disabled = false;
+      button.textContent = 'Spróbuj jeszcze raz';
+    }
+    out.classList.remove('hidden');
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,181 @@
+"""Wyjaśnienie punktu gramatyki jako czytelny HTML (filtr Jinja "explanation_html").
+
+Teksty to zwykłe akapity (własne punkty) albo przetłumaczone objaśnienia Bunpro.
+Wyłapujemy w nich strukturę, której nie widać w jednym bloku tekstu:
+- pierwszy akapit dłuższego objaśnienia = krótkie podsumowanie (wyróżnione),
+- krótki akapit bez kropki ("Uwaga", "Ciekawostka") = nagłówek ramki z następnym akapitem,
+- "(1) ... (2) ..." w zdaniu = lista numerowana,
+- "Forma uprzejma: ...", "Pokrewne: ..." = wiersze etykieta / treść,
+- "Nie myl z ...", "Uwaga: ..." = ostrzeżenie,
+- w tekście: japońskie wstawki (klikalne kanji), 一（ひと）つ jako furigana,
+  tłumaczenia w cudzysłowie i miejsca (A)/(B) ze struktury.
+"""
+from __future__ import annotations
+
+import re
+
+from markupsafe import Markup, escape
+
+from ..furigana import is_kanji
+
+_KANA = "぀-ヿ"
+_KANJI = "㐀-鿿一-鿿々"
+_JP = f"{_KANA}{_KANJI}"
+
+_FURIGANA_RE = re.compile(rf"(?P<furi>[{_KANJI}]+)[（(](?P<kana>[{_KANA}]+)[）)]")
+_INLINE_RE = re.compile(
+    rf"[（(](?P<slot>[A-E])[）)]"
+    rf"|'(?P<q1>[^'\s,](?:[^'\n]{{0,78}}[^'\s,])?)'|„(?P<q2>[^”\"\n]{{1,120}})[”\"]|“(?P<q3>[^”\n]{{1,120}})”"
+    rf"|(?P<jp>[~～〜]?[{_JP}ー・]+(?:[~～〜/／][{_JP}ー・]+)*[~～〜]?)"
+)
+_SENTENCE_END_RE = re.compile(r"[.!?…][)'\"”’]*\s+")
+_NEXT_SENTENCE_RE = re.compile(rf"[A-ZĄĆĘŁŃÓŚŹŻ0-9~～〜(（'\"„{_JP}]")
+_ABBREV_RE = re.compile(r"\b(?:np|godz|tzw|itp|itd|m\.in|ok|wg|ang|jap|dosł|zob|tj|pkt|nr|e\.g|i\.e|etc|vs)\.$", re.I)
+_NUMBER_RE = re.compile(r"\s*\((\d)\)\s*")
+_LABEL_RE = re.compile(r"^(?P<label>[^\s:().,;'„\"][^:.!?()'„\"]{0,32}?):\s+(?P<body>\S.*)$", re.S)
+_HEADING_MAX = 40
+_WARNING_WORDS = {"uwaga", "ważne", "pamiętaj", "ostrzeżenie", "caution", "warning", "note", "important"}
+
+
+def _jp(text: str) -> Markup:
+    """Japońska wstawka: wyróżniona, każde kanji klikalne (okienko z czytaniem, readings.js)."""
+    inner = Markup("").join(
+        Markup('<span class="kanji-lookup" role="button" tabindex="0">{}</span>').format(ch)
+        if is_kanji(ch) else escape(ch)
+        for ch in text
+    )
+    return Markup('<span class="expl-jp font-jp">{}</span>').format(inner)
+
+
+def _inline(text: str, quotes: bool = True) -> Markup:
+    """Tekst akapitu: 一（ひと）つ jako furigana, reszta przez _inline_part."""
+    out: list[Markup] = []
+    pos = 0
+    for m in _FURIGANA_RE.finditer(text):
+        out.append(_inline_part(text[pos:m.start()], quotes))
+        out.append(Markup('<ruby class="expl-jp font-jp">{}<rt>{}</rt></ruby>').format(m.group("furi"), m.group("kana")))
+        pos = m.end()
+    out.append(_inline_part(text[pos:], quotes))
+    return Markup("").join(out)
+
+
+def _inline_part(text: str, quotes: bool) -> Markup:
+    out: list[Markup] = []
+    pos = 0
+    for m in _INLINE_RE.finditer(text):
+        quoted = m.group("q1") or m.group("q2") or m.group("q3")
+        if quoted and not quotes:
+            continue
+        out.append(escape(text[pos:m.start()]))
+        if m.group("slot"):
+            out.append(Markup('<span class="expl-slot" title="miejsce ({0}) ze struktury">{0}</span>').format(m.group("slot")))
+        elif quoted:
+            out.append(Markup('<span class="expl-quote">„{}”</span>').format(_inline(quoted, quotes=False)))
+        else:
+            out.append(_jp(m.group("jp")))
+        pos = m.end()
+    out.append(escape(text[pos:]))
+    return Markup("").join(out)
+
+
+def split_sentences(paragraph: str) -> list[str]:
+    """Zdania akapitu - bez cięcia po skrótach ("np. 友達に話す") i w środku cytatów ("na...', ")."""
+    sentences, start = [], 0
+    for m in _SENTENCE_END_RE.finditer(paragraph):
+        head = paragraph[start:m.start() + 1]
+        if _ABBREV_RE.search(head) or not _NEXT_SENTENCE_RE.match(paragraph, m.end()):
+            continue
+        sentences.append(paragraph[start:m.end()].strip())
+        start = m.end()
+    sentences.append(paragraph[start:].strip())
+    return [s for s in sentences if s]
+
+
+def _numbered(sentence: str) -> tuple[str, list[str]] | None:
+    """"Ma kilka funkcji: (1) a; (2) b." -> ("Ma kilka funkcji:", ["a", "b"])."""
+    numbers = [int(n) for n in _NUMBER_RE.findall(sentence)]
+    if len(numbers) < 2 or numbers != list(range(1, len(numbers) + 1)):
+        return None
+    intro, *items = _NUMBER_RE.split(sentence)[::2]
+    items = [i.strip().rstrip(";,").strip() for i in items]
+    if items:
+        items[-1] = items[-1].rstrip(".")
+    return intro.strip(), [i for i in items if i]
+
+
+def _is_warning(sentence: str, label: str = "") -> bool:
+    return label.lower() in _WARNING_WORDS or sentence.startswith(("Nie myl", "Nie należy myl", "Nie mylić"))
+
+
+def _paragraph(text: str, facts_allowed: bool = True) -> Markup:
+    """Akapit -> zwykły tekst, lista numerowana, wiersze "etykieta: treść" i ostrzeżenia.
+
+    Wiersze tylko w krótkich, jednoakapitowych objaśnieniach (własne punkty) - w prozie
+    Bunpro "Niuansami tymi są: ..." to zwykłe zdanie, nie etykieta.
+    """
+    blocks: list[Markup] = []
+    plain: list[str] = []
+    facts: list[tuple[str, str]] = []
+
+    def flush() -> None:
+        if plain:
+            blocks.append(Markup("<p>{}</p>").format(_inline(" ".join(plain))))
+            plain.clear()
+        if facts:
+            rows = Markup("").join(
+                Markup("<div><dt>{}</dt><dd>{}</dd></div>").format(_inline(label), _inline(body))
+                for label, body in facts
+            )
+            blocks.append(Markup('<dl class="expl-facts">{}</dl>').format(rows))
+            facts.clear()
+
+    for sentence in split_sentences(text):
+        numbered = _numbered(sentence)
+        label = _LABEL_RE.match(sentence) if not numbered else None
+        if numbered:
+            flush()
+            intro, items = numbered
+            if intro:
+                blocks.append(Markup("<p>{}</p>").format(_inline(intro)))
+            blocks.append(Markup('<ol class="expl-list">{}</ol>').format(
+                Markup("").join(Markup("<li>{}</li>").format(_inline(i)) for i in items)))
+        elif _is_warning(sentence, label.group("label") if label else ""):
+            flush()
+            body = label.group("body") if label and _is_warning("", label.group("label")) else sentence
+            blocks.append(Markup('<div class="expl-note expl-warning"><span class="expl-note-title">Uwaga</span>{}</div>')
+                          .format(_inline(body)))
+        elif facts_allowed and label and len(label.group("label").split()) <= 5:
+            if plain:
+                flush()
+            facts.append((label.group("label"), label.group("body")))
+        else:
+            if facts:
+                flush()
+            plain.append(sentence)
+    flush()
+    return Markup("").join(blocks)
+
+
+def _is_heading(paragraph: str) -> bool:
+    return len(paragraph) <= _HEADING_MAX and "\n" not in paragraph and not paragraph.endswith((".", "!", "?", ":", ")"))
+
+
+def explanation_html(text: str) -> Markup:
+    paragraphs = [p.strip() for p in re.split(r"\n\s*\n", text or "") if p.strip()]
+    out: list[Markup] = []
+    single = len(paragraphs) == 1
+    i = 0
+    while i < len(paragraphs):
+        par = paragraphs[i]
+        if _is_heading(par) and i + 1 < len(paragraphs):
+            warning = par.lower() in _WARNING_WORDS
+            out.append(Markup('<div class="expl-note{}"><span class="expl-note-title">{}</span>{}</div>').format(
+                " expl-warning" if warning else "", par, _paragraph(paragraphs[i + 1], facts_allowed=False)))
+            i += 2
+            continue
+        if i == 0 and len(paragraphs) > 1:
+            out.append(Markup('<div class="expl-lead">{}</div>').format(_paragraph(par, facts_allowed=False)))
+        else:
+            out.append(_paragraph(par, facts_allowed=single))
+        i += 1
+    return Markup('<div class="expl">{}</div>').format(Markup("").join(out))

@@ -3,32 +3,27 @@
 {% block title %}{{ point.title }} ({{ level }}){% endblock %}
 
 {% block content %}
-{% macro nav_button(target, direction) %}
-  {% if target %}
-    <a href="{{ url_for('grammar_detail', level=level, point_id=target.id) }}"
-       id="{{ direction }}-link" title="{{ target.label }} - {{ target.short_meaning }}"
-       class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-200 bg-white hover:bg-sakura-50 hover:border-sakura-300 transition">
-      {% if direction == 'prev' %}&larr; <span class="font-jp">{{ target.label }}</span>
-      {% else %}<span class="font-jp">{{ target.label }}</span> &rarr;{% endif %}
-    </a>
-  {% else %}
-    <span class="inline-flex px-3 py-1.5 rounded-md border border-slate-100 text-slate-300">
-      {% if direction == 'prev' %}&larr; początek{% else %}koniec &rarr;{% endif %}
-    </span>
-  {% endif %}
-{% endmacro %}
-
 <div class="mb-6">
   <div class="flex flex-wrap items-center justify-between gap-3 text-sm">
     <a href="{{ url_for('grammar_list', level=level) }}"
        class="text-slate-500 hover:text-slate-800">&larr; Lista gramatyki {{ level }}</a>
-    <div class="flex items-center gap-2">
-      {{ nav_button(prev_point, 'prev') }}
-      <span class="px-2 tabular-nums text-slate-500" title="Strzałki ← → na klawiaturze">{{ position }} / {{ total }}</span>
-      {{ nav_button(next_point, 'next') }}
-    </div>
+    <span class="tabular-nums text-slate-500" title="Strzałki ← → na klawiaturze">{{ position }} / {{ total }}</span>
   </div>
-  <div class="flex items-baseline gap-3 mt-4 flex-wrap">
+  <nav class="mt-3 grid grid-cols-2 gap-4">
+    {% for target, direction, label in [(prev_point, 'prev', 'Poprzedni'), (next_point, 'next', 'Następny')] %}
+      {% if target %}
+        <a href="{{ url_for('grammar_detail', level=level, point_id=target.id) }}" id="{{ direction }}-link"
+           class="block rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:shadow-md hover:border-sakura-300 transition {% if direction == 'next' %}text-right{% endif %}">
+          <div class="text-xs text-slate-400">{% if direction == 'prev' %}&larr; {{ label }}{% else %}{{ label }} &rarr;{% endif %}</div>
+          <div class="font-jp text-xl font-semibold">{{ target.label }}</div>
+          <div class="text-sm text-slate-500 truncate">{{ target.short_meaning }}</div>
+        </a>
+      {% else %}
+        <div></div>
+      {% endif %}
+    {% endfor %}
+  </nav>
+  <div class="flex items-baseline gap-3 mt-6 flex-wrap">
     <h1 class="font-jp text-4xl font-bold">{{ point.label }}</h1>
     <span class="text-sm bg-sakura-100 text-sakura-600 px-2 py-1 rounded font-medium">JLPT {{ level }}</span>
     {% if point.lesson %}<span class="text-sm text-slate-400">{{ lesson_names.get(point.lesson, point.lesson) }}</span>{% endif %}
@@ -85,7 +80,14 @@
     </div>
   </aside>
 
-  <section class="md:col-span-2 space-y-6">
+  {# pending: tłumaczenia jeszcze nie ma w cache - pokazujemy angielski, polski doładuje deferred.js #}
+  <section id="point-main" class="md:col-span-2 space-y-6"
+           {% if pending %}data-deferred="{{ url_for('grammar_detail', level=level, point_id=point.id, pelne=1) }}"{% endif %}>
+    {% if pending %}
+      <p data-deferred-status class="flex items-center gap-2 text-sm text-slate-500">
+        <span class="spinner" aria-hidden="true"></span> Tłumaczę na polski - za chwilę podmienię angielski tekst.
+      </p>
+    {% endif %}
     {% if translation_error %}
       <div class="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-sm">
         Nie udało się przetłumaczyć tego punktu ({{ translation_error[:160] }}) - pokazuję wersję angielską.
@@ -95,15 +97,9 @@
       <div class="bg-white rounded-xl shadow border border-slate-200 p-6">
         <h2 class="text-lg font-semibold mb-3 text-slate-800">
           Wyjaśnienie
-          {% if explanation_is_english %}<span class="text-xs font-normal text-slate-400">(po angielsku - dodaj DEEPL_API_KEY, żeby tłumaczyć)</span>{% endif %}
+          {% if explanation_is_english and not pending %}<span class="text-xs font-normal text-slate-400">(po angielsku - dodaj DEEPL_API_KEY, żeby tłumaczyć)</span>{% endif %}
         </h2>
-        <div class="prose prose-slate max-w-none text-slate-700 leading-relaxed space-y-3">
-          {% for paragraph in explanation.split('\n\n') %}
-            {% if paragraph.strip() %}
-              <p>{{ paragraph.strip() }}</p>
-            {% endif %}
-          {% endfor %}
-        </div>
+        {{ explanation|explanation_html }}
       </div>
     {% endif %}
 
@@ -155,21 +151,6 @@
   </section>
 
 </div>
-
-<nav class="mt-8 grid grid-cols-2 gap-4">
-  {% for target, direction, label in [(prev_point, 'prev', 'Poprzedni'), (next_point, 'next', 'Następny')] %}
-    {% if target %}
-      <a href="{{ url_for('grammar_detail', level=level, point_id=target.id) }}"
-         class="block rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:shadow-md hover:border-sakura-300 transition {% if direction == 'next' %}text-right{% endif %}">
-        <div class="text-xs text-slate-400">{% if direction == 'prev' %}&larr; {{ label }}{% else %}{{ label }} &rarr;{% endif %}</div>
-        <div class="font-jp text-xl font-semibold">{{ target.label }}</div>
-        <div class="text-sm text-slate-500 truncate">{{ target.short_meaning }}</div>
-      </a>
-    {% else %}
-      <div></div>
-    {% endif %}
-  {% endfor %}
-</nav>
 {% endblock %}
 
 {% block scripts %}

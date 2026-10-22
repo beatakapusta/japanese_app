@@ -306,9 +306,74 @@ def test_listening_follows_exam_plan_and_keeps_spoken_order(jlptsuccess_files):
     assert all(q.voices == ["春日部つむぎ"] and q.script for q in questions)
 
 
-def test_reading_and_listening_only_for_n5(jlptsuccess_files):
+def test_reading_and_listening_only_for_n5_and_n4(jlptsuccess_files):
     texts = JlptSuccess(jlptsuccess_files)
-    assert texts.reading("N4") == [] and texts.listening("N3") == []
+    assert texts.reading("N3") == [] and texts.listening("N1") == []
+    assert reading_questions(texts, "N3", True, random.Random(1), set()) == []
+
+
+def n4_listening(n, title, choices, answer=None):
+    return {"id": f"n4.listen.{n:03}", "format": "task", "title_ja": title, "prompt_ja": "なにを かいましたか。",
+            "script_ja": "男：パンを ふたつ ください。", "choices": choices, "correctAnswer": answer or choices[0],
+            "explanation_en": "Two.", "audio": f"audio/listening/n4.listen.{n:03}.mp3", "voice": "synthetic"}
+
+
+@pytest.fixture
+def n4_files(jlptsuccess_files):
+    root = jlptsuccess_files / "jlptsuccess" / JLPTSUCCESS_COMMIT[:10] / "N4"
+    (root / "data").mkdir(parents=True)
+    passages = [
+        {"id": f"n4.read.{n:03}", "level": level, "title_ja": f"よみもの{n}", "ja": f"きょうは 雨です。{n}",
+         "questions": [
+             {"id": f"n4.read.{n:03}.q1", "prompt_ja": "てんきは？", "choices": ["雨", "雪", "晴れ", "くもり"],
+              "correctAnswer": "雨", "format_role": "primary"},
+             {"id": f"n4.read.{n:03}.q2", "prompt_ja": "いつ？", "choices": ["きょう", "あした", "きのう", "あさって"],
+              "correctAnswer": "きょう", "format_role": "extra"},
+         ]}
+        for n, level in enumerate(["easy", "easy", "medium", "hard", "medium"], start=1)
+    ]
+    good = ["パンを ひとつ", "パンを ふたつ", "パンを みっつ", "なにも かいませんでした"]
+    items = ([n4_listening(n, "何を 買いましたか", good, good[1]) for n in range(1, 5)]
+             + [n4_listening(n, "どこで 会いますか", ["えき", "カフェ", "ほんや", "ぎんこう"]) for n in range(5, 9)]
+             + [n4_listening(9, "どこで 会いますか", ["えき", "えき", "カフェ", "ほんや"]),  # dwie takie same
+                n4_listening(10, "なんと いいましたか", ["evening", "てんき", "りょこう", "しごと"])])  # angielski
+    (root / "data" / "reading.json").write_text(json.dumps({"passages": passages}, ensure_ascii=False), encoding="utf-8")
+    (root / "data" / "listening.json").write_text(json.dumps({"items": items}, ensure_ascii=False), encoding="utf-8")
+    audio = root / "audio" / "listening"
+    audio.mkdir(parents=True)
+    (audio / "n4.listen.001.mp3").write_bytes(b"ID3-n4")
+    return jlptsuccess_files
+
+
+def test_n4_skips_broken_recordings_and_mixes_dialogue_types(n4_files):
+    texts = JlptSuccess(n4_files)
+    assert [i.id for i in texts.listening("N4")] == [f"n4.listen.{n:03}" for n in range(1, 9)]
+    questions = listening_questions(texts, "N4", True, random.Random(3), set())
+    assert len(questions) == 6 and {q.mondai for q in questions} == {1}
+    shopping = [q.options[q.correct] == "パンを ふたつ" for q in questions]
+    assert shopping.count(True) == 3  # po równo z obu rodzajów dialogów, nie 6 zakupów z rzędu
+
+
+def test_n4_reading_uses_extra_questions_and_short_long_passages(n4_files):
+    texts = JlptSuccess(n4_files)
+    questions = reading_questions(texts, "N4", True, random.Random(1), set())
+    assert [q.mondai for q in questions] == [4, 4, 4, 4, 5, 5, 5, 5]  # 2 krótkie + 2 dłuższe, po 2 pytania
+    assert len({q.passage["id"] for q in questions}) == 4
+
+
+def test_n4_exam_in_browser_with_audio_and_polish_passage(app, client, n4_files):
+    from fakes import FakeDeepL
+
+    deepl = FakeDeepL()
+    app.config["DEEPL"] = deepl
+    take = client.post("/testy", data={"level": "N4", "tryb": "krotki",
+                                       "sekcje": ["reading", "listening"]}).headers["Location"]
+    sheet = client.get(take).get_data(as_text=True)
+    assert "<audio" in sheet and "JLPT N4 Tutor" in sheet and "VOICEVOX" not in sheet
+    assert client.get("/testy/nagranie/n4.listen.001").data == b"ID3-n4"
+    result = client.post(take, data={}, follow_redirects=True).get_data(as_text=True)
+    assert "PL:きょうは 雨です。" in result  # czytanka N4 przetłumaczona z japońskiego
+    assert any(texts and texts[0].startswith("きょうは") for texts, _ in deepl.calls)
 
 
 def test_exam_with_reading_and_listening_in_browser(app, client, jlptsuccess_files):

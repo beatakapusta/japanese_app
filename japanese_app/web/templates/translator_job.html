@@ -64,7 +64,7 @@
 const JOB_API = {{ url_for('translator_job_api', job_id=job.id)|tojson }};
 const KANJI_URL = {{ url_for('kanji_detail', character='__CH__')|tojson }};
 const STATUS_LABELS = {{ JOB_STATUS_LABELS|tojson }};
-const TYPE_LABELS = {radical: 'radykał', kanji: 'kanji', vocabulary: 'słówko', kana_vocabulary: 'słówko (kana)'};
+const TYPE_LABELS = {radical: 'klucz', kanji: 'kanji', vocabulary: 'słówko', kana_vocabulary: 'słówko (kana)'};
 const ACTIONS = {
   created: ['Dodano', 'bg-emerald-100 text-emerald-800', 'saved'],
   updated: ['Zaktualizowano', 'bg-sky-100 text-sky-800', 'saved'],

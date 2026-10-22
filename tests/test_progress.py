@@ -18,7 +18,7 @@ def iso(dt: datetime) -> str:
 def level_10_account() -> FakeWaniKani:
     """Poziom 10: 10 kanji - 5 zaliczonych, 3 w trakcie, 2 zablokowane; do tego 1 ukryte.
 
-    Zablokowany kanji 8 ma radykał 100 (już Guru), kanji 9 - radykał 101 (Apprentice 2).
+    Zablokowany kanji 8 ma klucz 100 (już Guru), kanji 9 - klucz 101 (Apprentice 2).
     """
     subjects = [
         {"id": i, "data": {"level": 10, "component_subject_ids": [100 if i < 9 else 101]}}
@@ -58,7 +58,7 @@ def test_prediction_counts_locked_kanji_and_skips_hidden():
     assert pred.kanji_total == 10
     assert pred.blocked_by_locked == 2
     assert pred.kanji_needed == 4  # próg 9 z 10, zaliczone 5
-    # 9. najszybszy: zablokowany kanji 8 (radykał już Guru) -> pełna ścieżka 82h
+    # 9. najszybszy: zablokowany kanji 8 (klucz już Guru) -> pełna ścieżka 82h
     assert pred.eta_seconds == 82 * H
 
 

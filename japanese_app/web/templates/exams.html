@@ -8,7 +8,7 @@
   <p class="text-slate-600 mt-1 max-w-3xl">
     Zadania w formacie części <span class="font-jp">言語知識</span> egzaminu: wybór jednej z czterech odpowiedzi.
     Pytania układają się za każdym razem od nowa ze słownictwa danego poziomu (zdania z Tatoeby)
-    i z Twoich punktów gramatyki; na N5 dochodzą czytanki i nagrania do słuchania. Błędne odpowiedzi to typowe pułapki z egzaminu:
+    i z Twoich punktów gramatyki; na N5 i N4 dochodzą czytanki i nagrania do słuchania. Błędne odpowiedzi to typowe pułapki z egzaminu:
     długie samogłoski, <span class="font-jp">っ</span>, dźwięczność, kanji o tym samym czytaniu.
   </p>
 </div>
@@ -50,7 +50,7 @@
               <span class="font-jp font-semibold">{{ s[0] }}</span> · {{ s[1] }}
               <span class="block text-xs text-slate-500">{{ s[3] }}</span>
               <span class="hidden text-xs text-amber-700 n1-note">
-                {%- if key in n5_only %}Na razie tylko N5 – wyższe poziomy w oficjalnych arkuszach.
+                {%- if key in text_sections %}Na razie tylko {{ text_levels|join(' i ') }} – wyższe poziomy w oficjalnych arkuszach.
                 {%- else %}Na N1 tego zadania nie ma.{% endif -%}
               </span>
             </span>

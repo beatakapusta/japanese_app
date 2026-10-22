@@ -67,7 +67,7 @@ def test_level_filter(grammar):
 @pytest.fixture
 def jisho_calls(monkeypatch):
     calls = []
-    monkeypatch.setattr(JishoClient, "search", lambda self, keyword, limit=None: calls.append(keyword) or [])
+    monkeypatch.setattr(JishoClient, "search", lambda self, keyword, limit=None, cached_only=False: calls.append(keyword) or [])
     return calls
 
 

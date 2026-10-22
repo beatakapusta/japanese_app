@@ -32,7 +32,7 @@ from typing import Iterable
 import requests
 
 from ..config import Config
-from .cache import JsonCache, hash_key
+from .cache import JsonCache, NotCached, hash_key
 
 log = logging.getLogger(__name__)
 
@@ -139,20 +139,22 @@ class DeepLClient:
         context: str | None = None,
         target_lang: str | None = None,
         glossary: Glossary | None = None,
+        cached_only: bool = False,
     ) -> list[str]:
         """Tłumaczy listę tekstów zachowując kolejność.
 
         Wykorzystuje cache - tłumaczy tylko teksty, których jeszcze nie ma.
         Łączy do 50 zapytań w jednym wywołaniu DeepL. `target_lang` domyślnie z .env;
         `source_lang=None` = DeepL sam rozpoznaje język. `glossary` - stałe terminy
-        (gdy DeepL go nie przyjmie, tłumaczymy bez niego).
+        (gdy DeepL go nie przyjmie, tłumaczymy bez niego). `cached_only` - bez zapytań
+        do DeepL; gdy czegoś brakuje w cache, NotCached.
         """
         target_lang = target_lang or self._target_lang
         results: list[str | None] = [None] * len(texts)
         to_translate: list[tuple[int, str]] = []
         glossary_id = glossary_fp = ""
         if glossary and source_lang and source_lang.upper() == glossary.source_lang.upper():
-            glossary_id = self._glossary_id(glossary, target_lang) or ""
+            glossary_id = self._glossary_id(glossary, target_lang, create=not cached_only) or ""
             glossary_fp = glossary.fingerprint if glossary_id else ""
 
         for i, text in enumerate(texts):
@@ -165,6 +167,8 @@ class DeepLClient:
                 results[i] = cached
             else:
                 to_translate.append((i, text))
+        if to_translate and cached_only:
+            raise NotCached(f"DeepL: {len(to_translate)} tekstów bez tłumaczenia w cache")
 
         for chunk_start in range(0, len(to_translate), 50):
             chunk = to_translate[chunk_start : chunk_start + 50]
@@ -200,6 +204,7 @@ class DeepLClient:
         context: str | None = None,
         target_lang: str | None = None,
         glossary: Glossary | None = None,
+        cached_only: bool = False,
     ) -> str:
         return self.translate_many(
             [text],
@@ -208,18 +213,19 @@ class DeepLClient:
             context=context,
             target_lang=target_lang,
             glossary=glossary,
+            cached_only=cached_only,
         )[0]
 
     # --- glosariusze ---
 
-    def _glossary_id(self, glossary: Glossary, target_lang: str) -> str | None:
+    def _glossary_id(self, glossary: Glossary, target_lang: str, create: bool = True) -> str | None:
         """ID glosariusza w DeepL - z pliku albo tworzony teraz. None, gdy DeepL go nie przyjął."""
         with self._glossary_lock:
             saved = self._glossaries.get(glossary.name)
             if (saved and saved.get("fingerprint") == glossary.fingerprint
                     and saved.get("target_lang") == target_lang):
                 return saved["id"]
-            if glossary.name in self._glossary_failed:
+            if glossary.name in self._glossary_failed or not create:
                 return None
             try:
                 resp = self._session.post(

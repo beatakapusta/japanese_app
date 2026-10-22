@@ -12,7 +12,7 @@ from pathlib import Path
 import requests
 
 from .throttle import Throttle
-from .translator.cache import JsonCache, hash_key
+from .translator.cache import JsonCache, NotCached, hash_key
 
 KANJI_API_BASE = "https://kanjiapi.dev/v1/kanji"
 JLPT_TO_KANJIAPI = {"N5": 5, "N4": 4, "N3": 3, "N2": 2, "N1": 1}
@@ -78,14 +78,16 @@ class KanjiService:
                 return level
         return None
 
-    def details(self, character: str) -> dict | None:
-        """Pobiera szczegóły o danym kanji z kanjiapi.dev (z cache)."""
+    def details(self, character: str, cached_only: bool = False) -> dict | None:
+        """Pobiera szczegóły o danym kanji z kanjiapi.dev (z cache; cached_only - bez sieci)."""
         if not character:
             return None
         key = hash_key("kanji", character)
         cached = self._cache.get(key)
         if cached is not None:
             return cached
+        if cached_only:
+            raise NotCached(f"kanjiapi: {character}")
 
         self._throttle.wait()
         try:

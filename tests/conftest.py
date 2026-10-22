@@ -47,10 +47,10 @@ def app(data_dir, monkeypatch):
     monkeypatch.setattr(
         KanjiService,
         "details",
-        lambda self, ch: {"kanji": ch, "meanings": ["test"], "on_readings": ["テ"],
+        lambda self, ch, cached_only=False: {"kanji": ch, "meanings": ["test"], "on_readings": ["テ"],
                           "kun_readings": [], "stroke_count": 4},
     )
-    monkeypatch.setattr(JishoClient, "search", lambda self, keyword, limit=None: [])
+    monkeypatch.setattr(JishoClient, "search", lambda self, keyword, limit=None, cached_only=False: [])
     application = create_app(data_dir)
     application.config["TESTING"] = True
     return application

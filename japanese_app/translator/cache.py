@@ -10,6 +10,13 @@ from pathlib import Path
 from typing import Any
 
 
+class NotCached(LookupError):
+    """Brak w cache, a wołający chciał tylko danych z cache (bez czekania na sieć).
+
+    Strona pokazuje wtedy to, co ma, a resztę doładowuje w tle (static/js/deferred.js).
+    """
+
+
 class JsonCache:
     def __init__(self, path: Path):
         self.path = path

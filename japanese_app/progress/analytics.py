@@ -90,7 +90,7 @@ def predict_level_completion(
 
     Kanji poziomu bierzemy z subjects - zablokowane kanji nie mają jeszcze
     assignmentu. Dla nich szacujemy: czas do Guru najwolniejszego składowego
-    radykału (wtedy kanji się odblokowuje) + pełna ścieżka Apprentice.
+    klucza (wtedy kanji się odblokowuje) + pełna ścieżka Apprentice.
     """
     now = datetime.now(timezone.utc)
     accelerated = user_level in ACCELERATED_LEVELS

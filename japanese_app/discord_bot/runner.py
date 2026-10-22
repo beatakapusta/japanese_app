@@ -230,8 +230,8 @@ def register_commands(bot: WaniKaniBot) -> None:
         embed.add_field(name="Pewność predykcji", value=pred.confidence, inline=True)
         if pred.blocked_by_locked:
             embed.add_field(
-                name="Zablokowane radykałami",
-                value=f"{pred.blocked_by_locked} - zacznij od radykałów!",
+                name="Zablokowane kluczami",
+                value=f"{pred.blocked_by_locked} - zacznij od kluczy!",
                 inline=False,
             )
         embed.set_footer(text=bot.signature)

@@ -31,7 +31,7 @@ def test_only_needed_parts_are_translated():
     parts = TranslationPipeline._parts_to_translate(
         None, "radical", update_synonyms=True, update_meaning_note=True, update_reading_note=True,
         synonym_strategy="merge", note_strategy="only_if_empty")
-    assert parts == (True, True, False)  # radykały nie mają czytań
+    assert parts == (True, True, False)  # klucze nie mają czytań
 
 
 def test_run_skips_hidden_and_filled_and_shows_results(pipeline_factory):
@@ -150,3 +150,19 @@ def test_deepl_429_pauses_all_threads(deepl_with_script):
     for t in threads:
         t.join()
     assert all(t - start >= 0.18 for t in calls[1:])
+
+
+def test_mnemonics_use_radical_glossary():
+    """Mnemoniki tłumaczymy z glosariuszem: "radical" -> "klucz" (nie "radykal")."""
+    from fakes import FakeDeepL
+
+    from japanese_app.translator.pipeline import WANIKANI_GLOSSARY, TranslationPipeline
+
+    assert dict(WANIKANI_GLOSSARY.entries)["radical"] == "klucz"
+    deepl = FakeDeepL()
+    pipeline = TranslationPipeline.__new__(TranslationPipeline)
+    pipeline.deepl = deepl
+    pipeline.translate_subject({"id": 1, "object": "kanji", "data": {
+        "characters": "大", "level": 1, "meanings": [], "meaning_mnemonic": "The radical big.",
+    }}, synonyms=False)
+    assert deepl.glossaries == [WANIKANI_GLOSSARY]

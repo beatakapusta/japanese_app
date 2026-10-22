@@ -7,7 +7,9 @@
   <a href="javascript:history.back()" class="text-sm text-slate-500 hover:text-slate-800">&larr; Powrót</a>
 </div>
 
-<div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+{# pending: czegoś brakuje w cache (kanjiapi, Jisho, DeepL) - resztę doładuje deferred.js #}
+<div id="kanji-main" class="grid grid-cols-1 md:grid-cols-3 gap-6"
+     {% if pending %}data-deferred="{{ url_for('kanji_detail', character=character, pelne=1) }}"{% endif %}>
 
   <section class="md:col-span-1 bg-white rounded-xl shadow border border-slate-200 p-6 flex flex-col items-center">
     <div class="font-jp text-9xl text-sakura-600 mb-4">{{ character }}</div>
@@ -22,6 +24,10 @@
         {% if details.stroke_count %}<div>Liczba kresek: <strong>{{ details.stroke_count }}</strong></div>{% endif %}
         {% if details.unicode %}<div>Unicode: <code>U+{{ details.unicode|upper }}</code></div>{% endif %}
       </div>
+    {% elif pending %}
+      <p data-deferred-status class="flex items-center gap-2 text-slate-500 text-sm">
+        <span class="spinner" aria-hidden="true"></span> Pobieram dane o znaku…
+      </p>
     {% else %}
       <p class="text-slate-500 text-sm text-center">Brak danych z kanjiapi.dev (pierwsze pobranie wymaga internetu).</p>
     {% endif %}
@@ -106,6 +112,10 @@
             </li>
           {% endfor %}
         </ul>
+      {% elif pending %}
+        <p data-deferred-status class="flex items-center gap-2 text-slate-500 text-sm">
+          <span class="spinner" aria-hidden="true"></span> Szukam przykładów w Jisho…
+        </p>
       {% else %}
         <p class="text-slate-400 text-sm">Brak przykładów (Jisho może być niedostępne).</p>
       {% endif %}

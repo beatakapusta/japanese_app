@@ -1,10 +1,16 @@
-"""Czytanki (読解) i nagrania do słuchania (聴解) N5 z projektu JLPTSuccess (CC BY-SA 4.0).
+"""Czytanki (読解) i nagrania do słuchania (聴解) N5 i N4 z projektu JLPTSuccess.
 
 https://github.com/gauravhq/JLPTSuccess - oryginalne teksty autorów projektu (nie
-z arkuszy egzaminacyjnych), w formacie zadań JLPT N5; nagrania wygenerowane głosami
-VOICEVOX (przy nagraniach podajemy postacie, jak wymagają ich zasady). Pliki pobieramy
-przy pierwszym użyciu do data/cache/jlptsuccess/ z ustalonego commita. Wyższych
-poziomów projekt jeszcze nie ma - dla N4-N1 są oficjalne arkusze (official_jlpt.py).
+z arkuszy egzaminacyjnych). Pliki pobieramy przy pierwszym użyciu do
+data/cache/jlptsuccess/ z ustalonego commita.
+
+- N5 (CC BY-SA 4.0): zadania w formacie egzaminu; nagrania głosami VOICEVOX
+  (przy nagraniach podajemy postacie, jak wymagają ich zasady).
+- N4 (CC BY 4.0, "JLPT N4 Tutor"): 10 czytanek i nagrania z syntezatora mowy (gTTS).
+  Nagrania są generowane szablonem i część jest zepsuta (dwie takie same odpowiedzi,
+  odpowiedzi po angielsku) - takie pomijamy (_usable_choices).
+
+N3-N1 projekt jeszcze nie ma - tam są oficjalne arkusze (official_jlpt.py).
 """
 from __future__ import annotations
 
@@ -18,10 +24,16 @@ import requests
 
 JLPTSUCCESS_COMMIT = "708a995691dcd0983e2ede47db423281b1cd343a"
 JLPTSUCCESS_URL = f"https://raw.githubusercontent.com/gauravhq/JLPTSuccess/{JLPTSUCCESS_COMMIT}"
-LEVELS = ("N5",)
-ATTRIBUTION = "Czytanki i nagrania N5: JLPTSuccess (CC BY-SA 4.0)."
+LEVELS = ("N5", "N4")
+ATTRIBUTIONS = {
+    "N5": "Czytanki i nagrania N5: JLPTSuccess (CC BY-SA 4.0).",
+    "N4": "Czytanki i nagrania N4: JLPTSuccess - JLPT N4 Tutor (CC BY 4.0); nagrania z syntezatora mowy (gTTS).",
+}
 
-_ITEM_ID_RE = re.compile(r"^n5\.listen\.\d{3}$")
+_ITEM_ID_RE = re.compile(r"^n([54])\.listen\.\d{3}$")
+_LATIN_RE = re.compile(r"[A-Za-z]")
+# N4 nie ma numerów もんだい: krótkie czytanki jak もんだい4 (短文), dłuższe jak もんだい5 (中文).
+_N4_READING_MONDAI = {"easy": 4, "medium": 5, "hard": 5}
 _VOICE_RE = re.compile(r"voicevox-speaker-\d+-([^-]+)-")
 
 
@@ -87,18 +99,22 @@ class JlptSuccess:
         with self._lock:
             if level not in self._listening:
                 raw = json.loads(self._fetch(f"{level}/data/listening.json").read_text(encoding="utf-8"))
-                self._listening[level] = [_listening(i) for i in raw.get("items", []) if i.get("audio")]
+                self._listening[level] = [
+                    _listening(i) for i in raw.get("items", []) if i.get("audio") and _usable_choices(i)
+                ]
             return self._listening[level]
 
     def audio_file(self, item_id: str) -> Path | None:
         """Plik MP3 nagrania (pobierany przy pierwszym odtworzeniu). None - nie ma takiego."""
-        if not _ITEM_ID_RE.match(item_id):
+        match = _ITEM_ID_RE.match(item_id)
+        if not match:
             return None
-        item = next((i for i in self.listening("N5") if i.id == item_id), None)
+        level = f"N{match.group(1)}"
+        item = next((i for i in self.listening(level) if i.id == item_id), None)
         if item is None:
             return None
         with self._lock:
-            return self._fetch(f"N5/{item.audio}")
+            return self._fetch(f"{level}/{item.audio}")
 
     def _fetch(self, rel: str) -> Path:
         path = self._dir / rel
@@ -116,10 +132,17 @@ class JlptSuccess:
         return path
 
 
+def _usable_choices(i: dict) -> bool:
+    """Cztery różne odpowiedzi po japońsku, w tym poprawna (odsiewa zepsute nagrania N4)."""
+    choices = i.get("choices", [])
+    return (len(set(choices)) == len(choices) >= 3 and i.get("correctAnswer") in choices
+            and not any(_LATIN_RE.search(c) for c in choices))
+
+
 def _passage(p: dict) -> Passage:
     return Passage(
         id=p["id"],
-        mondai=int(p.get("mondai") or 4),
+        mondai=int(p.get("mondai") or _N4_READING_MONDAI.get(p.get("level", ""), 4)),
         title=p.get("title_ja", ""),
         text=p.get("ja", ""),
         translation_en=p.get("translation_natural") or "",

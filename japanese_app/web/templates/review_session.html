@@ -43,11 +43,12 @@
 
     {% if question.kind == "cloze" %}
       <div class="font-jp text-3xl leading-loose text-center">{{ wkui.sentence(ex.jp, question.tokens) }}</div>
-      {% if translation %}
-        {# Tłumaczenie na żądanie - bez niego zdanie trzeba zrozumieć samodzielnie; po sprawdzeniu pokazuje się samo. #}
+      {% if translation or translation_url %}
+        {# Tłumaczenie na żądanie - bez niego zdanie trzeba zrozumieć samodzielnie; po sprawdzeniu pokazuje się samo.
+           translation_url: jeszcze nie w cache DeepL - doładowujemy w tle. #}
         <div class="mt-2 text-center">
           <button type="button" id="translation-btn" class="text-sm text-slate-500 underline hover:text-ink-900">Pokaż tłumaczenie</button>
-          <p id="translation" class="hidden text-slate-600 italic">{{ translation }}</p>
+          <p id="translation" class="hidden text-slate-600 italic" data-translation-slot>{{ translation or "Tłumaczę…" }}</p>
         </div>
       {% endif %}
       <div class="mt-3 flex flex-wrap justify-center gap-2 text-sm">
@@ -83,7 +84,7 @@
     <div id="reveal" class="hidden mt-4 text-center">
       {% if question.kind == "meaning" %}
         <p class="text-xl text-slate-800">{{ point.short_meaning }}</p>
-        {% if translation %}<p class="mt-1 text-slate-600 italic">{{ translation }}</p>{% endif %}
+        {% if translation or translation_url %}<p class="mt-1 text-slate-600 italic" data-translation-slot>{{ translation }}</p>{% endif %}
       {% else %}
         <p class="font-jp text-xl text-slate-700">{{ ex.jp }}</p>
       {% endif %}
@@ -208,6 +209,19 @@
   });
   $('hint-btn').addEventListener('click', () => $('hint').classList.toggle('hidden'));
   if ($('translation-btn')) $('translation-btn').addEventListener('click', showTranslation);
+  {% if translation_url %}
+  // Tłumaczenia zdania nie było w cache - DeepL w tle, strona nie czeka.
+  fetch({{ translation_url|tojson }})
+    .then((resp) => resp.json())
+    .then((data) => {
+      const text = (data.translations || [])[{{ example_index }}] || '';
+      document.querySelectorAll('[data-translation-slot]').forEach((el) => { el.textContent = text; });
+      if (!text && $('translation-btn')) $('translation-btn').closest('div').classList.add('hidden');
+    })
+    .catch(() => {
+      document.querySelectorAll('[data-translation-slot]').forEach((el) => { el.textContent = 'Nie udało się przetłumaczyć.'; });
+    });
+  {% endif %}
 </script>
 {% endif %}
 {% endblock %}

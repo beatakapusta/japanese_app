@@ -27,6 +27,7 @@ from ..translator_runner import TranslatorRunner
 from ..wk_progress import SRS_TIERS, WaniKaniProgress
 from ..recommend import READABILITY_MODES
 from ..srs import GrammarSrs
+from .explanation import explanation_html
 from .routes import readability_mode, register_routes
 
 
@@ -97,6 +98,7 @@ def create_app(data_dir: Path = DATA_DIR) -> Flask:
     app.add_template_filter(polish_grammar_terms, "pl_terms")
     app.add_template_filter(polish_structure, "pl_structure")
     app.add_template_filter(kanji_lookup, "kanji_lookup")
+    app.add_template_filter(explanation_html, "explanation_html")
 
     register_routes(app)
     return app
