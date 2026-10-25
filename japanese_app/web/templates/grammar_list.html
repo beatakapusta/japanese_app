@@ -19,7 +19,7 @@
 
 {% if grammar %}
   <div class="sticky top-0 z-10 -mx-2 px-2 py-3 mb-4 bg-slate-50/95 backdrop-blur">
-    <input id="filter" type="search" placeholder="Filtruj: wzorzec lub znaczenie, np. ても albo „mimo”"
+    <input id="filter" type="search" placeholder="Filtruj gramatykę"
            class="w-full px-4 py-2 rounded-md border border-slate-300 focus:ring-2 focus:ring-sakura-500 focus:outline-none">
     <p id="no-results" class="hidden mt-2 text-sm text-slate-500">Nic nie pasuje do filtra.</p>
   </div>
@@ -33,7 +33,7 @@
         {# li bez klas display - filtr chowa wiersze atrybutem hidden #}
         <ol class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {% for number, g in items %}
-            <li class="grammar-row" data-search="{{ (g.label ~ ' ' ~ g.short_meaning ~ ' ' ~ g.meaning)|lower }}">
+            <li class="grammar-row" data-id="{{ g.id }}" data-search="{{ (g.label ~ ' ' ~ g.short_meaning ~ ' ' ~ g.meaning)|lower }}">
               {{ gui.grammar_tile(g, level, learned, number=number, readability=readability) }}
             </li>
           {% endfor %}
@@ -48,22 +48,41 @@
 
 {% block scripts %}
 <script>
+  // Filtr pyta serwer (ta sama wyszukiwarka co w nagłówku: romaji "temo", ogonki,
+  // pełna szerokość); od razu, zanim przyjdzie odpowiedź, filtruje po tekście kafelków.
   const filter = document.getElementById('filter');
   if (filter) {
-    filter.addEventListener('input', () => {
-      const q = filter.value.trim().toLowerCase();
+    const show = (match) => {
       let shown = 0;
       document.querySelectorAll('.lesson-group').forEach((group) => {
         let visible = 0;
         group.querySelectorAll('.grammar-row').forEach((row) => {
-          const match = !q || row.dataset.search.includes(q);
-          row.hidden = !match;
-          visible += match;
+          const ok = match(row);
+          row.hidden = !ok;
+          visible += ok;
         });
         group.hidden = visible === 0;
         shown += visible;
       });
       document.getElementById('no-results').classList.toggle('hidden', shown > 0);
+    };
+    let timer = null;
+    let latest = '';
+    filter.addEventListener('input', () => {
+      const q = filter.value.normalize('NFKC').trim();
+      latest = q;
+      clearTimeout(timer);
+      if (!q) { show(() => true); return; }
+      show((row) => row.dataset.search.includes(q.toLowerCase()));
+      timer = setTimeout(async () => {
+        try {
+          const url = `{{ url_for('grammar_filter', level=level) }}?q=${encodeURIComponent(q)}`;
+          const data = await (await fetch(url)).json();
+          if (q !== latest) return;  // w międzyczasie wpisano coś innego
+          const ids = new Set(data.ids);
+          show((row) => ids.has(row.dataset.id) || row.dataset.search.includes(q.toLowerCase()));
+        } catch (e) { /* zostaje filtr po tekście */ }
+      }, 200);
     });
   }
 </script>

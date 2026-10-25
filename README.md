@@ -192,8 +192,10 @@ japanese_app/
 - **Lista gramatyki** – wszystkie punkty z poziomu jako karty.
 - **Karta gramatyki** – tytul + konstrukcja + znaczenie + dluzsze wyjasnienie po
   polsku + przyklady (jp / kana / pl) + link do Bunpro.
-- **Wyszukiwarka** – pasek na gorze, jednoczesnie szuka w lokalnej gramatyce i
-  na Jisho.
+- **Wyszukiwarka** – pasek na gorze, jednoczesnie szuka w lokalnej gramatyce, na listach
+  slowek JLPT (juz pobranych poziomach) i na Jisho. Polskie zapytanie ("jesc") DeepL
+  tlumaczy na angielskie do szukania w slownikach. Filtr na liscie gramatyki korzysta
+  z tej samej wyszukiwarki (romaji "temo", znaki pelnej szerokosci).
 - **Translator** – formularz: poziomy WaniKani, typy elementow, co
   aktualizowac (synonyms / meaning note / reading note), dry-run, force.
   Po kliknieciu **Uruchom** uruchamia sie w tle, podstrona
@@ -229,7 +231,8 @@ japanese_app/
 - **Slownictwo** (`/jlpt/N5/slowka` ... `/jlpt/N1/slowka`, link na stronie poziomu) –
   slowa z OpenJLPT (N5–N1, razem ok. 8800) stronami po 60: zapis, czytanie, czesc mowy,
   polskie znaczenie i zdanie przykladowe z Tatoeby (tlumaczenie na klikniecie).
-  Szukanie po zapisie, czytaniu, romaji (`taberu`) albo angielskim slowie. Na zielono
+  Szukanie po zapisie, czytaniu, romaji (`taberu`), po angielsku albo po polsku
+  (przez DeepL: "jesc" -> "eat"); pod wynikami - ile pasuje na innych poziomach. Na zielono
   slowa, ktorych wszystkie kanji znasz z WaniKani. Polskie znaczenia tlumaczy DeepL
   dla ogladanej strony (w tle, potem z cache) - limit schodzi tylko na otwarte strony.
 - **Oficjalne arkusze JLPT** (`/testy/oficjalne`) – darmowe arkusze cwiczeniowe
@@ -263,7 +266,7 @@ Pliki `data/grammar/n5.json`, `n4.json`, ..., `n1.json` to zwykle JSON-y. Format
       "examples": [
         {"jp": "...", "kana": "...", "pl": "..."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-bakari"
+      "bunpro_url": "https://bunpro.jp/grammar_points/ばかり"
     }
   ]
 }

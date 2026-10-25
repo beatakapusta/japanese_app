@@ -47,7 +47,7 @@ from ..romaji import ROMAJI_TABLE, to_hiragana
 from ..srs import GrammarSrs
 from ..translator import parse_levels
 from ..translator.cache import NotCached
-from ..vocab import kanji_known, matches as vocab_matches, paginate, pos_labels
+from ..vocab import english_terms, kanji_known, matches as vocab_matches, normalize_query, paginate, pos_labels
 from ..translator_runner import TranslatorRunner
 from ..wk_progress import WaniKaniProgress
 
@@ -250,14 +250,16 @@ def register_routes(app: Flask) -> None:
     def vocab_list(level: str):
         """Słówka poziomu (OpenJLPT) stronami; polskie znaczenia z DeepL doładowują się w tle."""
         level = _validate_level(level)
-        query = request.args.get("q", "").strip()
+        query = normalize_query(request.args.get("q", ""))
         error = ""
         try:
             words = current_app.config["OPENJLPT"].vocab(level)
         except OpenJlptUnavailable as exc:
             words, error = [], str(exc)
-        found = [(i, w) for i, w in enumerate(words) if vocab_matches(w, query)]
+        english, query_note = _vocab_english(query, words)
+        found = [(i, w) for i, w in enumerate(words) if vocab_matches(w, query, english)]
         page = paginate(found, _parse_int(request.args.get("strona", "")) or 1)
+        other_levels = _vocab_other_levels(query, english, level) if query else {}
         meanings, pending = _vocab_meanings([w for _, w in page.items], cached_only=not _full_render())
         wk = _wk()
         return render_template(
@@ -273,8 +275,18 @@ def register_routes(app: Flask) -> None:
                 for n, (i, w) in enumerate(page.items)
             ],
             pending=pending,
+            query_note=query_note,
+            other_levels=other_levels,
             attribution=OPENJLPT_ATTRIBUTION,
         )
+
+    @app.route("/api/jlpt/<level>/grammar/szukaj")
+    def grammar_filter(level: str):
+        """Filtr na liście gramatyki - ta sama wyszukiwarka co w nagłówku (romaji, ogonki...)."""
+        level = _validate_level(level)
+        query = request.args.get("q", "")
+        ids = [p.id for tier, p in _grammar().search(query, level=level) if tier <= TIER_MEANING]
+        return jsonify({"ids": ids})
 
     @app.route("/api/jlpt/<level>/slowka/<int:index>/przyklad")
     def vocab_example_translation(level: str, index: int):
@@ -357,8 +369,15 @@ def register_routes(app: Flask) -> None:
         level = request.args.get("level", "").strip().upper() or None
         if level and level not in JLPT_LEVELS:
             level = None
+        query = normalize_query(query)
         ranked = _grammar().search(query, level=level) if query else []
         jisho_query, jisho_note = _jisho_query(query, {tier for tier, _ in ranked})
+        # Słowa z list JLPT (OpenJLPT, bez internetu); polskie zapytanie - przez angielskie
+        # tłumaczenie, które i tak idzie do Jisho.
+        english = english_terms(jisho_query) if jisho_note else None
+        vocab_hits = _vocab_search(query, english, [level] if level else JLPT_LEVELS) if query else []
+        vocab_meanings, vocab_pending = _vocab_meanings([w for _, _, w in vocab_hits[:VOCAB_SEARCH_SHOWN]],
+                                                        cached_only=not _full_render())
         jisho_results: list = []
         if jisho_query:
             try:
@@ -376,6 +395,9 @@ def register_routes(app: Flask) -> None:
             grammar_more=[(tier, p) for tier, p in ranked if tier > TIER_MEANING],
             jisho_results=jisho_results,
             jisho_note=jisho_note,
+            vocab_hits=[(lvl, i, w, m) for (lvl, i, w), m in zip(vocab_hits, vocab_meanings)],
+            vocab_total=len(vocab_hits),
+            vocab_pending=vocab_pending,
         )
 
     @app.route("/translator", methods=["GET", "POST"])
@@ -949,6 +971,62 @@ def _near_miss_hints(question) -> dict[str, str]:
     return {answer: hints.get(hint, hint) for answer, hint in misses.items()}
 
 
+VOCAB_SEARCH_SHOWN = 30
+
+
+def _vocab_english(query: str, words) -> tuple[list[str] | None, str]:
+    """(angielskie słowa z polskiego zapytania albo None, notka) do szukania na liście słówek.
+
+    Zapytanie z literami tłumaczy DeepL (jedno zapytanie na słowo, potem z cache): polskie
+    ("jeść") daje angielskie słowa, angielskie i romaji wracają bez zmian -> None.
+    Romaji ("taberu") i tak sprawdzamy w czytaniach.
+    """
+    if not query or has_japanese(query):
+        return None, ""
+    english = _english_query(query)
+    if english:
+        return english_terms(english), f"Szukam po angielsku: „{english}” (z polskiego „{query}”)."
+    if current_app.config.get("DEEPL") is None and not any(vocab_matches(w, query) for w in words):
+        return None, "Szukanie po polsku działa z kluczem DeepL - bez niego wpisz słowo po japońsku, w romaji albo po angielsku."
+    return None, ""
+
+
+def _vocab_other_levels(query: str, english: list[str] | None, current: str) -> dict[str, int]:
+    """Ile słów pasuje na innych poziomach - linki, gdy szukanego słowa nie ma na tym."""
+    counts = {}
+    for lvl, _, _ in _vocab_search(query, english, [l for l in JLPT_LEVELS if l != current]):
+        counts[lvl] = counts.get(lvl, 0) + 1
+    return counts
+
+
+def _vocab_search(query: str, english: list[str] | None, levels) -> list[tuple[str, int, object]]:
+    """[(poziom, numer na liście, słowo)] z już pobranych list (poziom pobiera się, gdy
+    pierwszy raz otworzysz jego słówka)."""
+    hits = []
+    for lvl in levels:
+        try:
+            words = current_app.config["OPENJLPT"].vocab(lvl, download=False)
+        except OpenJlptUnavailable:
+            continue
+        hits += [(lvl, i, w) for i, w in enumerate(words) if vocab_matches(w, query, english)]
+    return hits
+
+
+def _english_query(query: str) -> str:
+    """Polskie zapytanie po angielsku (DeepL, z cache); "" - bez DeepL, błąd albo bez zmian."""
+    deepl = current_app.config.get("DEEPL")
+    if deepl is None:
+        return ""
+    try:
+        english = deepl.translate_one(
+            query, source_lang=None, target_lang="EN-US",
+            context="A search query for a Japanese-English dictionary. Translate to English keywords only.",
+        ).strip()
+    except Exception:  # noqa: BLE001
+        return ""
+    return "" if english.lower() == query.lower() else english
+
+
 def _jisho_query(query: str, grammar_tiers: set[int]) -> tuple[str, str]:
     """(zapytanie do Jisho, notka dla UI). Jisho to słownik japońsko-angielski.
 
@@ -961,17 +1039,8 @@ def _jisho_query(query: str, grammar_tiers: set[int]) -> tuple[str, str]:
     looks_polish = to_hiragana(query) is None or (
         TIER_MEANING in grammar_tiers and not grammar_tiers & {TIER_EXACT, TIER_PATTERN}
     )
-    deepl = current_app.config.get("DEEPL")
-    if not looks_polish or deepl is None:
-        return query, ""
-    try:
-        english = deepl.translate_one(
-            query, source_lang=None, target_lang="EN-US",
-            context="A search query for a Japanese-English dictionary. Translate to English keywords only.",
-        ).strip()
-    except Exception:  # noqa: BLE001
-        return query, ""
-    if not english or english.lower() == query.lower():
+    english = _english_query(query) if looks_polish else ""
+    if not english:
         return query, ""
     return english, f"Jisho jest słownikiem angielskim - szukam „{english}” (z polskiego „{query}”)."
 

@@ -4,20 +4,20 @@
   "points": [
     {
       "id": "n4-001",
-      "title": "~て (forma łącząca, te-forma)",
+      "title": "~て (forma -te: „i”, „a potem”)",
       "structure": "Czasownik (forma -te)",
-      "meaning": "Łącznik gramatyczny: 'i', 'a potem', 'aby...' - łączy zdania i tworzy wiele konstrukcji.",
+      "meaning": "Forma -te łączy czynności („i”, „a potem”) i jest podstawą wielu konstrukcji (~ている, ~てください…).",
       "explanation": "Forma -te to jedna z najważniejszych form w japońskim. Powstaje z formy -ta (czasu przeszłego) przez zamianę た na て. Służy do łączenia zdań, tworzenia formy ciągłej (~ている), prośby (~てください), pozwolenia (~てもいい), zakazu (~てはいけない) i wielu innych.",
       "examples": [
         {"jp": "朝起きて、コーヒーを飲む。", "kana": "あさおきて、コーヒーをのむ。", "pl": "Wstaję rano i piję kawę."},
         {"jp": "急いで来てください。", "kana": "いそいできてください。", "pl": "Przyjdź szybko, proszę."},
         {"jp": "本を読んで、寝た。", "kana": "ほんをよんで、ねた。", "pl": "Przeczytałam książkę i poszłam spać."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-te-form"
+      "bunpro_url": "https://bunpro.jp/grammar_points/verb%E3%81%A6-b2"
     },
     {
       "id": "n4-002",
-      "title": "~ている (forma ciągła / stan)",
+      "title": "~ている (właśnie robię / stan)",
       "structure": "Czasownik-te + いる",
       "meaning": "Wyraża czynność trwającą w danym momencie albo trwały stan po wykonanej czynności.",
       "explanation": "Dwa główne znaczenia: (1) czynność w toku - 'właśnie coś robię' (np. 食べている - 'jem teraz'); (2) trwały rezultat / stan - dla czasowników zmiany stanu (np. 結婚している - 'jestem mężatką', dosł. 'pozostaję w stanie po ślubie'). Forma uprzejma: ~ています. Potocznie często skracane do ~てる.",
@@ -26,7 +26,7 @@
         {"jp": "彼は東京に住んでいます。", "kana": "かれはとうきょうにすんでいます。", "pl": "On mieszka w Tokio."},
         {"jp": "窓が開いている。", "kana": "まどがあいている。", "pl": "Okno jest otwarte."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-teiru"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%81%A6%E3%81%84%E3%82%8B1"
     },
     {
       "id": "n4-003",
@@ -38,19 +38,19 @@
         {"jp": "宿題をしてから寝る。", "kana": "しゅくだいをしてからねる。", "pl": "Po zrobieniu pracy domowej idę spać."},
         {"jp": "日本に来てから三年です。", "kana": "にほんにきてからさんねんです。", "pl": "Minęły 3 lata, odkąd przyjechałam do Japonii."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-tekara"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%81%A6%E3%81%8B%E3%82%89"
     },
     {
       "id": "n4-004",
-      "title": "~たことがある (miałam okazję coś zrobić)",
+      "title": "~たことがある (zdarzyło mi się coś zrobić)",
       "structure": "Czasownik (forma -ta) + ことがある",
-      "meaning": "Wyraża doświadczenie - 'miałam już okazję...', 'kiedyś ...'.",
+      "meaning": "Doświadczenie - „zdarzyło mi się…”, „byłam już kiedyś…”.",
       "explanation": "Służy do mówienia o doświadczeniach z przeszłości, zwłaszcza tych unikalnych albo godnych uwagi. Przeczenie: ~たことがない. Nie używa się do codziennych, bliskich wydarzeń (powiedzielibyśmy wtedy po prostu czas przeszły).",
       "examples": [
         {"jp": "日本に行ったことがあります。", "kana": "にほんにいったことがあります。", "pl": "Byłam (kiedyś) w Japonii."},
         {"jp": "寿司を食べたことがない。", "kana": "すしをたべたことがない。", "pl": "Nigdy nie jadłam sushi."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-takotogaaru"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%81%9F%E3%81%93%E3%81%A8%E3%81%8C%E3%81%82%E3%82%8B"
     },
     {
       "id": "n4-005",
@@ -62,7 +62,7 @@
         {"jp": "音楽を聞きながら勉強する。", "kana": "おんがくをききながらべんきょうする。", "pl": "Uczę się, słuchając muzyki."},
         {"jp": "歩きながら話す。", "kana": "あるきながらはなす。", "pl": "Rozmawiać w trakcie chodzenia."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-nagara"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%81%AA%E3%81%8C%E3%82%89"
     },
     {
       "id": "n4-006",
@@ -74,7 +74,7 @@
         {"jp": "聞こえるように大きい声で話す。", "kana": "きこえるようにおおきいこえではなす。", "pl": "Mówić głośno, żeby było słychać."},
         {"jp": "毎日運動するようにしている。", "kana": "まいにちうんどうするようにしている。", "pl": "Staram się ćwiczyć codziennie."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-youni"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%82%88%E3%81%86%E3%81%AB"
     },
     {
       "id": "n4-007",
@@ -86,7 +86,7 @@
         {"jp": "明日、早く起きなければならない。", "kana": "あした、はやくおきなければならない。", "pl": "Jutro muszę wcześnie wstać."},
         {"jp": "薬を飲まなきゃいけない。", "kana": "くすりをのまなきゃいけない。", "pl": "Muszę zażyć lek."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-nakerebanaranai"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%81%AA%E3%81%91%E3%82%8C%E3%81%B0%E3%81%AA%E3%82%89%E3%81%AA%E3%81%84"
     },
     {
       "id": "n4-008",
@@ -98,7 +98,7 @@
         {"jp": "ここに座ってもいいですか。", "kana": "ここにすわってもいいですか。", "pl": "Mogę tu usiąść?"},
         {"jp": "テレビを見てもいい。", "kana": "テレビをみてもいい。", "pl": "Możesz oglądać telewizję."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-temoii"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%81%A6%E3%82%82%E3%81%84%E3%81%84"
     },
     {
       "id": "n4-009",
@@ -110,7 +110,7 @@
         {"jp": "ここでタバコを吸ってはいけません。", "kana": "ここでタバコをすってはいけません。", "pl": "Tu nie wolno palić."},
         {"jp": "嘘をついちゃダメ。", "kana": "うそをついちゃダメ。", "pl": "Nie wolno kłamać."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-tehaikenai"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%81%A6%E3%81%AF%E3%81%84%E3%81%91%E3%81%AA%E3%81%84"
     },
     {
       "id": "n4-010",
@@ -123,7 +123,7 @@
         {"jp": "ここから富士山が見えます。", "kana": "ここからふじさんがみえます。", "pl": "Stąd widać górę Fuji."},
         {"jp": "明日来られない。", "kana": "あしたこられない。", "pl": "Jutro nie mogę przyjść."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-rareru"
+      "bunpro_url": "https://bunpro.jp/grammar_points/Verb%5Bpotential%5D"
     },
     {
       "id": "n4-011",
@@ -136,7 +136,7 @@
         {"jp": "雨が降りそうだ。", "kana": "あめがふりそうだ。", "pl": "Zaraz spadnie deszcz."},
         {"jp": "このケーキ、おいしそう。", "kana": "このケーキ、おいしそう。", "pl": "Ten tort wygląda smacznie."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-souda"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%81%9D%E3%81%86%E3%81%A0"
     },
     {
       "id": "n4-012",
@@ -148,7 +148,7 @@
         {"jp": "明日勉強しようと思う。", "kana": "あしたべんきょうしようとおもう。", "pl": "Zamierzam jutro się uczyć."},
         {"jp": "日本に行こうと思っている。", "kana": "にほんにいこうとおもっている。", "pl": "Myślę o tym, żeby pojechać do Japonii."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-youtoomou"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%82%88%E3%81%86%E3%81%A8%E6%80%9D%E3%81%86-%E3%81%8A%E3%81%86%E3%81%A8%E6%80%9D%E3%81%86"
     }
   ]
 }

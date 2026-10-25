@@ -166,3 +166,42 @@ def test_mnemonics_use_radical_glossary():
         "characters": "大", "level": 1, "meanings": [], "meaning_mnemonic": "The radical big.",
     }}, synonyms=False)
     assert deepl.glossaries == [WANIKANI_GLOSSARY]
+
+
+def test_polish_part_of_speech_follows_japanese_word():
+    from japanese_app.translator.pipeline import part_of_speech_problem, polish_part_of_speech
+
+    assert polish_part_of_speech("vocabulary", ["godan verb", "transitive verb"]) == "verb"
+    assert polish_part_of_speech("vocabulary", ["noun"]) == "noun"
+    assert polish_part_of_speech("vocabulary", ["い adjective"]) == "adjective"
+    assert polish_part_of_speech("vocabulary", ["noun", "する verb"]) is None  # mieszane - decyduje gloss
+    assert polish_part_of_speech("kanji", []) is None
+    assert part_of_speech_problem("Do zastąpienia", "verb", "To Substitute For")
+    assert part_of_speech_problem("Do Miss", "verb", "To Miss")
+    assert part_of_speech_problem("Mountain Stream", "noun", "Mountain Stream") == "zostało angielskie słowo"
+    assert part_of_speech_problem("Część „With”", "verb", "To Part With")
+    assert part_of_speech_problem("wstępować do szkoły", "noun", "School Admission")
+    for ok, target in (("zastąpić", "verb"), ("nie lubić", "verb"), ("przypomnieć sobie", "verb"),
+                       ("przyjęcie do szkoły", "noun"), ("sześć dni", "noun"), ("część", "noun"),
+                       ("okrągły", "adjective"), ("weekend", "noun"), ("ojciec", "noun"),
+                       ("były partner", "noun"), ("echo w górach", "noun")):  # zapożyczenia, nie angielski
+        assert part_of_speech_problem(ok, target, "x") == "", ok
+
+
+def test_vocabulary_gloss_is_lowercased_and_retried_on_wrong_part_of_speech(pipeline_factory):
+    from fakes import FakeDeepL, FakeWaniKani
+
+    class TitleDeepL(FakeDeepL):
+        """Pierwsza próba jak dawny DeepL ("Do zastąpienia"), druga - poprawny bezokolicznik."""
+        def translate_many(self, texts, **kwargs):
+            self.calls.append((list(texts), kwargs.get("context") or ""))
+            return ["zastąpić" if "previous attempt" in kwargs.get("context", "") else "Do zastąpienia"]
+
+    deepl = TitleDeepL()
+    verb = {"id": 7, "object": "vocabulary", "data": {
+        "characters": "代わる", "level": 9, "parts_of_speech": ["godan verb", "intransitive verb"],
+        "meanings": [{"meaning": "To Substitute For"}], "readings": [{"reading": "かわる"}]}}
+    translated = pipeline_factory(FakeWaniKani(), deepl).translate_subject(verb, meaning_note=False, reading_note=False)
+    assert translated.meaning_synonyms == ["zastąpić"]
+    assert deepl.calls[0][0] == ["to substitute for"]  # małymi literami
+    assert "VERB in the infinitive" in deepl.calls[0][1]

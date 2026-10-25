@@ -31,7 +31,7 @@
         <p class="mt-2 text-sm text-slate-500">…i {{ grammar_results|length - 60 }} więcej - zawęź zapytanie albo wybierz poziom.</p>
       {% endif %}
     {% elif not grammar_more %}
-      <p class="text-slate-500 text-sm">Nic w gramatyce. Spróbuj wzorca (np. ても, temo) albo polskiego znaczenia (np. „mimo”).</p>
+      <p class="text-slate-500 text-sm">Nic w gramatyce. Spróbuj wpisać wzorzec (po japońsku albo w romaji) albo polskie znaczenie.</p>
     {% endif %}
 
     {% if grammar_more %}
@@ -45,6 +45,36 @@
           {% endfor %}
         </ol>
       </details>
+    {% endif %}
+  </section>
+
+  {# Słowa z list JLPT - bez internetu; polskie znaczenia doładowuje deferred.js #}
+  <section id="vocab-results" class="mb-10"
+           {% if vocab_pending %}data-deferred="{{ url_for('search', q=query, level=level, pelne=1) }}"{% endif %}>
+    <h2 class="text-xl font-semibold mb-3">Słownictwo JLPT ({{ vocab_total }})</h2>
+    {% if vocab_hits %}
+      <ul class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        {% for lvl, index, w, meaning in vocab_hits %}
+          <li>
+            <a href="{{ url_for('vocab_list', level=lvl, q=w.word) }}"
+               class="flex flex-col h-full rounded-lg border border-slate-200 bg-white px-4 py-3 hover:border-sakura-500 hover:bg-sakura-50 transition">
+              <span class="flex items-start justify-between gap-2">
+                <span>
+                  <span class="font-jp text-xl font-semibold text-ink-900">{{ w.word }}</span>
+                  {% if w.reading != w.word %}<span class="ml-1 font-jp text-sm text-slate-500">{{ w.reading }}</span>{% endif %}
+                </span>
+                <span class="shrink-0 text-xs bg-sakura-100 text-sakura-600 px-2 py-0.5 rounded">{{ lvl }}</span>
+              </span>
+              <span class="mt-1 text-sm text-slate-700">{{ meaning }}</span>
+            </a>
+          </li>
+        {% endfor %}
+      </ul>
+      {% if vocab_total > vocab_hits|length %}
+        <p class="mt-2 text-sm text-slate-500">…i {{ vocab_total - vocab_hits|length }} więcej - wybierz poziom, żeby zawęzić.</p>
+      {% endif %}
+    {% else %}
+      <p class="text-slate-500 text-sm">Nic na listach słówek N5–N1.</p>
     {% endif %}
   </section>
 

@@ -130,7 +130,7 @@ def test_meaning_with_english_left_is_retried_with_explanation():
                         english_meaning="Will/Does/Do (not)", explanation_en="The negative form.\nMore.",
                         examples=[{"jp": "食べない。", "en": "I don't eat."}])
     leftovers = BunproImporter(deepl).translate_meanings([point])
-    assert point.polish_meaning == "Nie robi (przeczenie)" and leftovers == []
+    assert point.polish_meaning == "nie robi (przeczenie)" and leftovers == []  # małą literą (tidy_meaning)
     retry_context = deepl.calls[1][1]
     assert "The negative form." in retry_context and "食べない。" in retry_context
     assert all(g is GRAMMAR_GLOSSARY for g in deepl.glossaries)
@@ -194,3 +194,38 @@ def test_lesson_names_from_local_file_before_deepl(app, client, data_dir):
     assert "Lekcja 1: Ręczne tłumaczenie" in body
     assert "Lekcja 2: PL:Other" in body
     assert deepl.calls[0][0] == ["Other"]  # DeepL tylko dla brakujących
+
+
+def test_tidy_meaning_reads_like_a_textbook():
+    from japanese_app.grammar_importer import tidy_meaning
+
+    assert tidy_meaning("Prawda?, Prawdopodobnie, Czyż nie?") == "prawda?, prawdopodobnie"
+    assert tidy_meaning("Nie jest, Nie jest") == "nie jest"
+    assert tidy_meaning("Czyż nie?, Prawda? (Cząstka kończąca zdanie)") == "prawda? (partykuła kończąca zdanie)"
+    assert tidy_meaning("I, Następnie (Łączenie wydarzeń)") == "i, następnie (łączenie wydarzeń)"
+    assert tidy_meaning("Albo coś,  Cokolwiek... (z pytającymi słowami).") == "albo coś, cokolwiek... (z pytającymi słowami)"
+    assert tidy_meaning("Zamiana cząstek") == "zamiana partykuł"
+    assert tidy_meaning("JLPT N5, Japonia") == "JLPT N5, Japonia"  # skróty i nazwy własne bez zmian
+
+
+def test_imported_meanings_are_tidied(monkeypatch):
+    from fakes import FakeDeepL
+
+    from japanese_app.grammar_importer import BunproImporter, BunproPoint
+
+    class TitleCaseDeepL(FakeDeepL):
+        def translate_many(self, texts, **kwargs):
+            return ["Prawda?, Prawdopodobnie, Czyż nie?" for _ in texts]
+
+    point = BunproPoint(slug="でしょう", level="N5", lesson="", japanese="でしょう",
+                        english_meaning="Right?, Probably, Isn't it?", order=1)
+    BunproImporter(TitleCaseDeepL()).translate_meanings([point])
+    assert point.polish_meaning == "prawda?, prawdopodobnie"
+
+
+def test_own_grammar_titles_avoid_jargon(data_dir):
+    from japanese_app.grammar import GrammarService
+
+    labels = {p.label: p.short_meaning for p in GrammarService(data_dir / "grammar").by_level("N5")}
+    assert labels["か"] == "pytanie – „czy…?”"
+    assert not [m for m in labels.values() if "partykuła" in m or "nominalizacja" in m]

@@ -6,6 +6,7 @@ na bieżąco, stronami (web/routes.py), więc limit DeepL schodzi tylko na oglą
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 
 from .furigana import _to_hiragana, kanji_in
@@ -51,19 +52,44 @@ def pos_labels(pos: tuple[str, ...], limit: int = 2) -> list[str]:
     return labels[:limit]
 
 
-def matches(word: Word, query: str) -> bool:
+def normalize_query(query: str) -> str:
+    """Pełna szerokość (ｔａｂｅｒｕ) i kana połówkowa jak zwykłe znaki, bez spacji na brzegach."""
+    return unicodedata.normalize("NFKC", query).strip()
+
+
+def english_terms(english: str) -> list[str]:
+    """Angielskie tłumaczenie polskiego zapytania -> czego szukać w znaczeniach.
+
+    DeepL daje "to eat", "eat" albo "dog; hound" - bez "to " przed czasownikiem,
+    żeby "to eat" znalazło też "eat (formal)".
+    """
+    terms = []
+    for part in re.split(r"[;,/]", english.lower()):
+        part = re.sub(r"^(to|a|an|the)\s+", "", part.strip()).strip(" .!?")
+        if part and part not in terms:
+            terms.append(part)
+    return terms
+
+
+def matches(word: Word, query: str, english: list[str] | None = None) -> bool:
     """Szukanie na liście: zapis, czytanie (też wpisane romaji: taberu) albo angielskie znaczenie.
 
     Angielskie - od początku słowa: "eat" znajdzie "to eat", ale nie "great" ani "weather".
+    `english` - zapytanie było po polsku: szukamy jego angielskich słów ("jeść" -> ["eat"]),
+    całych, a nie samego zapytania ("dom" nie znajdzie "domestic").
     """
-    q = query.strip().lower()
+    q = normalize_query(query).lower()
     if not q:
         return True
     reading = _to_hiragana(word.reading)
     kana = to_hiragana(q)
-    english = re.compile(rf"\b{re.escape(q)}")
+    meanings = [m.lower() for m in word.meanings]
+    if english is None:
+        patterns = [re.compile(rf"\b{re.escape(q)}")]
+    else:
+        patterns = [re.compile(rf"\b{re.escape(t)}\b") for t in english]
     return (q in word.word or q in word.reading or _to_hiragana(q) in reading
-            or bool(kana and kana in reading) or any(english.search(m.lower()) for m in word.meanings))
+            or bool(kana and kana in reading) or any(p.search(m) for p in patterns for m in meanings))
 
 
 def kanji_known(word: Word, wk) -> bool:

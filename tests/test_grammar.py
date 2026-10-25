@@ -71,7 +71,7 @@ def test_import_goes_to_separate_folder_and_merges_duplicates(data_dir):
     ids = [p.id for p in points]
     assert "だ" in ids and "は" not in ids  # は jest już we własnym zestawie
     own_wa = next(p for p in points if p.id == "n5-001")
-    assert own_wa.title.startswith("は (partykuła")
+    assert own_wa.title.startswith("は (temat zdania")
     assert "猫は可愛い。" in [e.jp for e in own_wa.examples]  # zdanie z Bunpro dołożone
 
 
@@ -129,7 +129,7 @@ def test_neighbors_and_grouping(data_dir):
 
 def test_display_pattern_and_short_meaning(data_dir):
     point = GrammarService(data_dir / "grammar").get("N5", "n5-001")
-    assert (point.display_pattern, point.short_meaning) == ("は", "partykuła tematu")
+    assert (point.display_pattern, point.short_meaning) == ("は", "temat zdania – „jeśli chodzi o…”")
 
 
 def test_lesson_names_translated_on_list(app, client, data_dir):
@@ -153,3 +153,23 @@ def test_bunpro_pattern_labels_in_polish(pattern, label):
     point = GrammarPoint(id="x", level="N5", title=pattern, pattern=pattern)
     assert point.label == label
     assert point.display_pattern == pattern  # oryginał zostaje do wyszukiwania ("nai form")
+
+
+def test_bunpro_links_point_to_real_pages(data_dir):
+    """Bunpro adresuje punkty japońskim wzorcem (/grammar_points/は) - zmyślone "-wa" dawały 404."""
+    from urllib.parse import unquote, urlparse
+
+    for path in (data_dir / "grammar").glob("n*.json"):
+        for entry in json.loads(path.read_text(encoding="utf-8"))["points"]:
+            url = urlparse(entry["bunpro_url"])
+            assert url.netloc == "bunpro.jp" and url.path.startswith("/grammar_points/"), entry["id"]
+            assert not unquote(url.path).split("/")[-1].startswith("-"), (entry["id"], entry["bunpro_url"])
+
+
+def test_imported_twin_brings_real_bunpro_link(data_dir):
+    merge_into_grammar_files([bunpro_point("は")], data_dir / "grammar")
+    own = json.loads((data_dir / "grammar" / "n5.json").read_text(encoding="utf-8"))
+    own["points"][0]["bunpro_url"] = "https://bunpro.jp/grammar_points/-wa"  # stary, zmyślony adres
+    (data_dir / "grammar" / "n5.json").write_text(json.dumps(own, ensure_ascii=False), encoding="utf-8")
+    point = GrammarService(data_dir / "grammar").get("N5", "n5-001")
+    assert point.bunpro_url == "https://bunpro.jp/grammar_points/%E3%81%AF"

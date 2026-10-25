@@ -4,159 +4,159 @@
   "points": [
     {
       "id": "n5-001",
-      "title": "は (partykuła tematu)",
+      "title": "は (temat zdania – „jeśli chodzi o…”)",
       "structure": "Rzeczownik + は",
-      "meaning": "Partykuła oznaczająca temat zdania - to, o czym mówimy.",
+      "meaning": "Wskazuje temat zdania - to, o czym mówimy („jeśli chodzi o…”).",
       "explanation": "は (czytane 'wa' w roli partykuły) wskazuje temat zdania. Tłumaczy się je jako 'jeśli chodzi o...' albo 'co do...'. Bardzo często pomijane w tłumaczeniu na polski. Nie myl z が, które wskazuje gramatycznego podmiotu. は przedstawia znaną lub kontrastywną informację.",
       "examples": [
         {"jp": "私は学生です。", "kana": "わたしはがくせいです。", "pl": "Jestem studentką. / Co do mnie - jestem studentką."},
         {"jp": "今日は寒い。", "kana": "きょうはさむい。", "pl": "Dziś jest zimno."},
         {"jp": "山田さんは先生です。", "kana": "やまださんはせんせいです。", "pl": "Pan Yamada jest nauczycielem."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-wa"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%81%AF"
     },
     {
       "id": "n5-002",
-      "title": "が (partykuła podmiotu)",
+      "title": "が (podmiot – kto? co?)",
       "structure": "Rzeczownik + が",
-      "meaning": "Partykuła oznaczająca podmiot - kto/co wykonuje czynność lub o kim/czym mówimy po raz pierwszy.",
+      "meaning": "Wskazuje, kto albo co wykonuje czynność - zwłaszcza gdy mówimy o tym pierwszy raz albo chcemy to podkreślić.",
       "explanation": "が wskazuje gramatycznego podmiotu. Używa się go gdy: (1) wprowadzamy nową informację, (2) podkreślamy, kto wykonuje czynność, (3) z czasownikami stanu typu ある/いる, わかる, できる. Różnica między は a が: は to temat (znany), が to podmiot (nowy / wyróżniony).",
       "examples": [
         {"jp": "猫がいます。", "kana": "ねこがいます。", "pl": "Jest kot."},
         {"jp": "雨が降っています。", "kana": "あめがふっています。", "pl": "Pada deszcz."},
         {"jp": "日本語がわかります。", "kana": "にほんごがわかります。", "pl": "Rozumiem japoński."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-ga"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%81%8C"
     },
     {
       "id": "n5-003",
-      "title": "を (partykuła dopełnienia)",
+      "title": "を (kogo? co? – dopełnienie)",
       "structure": "Rzeczownik + を",
-      "meaning": "Partykuła oznaczająca dopełnienie bliższe - obiekt czynności.",
+      "meaning": "Wskazuje, na kim albo na czym wykonujemy czynność (kogo? co?).",
       "explanation": "を (czytane 'o') wskazuje na obiekt, na którym wykonuje się czynność. Stoi po rzeczowniku, przed czasownikiem przechodnim. Z czasownikami ruchu (np. 歩く, 通る) oznacza też 'po/przez' (np. 道を歩く - 'iść po drodze').",
       "examples": [
         {"jp": "本を読みます。", "kana": "ほんをよみます。", "pl": "Czytam książkę."},
         {"jp": "水を飲む。", "kana": "みずをのむ。", "pl": "Pić wodę."},
         {"jp": "公園を散歩する。", "kana": "こうえんをさんぽする。", "pl": "Spacerować po parku."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-wo"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%82%92"
     },
     {
       "id": "n5-004",
-      "title": "に (cel, czas, miejsce istnienia)",
+      "title": "に (dokąd? kiedy? gdzie coś jest?)",
       "structure": "Rzeczownik + に",
-      "meaning": "Wielofunkcyjna partykuła: cel ruchu, moment w czasie, miejsce istnienia, odbiorca czynności.",
+      "meaning": "Kierunek (dokąd?), konkretny czas (kiedy?), miejsce, w którym ktoś albo coś jest, i osoba, której coś dajemy lub mówimy (komu?).",
       "explanation": "に ma kilka funkcji: (1) cel/kierunek ruchu - 'do' (z 行く, 来る); (2) miejsce istnienia - 'w/na' (z ある/いる); (3) konkretny moment w czasie - 'o godz./w dniu'; (4) odbiorca akcji - 'komuś' (np. 友達に話す - 'mówić do przyjaciela'). Nie myl z で (miejsce wykonywania czynności).",
       "examples": [
         {"jp": "学校に行きます。", "kana": "がっこうにいきます。", "pl": "Idę do szkoły."},
         {"jp": "七時に起きる。", "kana": "しちじにおきる。", "pl": "Wstaję o 7."},
         {"jp": "部屋に猫がいる。", "kana": "へやにねこがいる。", "pl": "W pokoju jest kot."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-ni"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%81%AB"
     },
     {
       "id": "n5-005",
-      "title": "で (miejsce akcji, środek)",
+      "title": "で (gdzie się coś dzieje? czym?)",
       "structure": "Rzeczownik + で",
-      "meaning": "Miejsce, w którym się coś dzieje, lub środek/sposób wykonania czynności.",
+      "meaning": "Miejsce, w którym coś się dzieje (gdzie?), albo sposób i narzędzie (czym? jak?).",
       "explanation": "で ma dwa główne znaczenia: (1) miejsce wykonywania czynności ('w/na' - kontrastuje z に, które oznacza 'istnienie w'); (2) narzędzie/środek - 'czym/przy pomocy czego' (np. ペンで書く - 'pisać długopisem'); także środek transportu (電車で行く - 'jechać pociągiem').",
       "examples": [
         {"jp": "図書館で勉強します。", "kana": "としょかんでべんきょうします。", "pl": "Uczę się w bibliotece."},
         {"jp": "バスで行く。", "kana": "バスでいく。", "pl": "Jechać autobusem."},
         {"jp": "日本語で話す。", "kana": "にほんごではなす。", "pl": "Rozmawiać po japońsku."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-de"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%81%A7"
     },
     {
       "id": "n5-006",
-      "title": "の (przynależność / nominalizacja)",
+      "title": "の (czyj? – łączy rzeczowniki)",
       "structure": "Rzeczownik + の + Rzeczownik",
-      "meaning": "Łączy dwa rzeczowniki - przynależność, opis lub kategoria.",
+      "meaning": "Łączy dwa rzeczowniki: przynależność (czyj?), opis albo rodzaj (jaki?).",
       "explanation": "の między rzeczownikami tworzy związek 'A należy do B / A typu B'. Najczęściej tłumaczone jako 'czyjś/czyjeś' lub po prostu opisowo. Można też używać の na końcu zdania (potocznie zamiast pytania か lub jako wyjaśnienie).",
       "examples": [
         {"jp": "私の本", "kana": "わたしのほん", "pl": "Moja książka"},
         {"jp": "日本語の先生", "kana": "にほんごのせんせい", "pl": "Nauczyciel japońskiego"},
         {"jp": "東京のレストラン", "kana": "とうきょうのレストラン", "pl": "Restauracja w Tokio"}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-no"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%81%AE"
     },
     {
       "id": "n5-007",
-      "title": "か (partykuła pytajna)",
+      "title": "か (pytanie – „czy…?”)",
       "structure": "Zdanie + か",
-      "meaning": "Zamienia zdanie oznajmujące w pytanie.",
+      "meaning": "Dodane na końcu zdania robi z niego pytanie - jak polskie „czy…?”.",
       "explanation": "Dołączona na końcu zdania zamienia je w pytanie. W pisemnym japońskim zamiast znaku zapytania używa się po prostu か (chociaż w mandze i tekstach potocznych pojawia się też '?'). Możliwe także pytania alternatywne typu 'A か B か'.",
       "examples": [
         {"jp": "学生ですか。", "kana": "がくせいですか。", "pl": "Jesteś studentem?"},
         {"jp": "コーヒーかお茶か。", "kana": "コーヒーかおちゃか。", "pl": "Kawa czy herbata?"},
         {"jp": "明日来ますか。", "kana": "あしたきますか。", "pl": "Przyjdziesz jutro?"}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-ka"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%81%8B"
     },
     {
       "id": "n5-008",
-      "title": "も (też / także)",
+      "title": "も (też, także)",
       "structure": "Rzeczownik + も",
-      "meaning": "'Też', 'także' - dodaje jakąś pozycję do tego, co już powiedziano.",
+      "meaning": "„Też”, „także” - dodaje coś do tego, co już powiedziano.",
       "explanation": "も zastępuje は, が lub を. Nie łączy się z nimi. Tłumaczone jako 'też', 'także', 'również'. W zdaniach przeczących tłumaczy się jako 'też nie'. Można też używać wielokrotnie: 'A も B も' = 'i A, i B'.",
       "examples": [
         {"jp": "私も学生です。", "kana": "わたしもがくせいです。", "pl": "Ja też jestem studentką."},
         {"jp": "犬も猫もいます。", "kana": "いぬもねこもいます。", "pl": "Są i psy, i koty."},
         {"jp": "コーヒーも飲みません。", "kana": "コーヒーものみません。", "pl": "Kawy też nie piję."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-mo"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%82%82"
     },
     {
       "id": "n5-009",
-      "title": "です / だ (łącznik 'to jest')",
+      "title": "です / だ („jest”, „to jest”)",
       "structure": "Rzeczownik / przymiotnik-na + です/だ",
-      "meaning": "'Być' / 'jest' - łączy temat ze stwierdzeniem. です = forma uprzejma, だ = forma potoczna.",
+      "meaning": "„Jest”, „to jest” - kończy zdanie z rzeczownikiem albo przymiotnikiem. です brzmi uprzejmie, だ - potocznie.",
       "explanation": "です to łącznik (copula) w formie uprzejmej, だ to forma neutralna (potoczna). Przeczenie: ではない / じゃない (potocznie) i ではありません / じゃありません (uprzejmie). Czas przeszły: でした / だった. Używa się z rzeczownikami i przymiotnikami-na.",
       "examples": [
         {"jp": "彼は医者です。", "kana": "かれはいしゃです。", "pl": "On jest lekarzem."},
         {"jp": "これは本だ。", "kana": "これはほんだ。", "pl": "To jest książka. (potocznie)"},
         {"jp": "学生ではありません。", "kana": "がくせいではありません。", "pl": "Nie jestem studentką."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-desu"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%81%A7%E3%81%99"
     },
     {
       "id": "n5-010",
-      "title": "~ます (forma uprzejma, czas teraźniejszy/przyszły)",
+      "title": "~ます (uprzejma forma czasownika)",
       "structure": "Czasownik (forma -i-) + ます",
-      "meaning": "Uprzejma forma czasownika w czasie nieprzeszłym (teraźniejszym lub przyszłym).",
+      "meaning": "Uprzejma forma czasownika na teraz i na przyszłość („jem”, „zjem”).",
       "explanation": "Forma -masu jest podstawową formą uprzejmą, używaną w sytuacjach formalnych i z osobami, których dobrze nie znamy. Przeczenie: ~ません. Czas przeszły: ~ました (twierdzenie) / ~ませんでした (przeczenie). Forma słownikowa ~う/-る zamienia się zależnie od grupy czasownika.",
       "examples": [
         {"jp": "毎朝コーヒーを飲みます。", "kana": "まいあさコーヒーをのみます。", "pl": "Co rano piję kawę."},
         {"jp": "明日働きません。", "kana": "あしたはたらきません。", "pl": "Jutro nie pracuję."},
         {"jp": "今勉強しています。", "kana": "いまべんきょうしています。", "pl": "Teraz się uczę."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-masu"
+      "bunpro_url": "https://bunpro.jp/grammar_points/polite-verb-endings"
     },
     {
       "id": "n5-011",
-      "title": "~ました (forma uprzejma, czas przeszły)",
+      "title": "~ました (uprzejmy czas przeszły)",
       "structure": "Czasownik (forma -i-) + ました",
-      "meaning": "Forma uprzejma czasownika w czasie przeszłym.",
+      "meaning": "Uprzejma forma czasownika w czasie przeszłym („jadłam”, „poszłam”).",
       "explanation": "Tworzy się, zamieniając ~ます na ~ました. Przeczenie: ~ませんでした. Pasuje do wszystkich grup czasowników. W formie potocznej odpowiednikiem jest forma -ta.",
       "examples": [
         {"jp": "昨日映画を見ました。", "kana": "きのうえいがをみました。", "pl": "Wczoraj obejrzałam film."},
         {"jp": "宿題をしませんでした。", "kana": "しゅくだいをしませんでした。", "pl": "Nie zrobiłam pracy domowej."},
         {"jp": "去年日本に行きました。", "kana": "きょねんにほんにいきました。", "pl": "W zeszłym roku byłam w Japonii."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-mashita"
+      "bunpro_url": "https://bunpro.jp/grammar_points/polite-verb-endings"
     },
     {
       "id": "n5-012",
       "title": "~たい (chcieć coś zrobić)",
       "structure": "Czasownik (forma -i-) + たい",
-      "meaning": "Wyraża chęć wykonania czynności - 'chcę/chciałabym...'",
+      "meaning": "Wyraża chęć zrobienia czegoś - „chcę…”, „chciałabym…”.",
       "explanation": "Po formie -i czasownika dodaje się たい i odmienia jak przymiotnik-i. Przeczenie: たくない. Czas przeszły: たかった. たい opisuje własne pragnienia (1. osoba) lub w pytaniach do rozmówcy. O 3. osobach używa się ~たがる (chce by). Obiekt może być oznaczony を lub が.",
       "examples": [
         {"jp": "寿司が食べたい。", "kana": "すしがたべたい。", "pl": "Mam ochotę na sushi."},
         {"jp": "日本に行きたいです。", "kana": "にほんにいきたいです。", "pl": "Chciałabym pojechać do Japonii."},
         {"jp": "今日は出かけたくない。", "kana": "きょうはでかけたくない。", "pl": "Dziś nie chce mi się wychodzić."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-tai"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%81%9F%E3%81%84"
     }
   ]
 }

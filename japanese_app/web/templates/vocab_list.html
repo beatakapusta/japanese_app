@@ -28,11 +28,22 @@
 </div>
 
 <form method="get" action="{{ url_for('vocab_list', level=level) }}" class="mb-4 flex gap-2">
-  <input type="search" name="q" value="{{ query }}" placeholder="Szukaj: 食べる, たべる, taberu albo „eat”"
+  <input type="search" name="q" value="{{ query }}" aria-label="Szukaj słowa" placeholder="Szukaj słowa"
          class="flex-1 min-w-0 px-4 py-2 rounded-md border border-slate-300 focus:ring-2 focus:ring-sakura-500 focus:outline-none">
   <button class="px-4 py-2 rounded-md bg-sakura-500 hover:bg-sakura-600 text-white font-semibold">Szukaj</button>
   {% if query %}<a href="{{ url_for('vocab_list', level=level) }}" class="px-3 py-2 text-sm text-slate-500 hover:text-slate-800 self-center">Wyczyść</a>{% endif %}
 </form>
+
+{% if query_note %}<p class="mb-3 text-sm text-slate-500">{{ query_note }}</p>{% endif %}
+{% if other_levels %}
+  <p class="mb-4 text-sm text-slate-600">
+    Na innych poziomach:
+    {% for lvl, n in other_levels.items() %}
+      <a href="{{ url_for('vocab_list', level=lvl, q=query) }}" class="ml-1 underline hover:text-sakura-600">{{ lvl }} ({{ n }})</a>
+    {%- if not loop.last %},{% endif %}
+    {% endfor %}
+  </p>
+{% endif %}
 
 {% if error %}
   <div class="mb-4 p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-sm">
@@ -84,7 +95,7 @@
       {% endfor %}
     </ul>
   {% elif not error %}
-    <p class="text-slate-500">Nic nie pasuje do „{{ query }}”.</p>
+    <p class="text-slate-500">Na poziomie {{ level }} nic nie pasuje do „{{ query }}”.</p>
   {% endif %}
 
   <div class="mt-6">{{ pagination() }}</div>

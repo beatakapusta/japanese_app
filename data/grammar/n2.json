@@ -12,7 +12,7 @@
         {"jp": "環境問題に関して議論する。", "kana": "かんきょうもんだいにかんしてぎろんする。", "pl": "Dyskutować o problemach środowiska."},
         {"jp": "教育に関する本を読んだ。", "kana": "きょういくにかんするほんをよんだ。", "pl": "Przeczytałam książkę o edukacji."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-nikanshite"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%81%AB%E9%96%A2%E3%81%99%E3%82%8B-%E3%81%AB%E9%96%A2%E3%81%97%E3%81%A6"
     },
     {
       "id": "n2-002",
@@ -24,7 +24,7 @@
         {"jp": "値段が高いわりにおいしくない。", "kana": "ねだんがたかいわりにおいしくない。", "pl": "Jak na tę cenę wcale nie jest smaczne."},
         {"jp": "若いわりにしっかりしている。", "kana": "わかいわりにしっかりしている。", "pl": "Jak na swój wiek jest bardzo dojrzały."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-warini"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%82%8F%E3%82%8A%E3%81%AB"
     },
     {
       "id": "n2-003",
@@ -36,7 +36,7 @@
         {"jp": "会議は毎週月曜日に行うことになっている。", "kana": "かいぎはまいしゅうげつようびにおこなうことになっている。", "pl": "Zebrania odbywają się w każdy poniedziałek (taka jest reguła)."},
         {"jp": "ここで靴を脱ぐことになっています。", "kana": "ここでくつをぬぐことになっています。", "pl": "Tu się zdejmuje buty (tak się przyjęło)."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-kotoninatteiru"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%81%93%E3%81%A8%E3%81%AB%E3%81%AA%E3%81%A3%E3%81%A6%E3%81%84%E3%82%8B"
     },
     {
       "id": "n2-004",
@@ -48,7 +48,7 @@
         {"jp": "私が知っている限り、彼は正直だ。", "kana": "わたしがしっているかぎり、かれはしょうじきだ。", "pl": "O ile wiem, on jest uczciwy."},
         {"jp": "雨が降らない限り、出かける。", "kana": "あめがふらないかぎり、でかける。", "pl": "Pójdę, chyba że będzie padać."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-kagiri"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E9%99%90%E3%82%8A"
     },
     {
       "id": "n2-005",
@@ -60,19 +60,19 @@
         {"jp": "勉強したものの、試験に落ちた。", "kana": "べんきょうしたものの、しけんにおちた。", "pl": "Chociaż się uczyłam, oblałam egzamin."},
         {"jp": "便利なものの、値段が高い。", "kana": "べんりなものの、ねだんがたかい。", "pl": "Wygodne, ale drogie."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-monono"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%82%82%E3%81%AE%E3%81%AE"
     },
     {
       "id": "n2-006",
       "title": "~にもかかわらず (mimo)",
       "structure": "Rzeczownik / forma słownikowa + にもかかわらず",
-      "meaning": "'Mimo, że...', 'pomimo...' - mocne, formalne przeciwstawienie.",
+      "meaning": "'Mimo że...', 'pomimo...' - mocne, formalne przeciwstawienie.",
       "explanation": "Bardzo formalny odpowiednik 'mimo'. Często pojawia się w napisanych tekstach, prasie, raportach. Z rzeczownikami bezpośrednio (np. 雨にもかかわらず). Z czasownikami i przymiotnikami w formie słownikowej (np. 寒いにもかかわらず).",
       "examples": [
         {"jp": "雨にもかかわらず、試合は行われた。", "kana": "あめにもかかわらず、しあいはおこなわれた。", "pl": "Mecz odbył się pomimo deszczu."},
         {"jp": "努力したにもかかわらず、失敗した。", "kana": "どりょくしたにもかかわらず、しっぱいした。", "pl": "Mimo wysiłku, poniosłam porażkę."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-nimokakawarazu"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%81%AB%E3%82%82%E3%81%8B%E3%81%8B%E3%82%8F%E3%82%89%E3%81%9A"
     },
     {
       "id": "n2-007",
@@ -84,7 +84,7 @@
         {"jp": "家族とともに暮らす。", "kana": "かぞくとともにくらす。", "pl": "Mieszkać wraz z rodziną."},
         {"jp": "年をとるとともに、考え方が変わる。", "kana": "としをとるとともに、かんがえかたがかわる。", "pl": "W miarę jak się starzejemy, zmienia się sposób myślenia."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-totomoni"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%81%A8%E5%85%B1%E3%81%AB"
     },
     {
       "id": "n2-008",
@@ -96,7 +96,7 @@
         {"jp": "彼は英語ばかりか、フランス語も話せる。", "kana": "かれはえいごばかりか、フランスごもはなせる。", "pl": "On mówi nie tylko po angielsku, ale i po francusku."},
         {"jp": "宿題をしないばかりか、学校もサボる。", "kana": "しゅくだいをしないばかりか、がっこうもサボる。", "pl": "Nie dość, że nie odrabia zadań, to jeszcze wagaruje."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-bakarika"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%81%B0%E3%81%8B%E3%82%8A%E3%81%A7%E3%81%AA%E3%81%8F"
     },
     {
       "id": "n2-009",
@@ -108,7 +108,7 @@
         {"jp": "よく考えたうえで決めてください。", "kana": "よくかんがえたうえできめてください。", "pl": "Zdecyduj po dokładnym przemyśleniu."},
         {"jp": "仕事のうえで必要な技術。", "kana": "しごとのうえでひつようなぎじゅつ。", "pl": "Umiejętności niezbędne w pracy."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-uede"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E4%B8%8A%E3%81%A7"
     },
     {
       "id": "n2-010",
@@ -120,7 +120,7 @@
         {"jp": "彼に会うたびに、笑顔になる。", "kana": "かれにあうたびに、えがおになる。", "pl": "Za każdym razem, gdy go widzę, się uśmiecham."},
         {"jp": "旅行のたびに写真を撮る。", "kana": "りょこうのたびにしゃしんをとる。", "pl": "Za każdym razem, gdy podróżuję, robię zdjęcia."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-tabini"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%81%9F%E3%81%B3%E3%81%AB"
     }
   ]
 }

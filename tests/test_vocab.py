@@ -1,7 +1,10 @@
 """Listy słówek per poziom (OpenJLPT): części mowy, szukanie, strony, polskie znaczenia w tle."""
+import re
+
 from fakes import FakeDeepL
 from test_exam import VOCAB, by_word, data, openjlpt_files  # noqa: F401 - fixtury
 
+from japanese_app.furigana import has_japanese
 from japanese_app.vocab import kanji_known, matches, paginate, pos_labels
 
 
@@ -53,3 +56,55 @@ def test_vocab_search_and_example_translation(app, client, openjlpt_files):
 
 def test_level_page_links_to_vocab(client):
     assert 'href="/jlpt/N4/slowka"' in client.get("/jlpt/N4").get_data(as_text=True)
+
+
+class PolishDeepL(FakeDeepL):
+    """Polskie zapytania -> angielskie (jak DeepL z target_lang=EN-US); reszta jak FakeDeepL."""
+    WORDS = {"kupić": "to buy", "rzeka": "river", "dom": "house"}
+
+    def translate_many(self, texts, cached_only=False, **kwargs):
+        if kwargs.get("target_lang") == "EN-US":
+            self.calls.append((list(texts), "EN-US"))
+            return [self.WORDS.get(t, t) for t in texts]
+        return super().translate_many(texts, cached_only=cached_only, **kwargs)
+
+
+def test_vocab_search_in_polish_full_width_and_other_levels(app, client, openjlpt_files):
+    app.config["DEEPL"] = PolishDeepL()
+    body = client.get("/jlpt/N5/slowka?q=kupić").get_data(as_text=True)
+    assert "Znaleziono 1" in body and "パンを" in body and "Szukam po angielsku: „to buy”" in body
+    assert "Znaleziono 1" in client.get("/jlpt/N5/slowka?q=rzeka").get_data(as_text=True)
+    assert "Znaleziono 1" in client.get("/jlpt/N5/slowka?q=ｋａｕ").get_data(as_text=True)  # pełna szerokość
+    # "dom" po polsku = house; nie łapie angielskich słów zaczynających się na "dom"
+    assert "nic nie pasuje do „dom”" in client.get("/jlpt/N5/slowka?q=dom").get_data(as_text=True)
+
+
+def test_polish_vocab_search_without_deepl_explains(client, openjlpt_files):
+    body = client.get("/jlpt/N5/slowka?q=kupić").get_data(as_text=True)
+    assert "Szukanie po polsku działa z kluczem DeepL" in body
+
+
+def test_header_search_shows_jlpt_words_from_downloaded_lists(app, client, openjlpt_files):
+    body = client.get("/search?q=yama").get_data(as_text=True)
+    assert "Słownictwo JLPT (1)" in body and 'href="/jlpt/N5/slowka?q=%E5%B1%B1"' in body
+    app.config["DEEPL"] = PolishDeepL()
+    assert "Słownictwo JLPT (1)" in client.get("/search?q=rzeka").get_data(as_text=True)
+
+
+def test_header_search_box_only_keeps_its_own_query(client, openjlpt_files):
+    assert 'name="q" value="yama"' in client.get("/search?q=yama").get_data(as_text=True)
+    page = client.get("/jlpt/N5/slowka?q=yama").get_data(as_text=True)
+    assert page.count('value="yama"') == 1  # tylko pole listy słówek, nie wyszukiwarka w nagłówku
+
+
+def test_grammar_list_filter_uses_full_search(client):
+    ids = client.get("/api/jlpt/N5/grammar/szukaj?q=ｗａ").get_json()["ids"]
+    assert "n5-001" in ids  # は przez romaji pełnej szerokości
+    assert client.get("/api/jlpt/N5/grammar/szukaj?q=").get_json() == {"ids": []}
+
+
+def test_search_fields_have_no_examples(client, openjlpt_files):
+    for url in ("/", "/jlpt/N5/grammar", "/jlpt/N5/slowka"):
+        page = client.get(url).get_data(as_text=True)
+        placeholders = re.findall(r'placeholder="([^"]*)"', page)
+        assert placeholders and not [p for p in placeholders if "np." in p or "„" in p or has_japanese(p)]

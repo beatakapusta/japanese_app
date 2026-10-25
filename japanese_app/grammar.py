@@ -11,9 +11,9 @@ wygrywa, a zdania przykładowe z importu są do niego dokładane.
 Format punktu:
 {
   "id": "n5-001",
-  "title": "は (partykuła tematu)",
+  "title": "は (temat zdania – „jeśli chodzi o…”)",
   "structure": "Rzeczownik + は",
-  "meaning": "Partykuła oznaczająca temat zdania.",
+  "meaning": "Wskazuje temat zdania - to, o czym mówimy.",
   "explanation": "Dłuższe wyjaśnienie...",
   "examples": [
     {"jp": "私は学生です。", "kana": "わたしはがくせいです。", "pl": "Jestem studentką."}
@@ -257,7 +257,8 @@ class GrammarService:
             if twin is not None:
                 known = {e.jp for e in twin.examples}
                 twin.examples.extend(e for e in p.examples if e.jp not in known)
-                twin.bunpro_url = twin.bunpro_url or p.bunpro_url
+                # adres z importu to prawdziwa strona Bunpro (z ich listy) - ma pierwszeństwo
+                twin.bunpro_url = p.bunpro_url or twin.bunpro_url
             elif p.id not in own_ids:
                 points.append(p)
         self._cache[level] = points
@@ -305,9 +306,10 @@ class GrammarService:
 
         Zapytanie japońskie lub romaji ("temo" -> ても) szuka we wzorcach, objaśnieniach
         i przykładach; polskie/angielskie - w znaczeniu i objaśnieniu, od początku
-        słowa i bez względu na ogonki ("jeśli" znajdzie "jeśli").
+        słowa i bez względu na ogonki ("jeśli" znajdzie "jeśli"). Znaki pełnej szerokości
+        (ｔｅｍｏ, ～) i kana połówkowa - jak zwykłe (NFKC).
         """
-        q = query.strip()
+        q = unicodedata.normalize("NFKC", query).strip()
         if not q:
             return []
         is_japanese = has_japanese(q)

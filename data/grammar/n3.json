@@ -12,7 +12,7 @@
         {"jp": "彼はゲームばかりしている。", "kana": "かれはゲームばかりしている。", "pl": "On ciągle tylko gra w gry."},
         {"jp": "今、ご飯を食べたばかりです。", "kana": "いま、ごはんをたべたばかりです。", "pl": "Właśnie skończyłam jeść."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-bakari"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%81%B0%E3%81%8B%E3%82%8A"
     },
     {
       "id": "n3-002",
@@ -24,7 +24,7 @@
         {"jp": "彼は来ないらしい。", "kana": "かれはこないらしい。", "pl": "Podobno on nie przyjdzie."},
         {"jp": "学生らしい行動をしてください。", "kana": "がくせいらしいこうどうをしてください。", "pl": "Zachowuj się jak (przystaje na) student."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-rashii"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%82%89%E3%81%97%E3%81%841"
     },
     {
       "id": "n3-003",
@@ -36,7 +36,7 @@
         {"jp": "嫌いなわけではないが、あまり食べない。", "kana": "きらいなわけではないが、あまりたべない。", "pl": "Nie żeby mi nie smakowało, ale rzadko to jem."},
         {"jp": "全部知っているわけではない。", "kana": "ぜんぶしっているわけではない。", "pl": "Nie żeby wiedzieć wszystko."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-wakedehanai"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%82%8F%E3%81%91%E3%81%A7%E3%81%AF%E3%81%AA%E3%81%84"
     },
     {
       "id": "n3-004",
@@ -48,19 +48,19 @@
         {"jp": "若いうちに勉強しろ。", "kana": "わかいうちにべんきょうしろ。", "pl": "Ucz się, dopóki jesteś młody."},
         {"jp": "暗くならないうちに帰ろう。", "kana": "くらくならないうちにかえろう。", "pl": "Wracajmy, zanim zrobi się ciemno."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-uchini"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%81%86%E3%81%A1%E3%81%AB"
     },
     {
       "id": "n3-005",
       "title": "~ても (nawet jeśli / mimo że)",
       "structure": "Czasownik-te / przymiotnik-kute / rzeczownik-de + も",
-      "meaning": "'Nawet jeśli...', 'choć...', 'pomimo, że...'",
+      "meaning": "'Nawet jeśli...', 'choć...', 'pomimo że...'",
       "explanation": "Tworzy zdanie warunkowe ze sprzeciwem - czynność po ても zachodzi mimo warunku. Z pytajnikami (なに, だれ, どこ + ても) oznacza 'cokolwiek/ktokolwiek/gdziekolwiek'. Wzmocnione formy: ~としても, ~たとしても.",
       "examples": [
         {"jp": "雨が降っても行きます。", "kana": "あめがふってもいきます。", "pl": "Pójdę, nawet jeśli będzie padać."},
         {"jp": "何があっても諦めない。", "kana": "なにがあってもあきらめない。", "pl": "Cokolwiek by się stało, nie poddam się."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-temo"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%81%A6%E3%82%82"
     },
     {
       "id": "n3-006",
@@ -72,7 +72,7 @@
         {"jp": "国によって文化が違う。", "kana": "くにによってぶんかがちがう。", "pl": "Kultura różni się zależnie od kraju."},
         {"jp": "天気によって決めよう。", "kana": "てんきによってきめよう。", "pl": "Zadecydujmy zależnie od pogody."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-niyoru"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%81%AB%E3%82%88%E3%81%A3%E3%81%A6-%E3%81%AB%E3%82%88%E3%82%8B"
     },
     {
       "id": "n3-007",
@@ -84,7 +84,7 @@
         {"jp": "勉強すればするほど面白くなる。", "kana": "べんきょうすればするほどおもしろくなる。", "pl": "Im więcej się uczę, tym bardziej mnie to wciąga."},
         {"jp": "値段が高ければ高いほどいい。", "kana": "ねだんがたかければたかいほどいい。", "pl": "Im droższe, tym lepsze."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-bahodo"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%81%B0-%E3%81%BB%E3%81%A9"
     },
     {
       "id": "n3-008",
@@ -96,7 +96,7 @@
         {"jp": "留学生として日本に来た。", "kana": "りゅうがくせいとしてにほんにきた。", "pl": "Przyjechałam do Japonii jako studentka wymiany."},
         {"jp": "趣味として絵を描く。", "kana": "しゅみとしてえをかく。", "pl": "Maluję jako hobby."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-toshite"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%81%A8%E3%81%97%E3%81%A6"
     },
     {
       "id": "n3-009",
@@ -108,7 +108,7 @@
         {"jp": "彼は嘘をついているに違いない。", "kana": "かれはうそをついているにちがいない。", "pl": "On na pewno kłamie."},
         {"jp": "あれは田中さんに違いない。", "kana": "あれはたなかさんにちがいない。", "pl": "To na pewno pan Tanaka."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-nichigainai"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%81%AB%E9%81%95%E3%81%84%E3%81%AA%E3%81%84"
     },
     {
       "id": "n3-010",
@@ -120,7 +120,7 @@
         {"jp": "毎朝走るようにしている。", "kana": "まいあさはしるようにしている。", "pl": "Staram się biegać co rano."},
         {"jp": "日本語が話せるようになった。", "kana": "にほんごがはなせるようになった。", "pl": "Doszłam do tego, że potrafię mówić po japońsku."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-younisuru"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%82%88%E3%81%86%E3%81%AB%E3%81%AA%E3%82%8B"
     }
   ]
 }

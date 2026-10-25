@@ -12,7 +12,7 @@
         {"jp": "お忙しいところを失礼します。", "kana": "おいそがしいところをしつれいします。", "pl": "Przepraszam, że przeszkadzam, gdy jest pan zajęty / pani zajęta."},
         {"jp": "歩いているところを見かけた。", "kana": "あるいているところをみかけた。", "pl": "Widziałam, jak (akurat) szedł ulicą."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-tokorowo"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%81%A8%E3%81%93%E3%82%8D%E3%82%92"
     },
     {
       "id": "n1-002",
@@ -24,7 +24,7 @@
         {"jp": "教師としてあるまじき行為だ。", "kana": "きょうしとしてあるまじきこういだ。", "pl": "To zachowanie niegodne nauczyciela."},
         {"jp": "プロにあるまじきミス。", "kana": "プロにあるまじきミス。", "pl": "Błąd niegodny zawodowca."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-majiki"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%81%BE%E3%81%98%E3%81%8D"
     },
     {
       "id": "n1-003",
@@ -36,7 +36,7 @@
         {"jp": "東京を皮切りに、全国ツアーを行う。", "kana": "とうきょうをかわきりに、ぜんこくツアーをおこなう。", "pl": "Zaczynając od Tokio, odbędzie się ogólnokrajowa trasa koncertowa."},
         {"jp": "今回の発表を皮切りに、議論が始まった。", "kana": "こんかいのはっぴょうをかわきりに、ぎろんがはじまった。", "pl": "Tym razem to wystąpienie zapoczątkowało dyskusję."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-wokawakirini"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%82%92%E7%9A%AE%E5%88%87%E3%82%8A%E3%81%AB"
     },
     {
       "id": "n1-004",
@@ -48,7 +48,7 @@
         {"jp": "勝たんがために必死に練習した。", "kana": "かたんがためにひっしにれんしゅうした。", "pl": "Ćwiczył zawzięcie, by zwyciężyć."},
         {"jp": "成功せんがための努力。", "kana": "せいこうせんがためのどりょく。", "pl": "Wysiłek poniesiony po to, by odnieść sukces."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-ngatameni"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%82%93%E3%81%8C%E3%81%9F%E3%82%81-%E3%81%AB"
     },
     {
       "id": "n1-005",
@@ -60,7 +60,7 @@
         {"jp": "今日を限りにタバコをやめる。", "kana": "きょうをかぎりにタバコをやめる。", "pl": "Od dziś kończę z paleniem."},
         {"jp": "今月を限りに退職する。", "kana": "こんげつをかぎりにたいしょくする。", "pl": "Z końcem tego miesiąca odchodzę z pracy."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-wokagirini"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%82%92%E9%99%90%E3%82%8A%E3%81%AB"
     },
     {
       "id": "n1-006",
@@ -72,7 +72,7 @@
         {"jp": "服から靴に至るまで、全部黒だった。", "kana": "ふくからくつにいたるまで、ぜんぶくろだった。", "pl": "Od ubrania aż po buty - wszystko czarne."},
         {"jp": "細部に至るまで気を配る。", "kana": "さいぶにいたるまできをくばる。", "pl": "Dbać o najdrobniejsze szczegóły."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-niitarumade"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%81%AB%E8%87%B3%E3%82%8B%E3%81%BE%E3%81%A7"
     },
     {
       "id": "n1-007",
@@ -84,7 +84,7 @@
         {"jp": "努力なくして成功はない。", "kana": "どりょくなくしてせいこうはない。", "pl": "Bez wysiłku nie ma sukcesu."},
         {"jp": "皆様の支援なくしては、達成できなかった。", "kana": "みなさまのしえんなくしては、たっせいできなかった。", "pl": "Bez państwa wsparcia nie dalibyśmy rady."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-nakushite"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E3%81%AA%E3%81%8F%E3%81%97%E3%81%A6-%E3%81%AF"
     },
     {
       "id": "n1-008",
@@ -96,7 +96,7 @@
         {"jp": "失礼極まりない態度。", "kana": "しつれいきわまりないたいど。", "pl": "Skrajnie niegrzeczna postawa."},
         {"jp": "残念極まる結果だ。", "kana": "ざんねんきわまるけっかだ。", "pl": "Niezwykle przykry rezultat."}
       ],
-      "bunpro_url": "https://bunpro.jp/grammar_points/-kiwamarinai"
+      "bunpro_url": "https://bunpro.jp/grammar_points/%E6%A5%B5%E3%81%BE%E3%82%8A%E3%81%AA%E3%81%84-%E6%A5%B5%E3%81%BE%E3%82%8B"
     }
   ]
 }

@@ -148,6 +148,84 @@ def _build_subject_context_prefix(
     return " ".join(parts)
 
 
+# Część mowy słówka po japońsku (tagi WaniKani) -> jaka ma być po polsku. Rzeczownik
+# zostaje rzeczownikiem (運動 "exercise" -> "ćwiczenie", nie "ćwiczyć"), czasownik ->
+# bezokolicznik. Tagi bywają zapisane "godan verb", "の adjective" albo "godan_verb".
+_VERB_TAGS = {"godan verb", "ichidan verb", "transitive verb", "intransitive verb", "suru verb", "verb"}
+_NOUN_TAGS = {"noun", "verbal noun", "proper noun", "no adjective"}
+_ADJECTIVE_TAGS = {"i adjective", "na adjective", "adjective"}
+
+POS_RULES = {
+    "noun": ("The Japanese word is a NOUN, so the Polish translation must be a NOUN "
+             "(e.g. 運動 'exercise' -> 'ćwiczenie', NOT 'ćwiczyć'; 入学 'school admission' -> "
+             "'przyjęcie do szkoły', NOT 'wstępować do szkoły')."),
+    "verb": ("The Japanese word is a VERB, so the Polish translation must be a VERB in the infinitive "
+             "(e.g. 'to substitute for' -> 'zastąpić', 'to remember' -> 'przypomnieć sobie'), "
+             "never a noun and never a phrase like 'Do ...', 'Jak ...' or 'Aby ...'."),
+    "adjective": ("The Japanese word is an ADJECTIVE, so the Polish translation must be an ADJECTIVE "
+                  "in masculine singular (e.g. 'round' -> 'okrągły', NOT 'zaokrąglenie')."),
+    "adverb": "The Japanese word is an ADVERB, so the Polish translation must be an ADVERB.",
+}
+_INFINITIVE_RE = re.compile(r"(ać|eć|ić|yć|uć|ąć|[^oę]ść|źć|móc|biec|strzec|rzec|tłuc|wlec)$")
+_ENGLISH_FUNCTION_WORDS = {"the", "with", "for", "and", "from", "into", "one", "something"}
+
+
+def _normalize_tag(tag: str) -> str:
+    tag = tag.lower().replace("_", " ")
+    for kana, latin in (("の", "no"), ("な", "na"), ("い", "i"), ("する", "suru")):
+        tag = tag.replace(kana, latin)
+    return tag
+
+
+def polish_part_of_speech(object_type: str, parts_of_speech: list[str]) -> str | None:
+    """Jaka część mowy po polsku: "noun" / "verb" / "adjective" / "adverb"; None - mieszana albo nie słówko."""
+    if object_type not in ("vocabulary", "kana_vocabulary"):
+        return None
+    tags = {_normalize_tag(t) for t in parts_of_speech}
+    verb, noun, adjective = tags & _VERB_TAGS, tags & _NOUN_TAGS, tags & _ADJECTIVE_TAGS
+    if verb and not noun:
+        return "verb"
+    if adjective and not noun:
+        return "adjective"
+    if noun and not (verb or adjective):
+        return "noun"
+    if tags == {"adverb"}:
+        return "adverb"
+    return None
+
+
+# rzeczowniki i liczebniki z końcówką jak bezokolicznik
+_NOT_INFINITIVES = {"sześć", "treść", "cześć", "wieść", "płeć", "sieć", "nić", "maść", "rtęć", "teść", "śmieć"}
+
+
+def _looks_infinitive(word: str) -> bool:
+    word = word.strip(".,!?;:()„”\"'")
+    return word not in _NOT_INFINITIVES and bool(_INFINITIVE_RE.search(word))
+
+
+def part_of_speech_problem(polish: str, target: str | None, english: str) -> str:
+    """Co jest nie tak z tłumaczeniem ("" - w porządku): angielski albo zła część mowy.
+
+    Proste reguły na końcówki: bezokolicznik kończy się na -ć (nie -ość), "móc", "biec"...
+    """
+    words = polish.lower().replace(" się", "").split()
+    english_words = {w for w in re.findall(r"[a-z]{3,}", english.lower())}
+    if not words:
+        return "puste tłumaczenie"
+    # jedno wspólne słowo to zwykle zapożyczenie ("weekend", "były partner"); dwa angielskie
+    # słowa albo angielskie "the", "with" ("Mountain Stream", "Część „With”") - resztki
+    shared = set(re.findall(r"[a-z]{3,}", polish.lower())) & english_words
+    if len(shared) >= 2 or shared & _ENGLISH_FUNCTION_WORDS:
+        return "zostało angielskie słowo"
+    if target == "verb":
+        first = words[1] if words[0] == "nie" and len(words) > 1 else words[0]
+        if not _looks_infinitive(first):
+            return "to nie jest bezokolicznik"
+    elif target in ("noun", "adjective") and any(_looks_infinitive(w) for w in words[:2]):
+        return "to czasownik zamiast " + ("rzeczownika" if target == "noun" else "przymiotnika")
+    return ""
+
+
 def _build_single_meaning_context(
     object_type: str,
     characters: str,
@@ -156,12 +234,15 @@ def _build_single_meaning_context(
     all_meanings_en: list[str],
     this_gloss_en: str,
 ) -> str:
-    """Kontekst dla JEDNEGO angielskiego glossu - wymusza zgodność części mowy po polsku."""
+    """Kontekst dla JEDNEGO angielskiego glossu - wymusza zgodność części mowy po polsku
+    (z japońskim słówkiem, nie tylko z formą angielskiego glossu)."""
     base = _build_subject_context_prefix(
         object_type, characters, parts_of_speech, readings
     )
     siblings = [m for m in all_meanings_en if m and m != this_gloss_en][:7]
     sib = f" Other English senses for the same item: {', '.join(siblings)}." if siblings else ""
+    target = polish_part_of_speech(object_type, parts_of_speech)
+    pos_rule = f"{POS_RULES[target]} " if target else ""
 
     rules = (
         "CRITICAL: Output exactly ONE Polish dictionary headword or very short phrase. "
@@ -175,7 +256,7 @@ def _build_single_meaning_context(
         "Use natural Polish with proper diacritics (ą ę ł ó ś ć ń ż ź). "
         "Do not explain; no English in output."
     )
-    return f"{base}{sib} The gloss to translate (English only): «{this_gloss_en}». {rules}"
+    return f"{base}{sib} The gloss to translate (English only): «{this_gloss_en}». {pos_rule}{rules}"
 
 
 # Stałe terminy w mnemonikach WaniKani: składnik kanji ("radical") to po polsku klucz.
@@ -279,22 +360,11 @@ class TranslationPipeline:
 
         synonyms_pl: list[str] = []
         if synonyms and meanings_en:
-            translated_meanings: list[str] = []
-            for gloss in meanings_en:
-                g = gloss.strip()
-                if not g:
-                    continue
-                ctx = _build_single_meaning_context(
-                    object_type=obj,
-                    characters=characters,
-                    parts_of_speech=parts_of_speech,
-                    readings=readings,
-                    all_meanings_en=meanings_en,
-                    this_gloss_en=g,
-                )
-                translated_meanings.append(
-                    self.deepl.translate_one(g, source_lang="EN", context=ctx)
-                )
+            translated_meanings = [
+                pl for gloss in meanings_en if gloss.strip()
+                for pl in [self._translate_gloss(gloss.strip(), obj, characters, parts_of_speech,
+                                                 readings, meanings_en)] if pl
+            ]
             synonyms_pl = self._dedupe_keep_order(
                 translated_meanings, WANIKANI_SYNONYM_MAX
             )[:WANIKANI_SYNONYMS_MAX_COUNT]
@@ -348,6 +418,41 @@ class TranslationPipeline:
             parts_of_speech=parts_of_speech,
             original_meanings_en=meanings_en,
         )
+
+    def _translate_gloss(
+        self,
+        gloss: str,
+        obj: str,
+        characters: str,
+        parts_of_speech: list[str],
+        readings: list[str],
+        meanings_en: list[str],
+    ) -> str:
+        """Jedno znaczenie po polsku w tej samej części mowy co słówko; "" - nie wyszło.
+
+        WaniKani pisze glossy wielkimi literami ("To Substitute For") - DeepL brał je za
+        tytuły ("Do zastąpienia"), więc słówka (poza nazwami własnymi) wysyłamy małymi.
+        Zła część mowy albo angielski -> druga próba ze wskazaniem błędu; potem pomijamy.
+        """
+        target = polish_part_of_speech(obj, parts_of_speech)
+        proper = any(_normalize_tag(p) == "proper noun" for p in parts_of_speech)
+        text = gloss.lower() if target and not proper else gloss
+        ctx = _build_single_meaning_context(
+            object_type=obj, characters=characters, parts_of_speech=parts_of_speech,
+            readings=readings, all_meanings_en=meanings_en, this_gloss_en=gloss,
+        )
+        polish = self.deepl.translate_one(text, source_lang="EN", context=ctx).strip()
+        problem = part_of_speech_problem(polish, target, gloss) if target else ""
+        if not problem:
+            return polish
+        retry = self.deepl.translate_one(
+            text, source_lang="EN",
+            context=f"{ctx} A previous attempt «{polish}» was wrong ({problem}). {POS_RULES[target]}",
+        ).strip()
+        if not part_of_speech_problem(retry, target, gloss):
+            return retry
+        log.info("Pomijam tłumaczenie %s «%s»: %s / %s", characters, gloss, polish, retry)
+        return ""
 
     def _build_payload(
         self,

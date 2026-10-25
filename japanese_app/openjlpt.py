@@ -93,8 +93,13 @@ class OpenJlpt:
         self._vocab: dict[str, list[Word]] = {}
         self._kanji: dict[str, list[KanjiInfo]] = {}
 
-    def vocab(self, level: str) -> list[Word]:
-        """Słownictwo poziomu (N5..N1). OpenJlptUnavailable, gdy nie da się pobrać."""
+    def vocab(self, level: str, download: bool = True) -> list[Word]:
+        """Słownictwo poziomu (N5..N1). OpenJlptUnavailable, gdy nie da się pobrać.
+
+        `download=False` - tylko już pobrane (wyszukiwarka nie ściąga przy okazji 4 MB); [] gdy brak.
+        """
+        if not download and level not in self._vocab and not (self._dir / "vocab" / f"{level.lower()}.json").exists():
+            return []
         with self._lock:
             if level not in self._vocab:
                 self._vocab[level] = [_word(entry) for entry in self._load("vocab", level)]

@@ -92,6 +92,9 @@ GRAMMAR_TRANSLATION_CONTEXT = (
     "verb gloss (annoy, run, be) → Polish infinitive (irytować, biegać, być), NOT noun irytacja. "
     "adjective gloss (annoying, big) → Polish adjective m.sg. dictionary form (irytujący, duży). "
     "noun gloss → Polish noun. "
+    "Write natural, everyday Polish a learner understands, not linguistic jargon: "
+    "'Question marking particle' → 'pytanie (jak „czy”)', 'Isn't it?' → 'prawda?'. "
+    "Separate senses with commas, all in lowercase (except names). "
     "Use natural Polish with diacritics (ą ę ł ó ś ć ń ż ź). "
     "One concise phrase; no English in output."
 )
@@ -137,6 +140,70 @@ _LATIN_WORD_RE = re.compile(r"[A-Za-z']{3,}")
 
 # Słowa takie same po polsku i angielsku - nie są "resztkami" angielskiego.
 _SAME_IN_POLISH = {"problem", "model", "trend", "test", "ichidan", "godan", "kanji", "kana"}
+
+
+# Porządki w krótkich znaczeniach z DeepL ("Prawda?, Prawdopodobnie, Czyż nie?"):
+# zamiany słów (archaizm "czyż nie?", raz "cząstka", raz "partykuła") i małe litery.
+_PARTICLE_FORMS = {"cząstka": "partykuła", "cząstki": "partykuły", "cząstkę": "partykułę",
+                   "cząstką": "partykułą", "cząstek": "partykuł", "cząstkach": "partykułach",
+                   "cząstkami": "partykułami", "cząstkom": "partykułom", "cząstce": "partykule"}
+_MEANING_WORDS = (
+    (re.compile(r"\bczyż nie\?", re.I), "prawda?"),
+    (re.compile(r"\b(" + "|".join(_PARTICLE_FORMS) + r")\b", re.I),
+     lambda m: _PARTICLE_FORMS[m.group(1).lower()]),
+)
+_KEEP_CAPITAL = ("Japon", "Polsk", "Polak", "Bunpro", "JLPT")
+# jednoliterowe słowa ("I, następnie", "I... (spójnik)") - też małą literą
+_SHORT_WORD_RE = re.compile(r"^[IZWAOU](?![A-Za-ząćęłńóśźżĄĆĘŁŃÓŚŹŻ])")
+_OPENING_CAPITAL_RE = re.compile(r"\(([A-ZĄĆĘŁŃÓŚŹŻ])(?=[a-ząćęłńóśźż])")  # "(Łączenie" -> "(łączenie"
+
+
+def _lower_first(text: str) -> str:
+    """"Być" -> "być", "I" -> "i"; "JLPT", "N5" i nazwy własne bez zmian."""
+    if _SHORT_WORD_RE.match(text):
+        return text[0].lower() + text[1:]
+    if len(text) > 1 and text[0].isupper() and text[1].islower() and not text.startswith(_KEEP_CAPITAL):
+        return text[0].lower() + text[1:]
+    return text
+
+
+def _split_senses(text: str) -> list[str]:
+    """Znaczenia rozdzielone przecinkami poza nawiasami ("tam (daleko, tam), to miejsce")."""
+    parts, depth, current = [], 0, ""
+    for ch in text:
+        depth += ch in "(（「„"
+        depth -= ch in ")）」”"
+        if ch == "," and depth <= 0:
+            parts.append(current)
+            current = ""
+        else:
+            current += ch
+    parts.append(current)
+    return [p.strip() for p in parts if p.strip()]
+
+
+def tidy_meaning(text: str) -> str:
+    """Krótkie znaczenie punktu jak w podręczniku: "Prawda?, Prawdopodobnie, Czyż nie?" ->
+    "prawda?, prawdopodobnie"; "Nie jest, Nie jest" -> "nie jest"; "Cząstka" -> "partykuła".
+
+    Powtórzone znaczenie zostaje raz - w wersji z dopiskiem w nawiasie, jeśli taki był.
+    """
+    text = re.sub(r"\s+", " ", text or "").strip().rstrip(".")
+    for pattern, repl in _MEANING_WORDS:
+        text = pattern.sub(repl, text)
+    senses: list[str] = []
+    cores: list[str] = []
+    for sense in _split_senses(text):
+        sense = _OPENING_CAPITAL_RE.sub(lambda m: "(" + m.group(1).lower(), _lower_first(sense))
+        core = re.sub(r"\s*\(.*\)$", "", sense).lower()
+        if core in cores:
+            i = cores.index(core)
+            if "(" in sense and "(" not in senses[i]:
+                senses[i] = sense
+            continue
+        senses.append(sense)
+        cores.append(core)
+    return ", ".join(senses)
 
 
 def english_leftovers(source_en: str, translated: str) -> list[str]:
@@ -404,7 +471,7 @@ class BunproImporter:
                 ).strip()
                 if english_leftovers(p.english_meaning, polish):
                     leftovers.append(p)
-            p.polish_meaning = polish
+            p.polish_meaning = tidy_meaning(polish)
         if leftovers:
             log.warning(
                 "DeepL zostawił angielski w %d znaczeniach - popraw je ręcznie w data/grammar/imported: %s",
