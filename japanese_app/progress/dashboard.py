@@ -1,8 +1,9 @@
 """Dane do panelu postępu w przeglądarce - tylko z progress.db i bazy powtórek, bez API.
 
 Wykresy dzienne biorą ostatni snapshot z każdego dnia (czas lokalny); dzień bez pomiaru
-zostaje na osi jako pusta kolumna. Recenzje dnia to przyrost licznika `reviews_total`
-względem poprzedniego dnia z pomiarem - po przerwie trafia na dzień po niej (z adnotacją).
+zostaje na osi jako pusta kolumna. Recenzje dnia bierzemy z raw["reviews_by_day"] pomiaru
+(ile elementów było tego dnia ostatnio powtarzanych - patrz _reviews_chart); starsze
+pomiary bez tych danych - przyrost licznika `reviews_total` względem poprzedniego dnia.
 """
 from __future__ import annotations
 
@@ -68,7 +69,7 @@ def build_dashboard(
         velocity=velocity(history, window_days=7),
         accuracy=_accuracy(latest),
         srs_chart=_srs_chart(daily, days),
-        reviews_chart=_reviews_chart(daily, days),
+        reviews_chart=_reviews_chart(daily, days, history, today),
         levels_chart=_levels_chart(levels, latest["level"], now),
     )
     return out
@@ -148,22 +149,37 @@ def _srs_chart(daily: dict[date, dict], days: list[date]) -> dict:
     }
 
 
-def _reviews_chart(daily: dict[date, dict], days: list[date]) -> dict:
-    """Przyrost recenzji dzień do dnia; None = brak pomiaru (albo pomiaru dnia wcześniej)."""
+def _reviews_chart(daily: dict[date, dict], days: list[date], history: list[dict], today: date) -> dict:
+    """Recenzje dzień po dniu; None = brak danych.
+
+    Źródło dnia D: pierwszy pomiar po końcu D (dla dziś - ostatni dzisiejszy) z liczbą
+    elementów, które ostatnią recenzję miały w D. Pomiar z D+1 jest dokładny (gubi tylko
+    elementy powtórzone jeszcze raz przed nim); zrobiony dopiero po przerwie - to dolna
+    granica, więc wolimy wtedy przyrost licznika między pomiarami z sąsiednich dni.
+    """
+    by_day = _reviews_by_day(history)
     all_days = list(daily)
     values: list[int | None] = []
     notes: list[str] = []
     for d in days:
-        i = all_days.index(d) if d in daily else -1
-        prev = all_days[i - 1] if i > 0 else None
-        before = daily[prev].get("reviews_total") if prev else None
-        after = daily[d].get("reviews_total") if d in daily else None
-        if before is None or after is None:
-            values.append(None)
-            notes.append("brak pomiaru")
-            continue
-        values.append(max(0, after - before))
-        notes.append("" if (d - prev).days == 1 else f"łącznie od {_short(prev + timedelta(days=1))}")
+        later = next((b for b in by_day if b[0] > d and b[1] <= d), None)
+        same_day = next((b for b in reversed(by_day) if b[0] == d and b[1] <= d), None)
+        delta, delta_note = _reviews_delta(daily, all_days, d)
+        if d == today and same_day:
+            values.append(same_day[2].get(d.isoformat(), 0))
+            notes.append(f"do {same_day[3]}")
+        elif later and (later[0] - d).days == 1:
+            values.append(later[2].get(d.isoformat(), 0))
+            notes.append("")
+        elif delta is not None and not delta_note:
+            values.append(delta)
+            notes.append("")
+        elif later and later[2].get(d.isoformat()):  # 0 z odległego pomiaru nic nie mówi
+            values.append(later[2][d.isoformat()])
+            notes.append(f"co najmniej (następny pomiar dopiero {_short(later[0])})")
+        else:
+            values.append(delta)
+            notes.append(delta_note)
     while values and values[0] is None:  # oś zaczyna się od pierwszego dnia z wartością
         values.pop(0)
         notes.pop(0)
@@ -175,6 +191,28 @@ def _reviews_chart(daily: dict[date, dict], days: list[date]) -> dict:
         "notes": notes,
         "color": REVIEWS_COLOR,
     }
+
+
+def _reviews_by_day(history: list[dict]) -> list[tuple[date, date, dict, str]]:
+    """Pomiary z recenzjami dzień po dniu: (dzień pomiaru, od kiedy liczy, {dzień: ile}, godzina)."""
+    out = []
+    for snap in sorted(history, key=lambda s: s["taken_at"]):
+        stats = json.loads(snap.get("raw_json") or "{}").get("reviews_by_day")
+        if stats and stats.get("since"):
+            out.append((_local_date(snap["taken_at"]), date.fromisoformat(stats["since"]),
+                        stats.get("days") or {}, _local(snap["taken_at"]).strftime("%H:%M")))
+    return out
+
+
+def _reviews_delta(daily: dict[date, dict], all_days: list[date], d: date) -> tuple[int | None, str]:
+    """Przyrost licznika recenzji od poprzedniego dnia z pomiarem; adnotacja, gdy to nie wczoraj."""
+    i = all_days.index(d) if d in daily else -1
+    prev = all_days[i - 1] if i > 0 else None
+    before = daily[prev].get("reviews_total") if prev else None
+    after = daily[d].get("reviews_total") if d in daily else None
+    if before is None or after is None:
+        return None, "brak pomiaru"
+    return max(0, after - before), "" if (d - prev).days == 1 else f"łącznie od {_short(prev + timedelta(days=1))}"
 
 
 def _levels_chart(levels: list[dict], current: int, now: datetime) -> dict:

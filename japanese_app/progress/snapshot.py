@@ -1,11 +1,13 @@
 """Pobiera aktualny stan z WaniKani i tworzy snapshot do zapisu."""
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from ..translator import WaniKaniClient
+from .store import parse_iso
 
 
 # Stage 1-4 = Apprentice, 5-6 = Guru, 7 = Master, 8 = Enlightened, 9 = Burned.
@@ -14,6 +16,8 @@ GURU_STAGES = {5, 6}
 MASTER_STAGE = 7
 ENLIGHTENED_STAGE = 8
 BURNED_STAGE = 9
+# Tyle dni wstecz zapisujemy w pomiarze recenzje dzień po dniu (raw["reviews_by_day"]).
+REVIEW_DAYS_WINDOW = 14
 
 
 @dataclass
@@ -108,8 +112,17 @@ def take_snapshot(wk: WaniKaniClient) -> Snapshot:
         if not s.get("data", {}).get("hidden_at")
     }
 
+    # Statystyka elementu zmienia się przy każdej jego recenzji - data ostatniej zmiany mówi,
+    # którego dnia (czas lokalny) element był ostatnio powtarzany. Dzięki temu dni bez
+    # pomiaru (aplikacja wyłączona) też dostają swoje recenzje.
+    since = datetime.now().astimezone().date() - timedelta(days=REVIEW_DAYS_WINDOW - 1)
+    reviewed_on: Counter[str] = Counter()
     correct_m = total_m = correct_r = total_r = 0
     for stat in wk.iter_review_statistics():
+        if stat.get("data_updated_at"):
+            day = parse_iso(stat["data_updated_at"]).astimezone().date()
+            if day >= since:
+                reviewed_on[day.isoformat()] += 1
         d = stat.get("data", {})
         correct_m += d.get("meaning_correct", 0)
         total_m += d.get("meaning_correct", 0) + d.get("meaning_incorrect", 0)
@@ -146,5 +159,6 @@ def take_snapshot(wk: WaniKaniClient) -> Snapshot:
                 "username": user.get("username"),
                 "started_at": user.get("started_at"),
             },
+            "reviews_by_day": {"since": since.isoformat(), "days": dict(reviewed_on)},
         },
     )

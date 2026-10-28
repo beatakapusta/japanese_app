@@ -1,6 +1,7 @@
 """Liczy ETA poziomu, prędkość nauki i metryki postępu."""
 from __future__ import annotations
 
+import json
 import math
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
@@ -263,13 +264,17 @@ def _calc_streak(snaps: list[dict]) -> int:
     """Liczba kolejnych dni z co najmniej jedna zrobiona recenzja.
 
     Dzień jest aktywny, gdy reviews_total wzrósł między snapshotami (przypisujemy
-    to do dnia późniejszego snapshotu, w czasie lokalnym). Brak recenzji dzisiaj
-    jeszcze nie przerywa serii - liczymy wtedy od wczoraj.
+    to do dnia późniejszego snapshotu, w czasie lokalnym) albo gdy pomiar zapisał recenzje
+    tego dnia (raw["reviews_by_day"] - działa też dla dni bez pomiaru). Brak recenzji
+    dzisiaj jeszcze nie przerywa serii - liczymy wtedy od wczoraj.
     """
     active: set[date] = set()
     for prev, curr in zip(snaps, snaps[1:]):
         if (curr.get("reviews_total") or 0) > (prev.get("reviews_total") or 0):
             active.add(_local_date(curr["taken_at"]))
+    for snap in snaps:
+        by_day = (json.loads(snap.get("raw_json") or "{}").get("reviews_by_day") or {}).get("days") or {}
+        active.update(date.fromisoformat(day) for day, count in by_day.items() if count)
 
     day = datetime.now().astimezone().date()
     if day not in active:

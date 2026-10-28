@@ -1,0 +1,59 @@
+{# Legenda zapisu konstrukcji (jak "Structure Legend" w Bunpro). Zapisy po angielsku przechodzą
+   przez structure_html, więc wyglądają dokładnie tak, jak w konstrukcjach punktów. #}
+<dialog id="structure-legend" class="legend-drawer" aria-labelledby="structure-legend-title">
+ <div class="min-h-full">{# klik poza tym blokiem = w tło, zamyka panel #}
+  <div class="sticky top-0 flex items-center gap-3 border-b border-slate-200 bg-slate-50 px-6 py-4">
+    <button type="button" data-close-legend class="w-8 h-8 inline-flex items-center justify-center rounded-full text-sky-700 hover:bg-slate-200"
+            aria-label="Zamknij legendę">
+      <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+    <h2 id="structure-legend-title" class="text-2xl font-bold text-slate-800">Legenda konstrukcji</h2>
+  </div>
+
+  <div class="px-6 py-5 space-y-6 text-slate-800">
+    {% set legend_rows = [
+      ('Verb', 'dowolna forma prosta, czyli bez -masu: 食べる, 食べた, 食べない', '普通形'),
+      ('Verb［る］', 'forma słownikowa (czas teraźniejszo-przyszły): 食べる, 飲む', '辞書形'),
+      ('Verb［stem］', 'rdzeń, czyli forma -masu bez ます: 食べ, 飲み', '連用形'),
+      ('Verb［た］', 'forma -ta, czyli czas przeszły: 食べた, 飲んだ', 'た形・過去形'),
+      ('Verb［ない］', 'forma -nai, czyli przeczenie w czasie teraźniejszym: 食べない, 飲まない', 'ない形・否定形'),
+      ('Verb［<del>ない</del>］', 'forma -nai bez ない: 食べ, 飲ま', '未然形'),
+      ('Verb［なかった］', 'przeczenie w czasie przeszłym: 食べなかった', ''),
+      ('Verb［て］', 'forma -te: 食べて, 飲んで', 'て形'),
+      ('Verb［ている］', 'forma -te iru, czyli czynność w toku albo trwały stan: 食べている', 'ている形'),
+      ('Verb［よう］, Verb［おう］', 'forma wolicjonalna (zamiar, propozycja „zróbmy”): 食べよう, 飲もう', '意向形'),
+      ('Verb［ば］', 'forma warunkowa -ba („jeśli”): 食べれば, 飲めば', '仮定形'),
+      ('Verb［たら］', 'forma warunkowa -tara („jeśli”, „kiedy już”): 食べたら', 'たら形'),
+      ('Verb［できる］', 'forma potencjalna („móc”, „umieć”): 食べられる, 飲める', '可能形'),
+      ('Verb［られる］', 'strona bierna: 食べられる, 飲まれる', '受身形'),
+      ('Verb［causative］', 'forma kauzatywna („kazać”, „pozwolić”): 食べさせる, 飲ませる', '使役形'),
+      ('Verb［ても］, Verb［なくて］…', 'czasownik odmieniony tak, żeby kończył się podaną końcówką: 食べても, 食べなくて', ''),
+      ('［る<sup>1</sup>］Verb', 'czasownik ichidan (grupa 2): 見る, 食べる', '一段動詞'),
+      ('［る<sup>5</sup>］Verb, ［う］Verb, ［く］Verb…', 'czasownik godan (grupa 1) zakończony na podaną sylabę: 座る, 歌う, 歩く', '五段動詞'),
+      ('［する］Verb', 'czasownik z する: 勉強する, 散歩する', 'する動詞'),
+      ('［い］Adjective', 'przymiotnik -i: 高い', 'い形容詞'),
+      ('［い］Adjective［<del>い</del>］', 'przymiotnik -i bez końcowego い: 高', ''),
+      ('［い］Adjective［く］', 'przymiotnik -i w formie przysłówkowej: 高く', '連用形'),
+      ('［い］Adjective［て］, ［い］Adjective［ない］…', 'przymiotnik -i odmieniony tak, żeby kończył się podaną końcówką: 高くて, 高くない', ''),
+      ('［な］Adjective', 'przymiotnik -na bez な: 静か, 便利', 'な形容詞'),
+      ('Noun', 'rzeczownik: 本, 学校', '名詞'),
+      ('Phrase', 'zdanie lub jego fragment, zwykle w formie prostej', '文'),
+      ('Phrase［ない］', 'zdanie zakończone przeczeniem', ''),
+      ('Number, Counter', 'liczba i klasyfikator: 三本, 二枚', '数詞・助数詞'),
+    ] %}
+    <section>
+      <div class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-6 text-sm text-slate-500 mb-1">
+        <span>Jeśli widzisz:</span><span>To znaczy:</span>
+      </div>
+      <dl class="divide-y divide-slate-100">
+        {% for notation, meaning, term in legend_rows %}
+          <div class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-6 py-1.5">
+            <dt class="structure font-jp font-semibold">{{ notation|structure_html }}</dt>
+            <dd>{{ meaning }}{% if term %} <span class="font-jp text-slate-500">・{{ term }}</span>{% endif %}</dd>
+          </div>
+        {% endfor %}
+      </dl>
+    </section>
+  </div>
+ </div>
+</dialog>

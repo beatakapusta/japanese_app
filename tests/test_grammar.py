@@ -173,3 +173,134 @@ def test_imported_twin_brings_real_bunpro_link(data_dir):
     (data_dir / "grammar" / "n5.json").write_text(json.dumps(own, ensure_ascii=False), encoding="utf-8")
     point = GrammarService(data_dir / "grammar").get("N5", "n5-001")
     assert point.bunpro_url == "https://bunpro.jp/grammar_points/%E3%81%AF"
+
+
+# --- dane z Bunpro obok struktury: szczegóły, uwaga, podobne punkty, materiały, nagrania ---
+
+BUNPRO_KA = {
+    "reviewable": {
+        "slug": "か-or", "part_of_speech_translation": "Particle", "word_type_translation": "Adverbial Particle",
+        "register_translation": "Standard", "caution": "<p>Not after <strong>だ</strong>.</p>",
+        "casual_structure": "Noun (A) + <strong>か</strong> + Noun (B)",
+    },
+    "included": {
+        "relatedContents": [{
+            "relationship_type": "synonym", "body": "Both present alternatives.",
+            "first_relatable": {"slug": "か-or", "type_snake": "grammar_point", "level": "JLPT5"},
+            "second_relatable": {"slug": "それとも", "title": "それとも", "meaning": "Or", "level": "JLPT2",
+                                 "type_snake": "grammar_point"},
+        }],
+        "supplementalLinks": [{"site": "Wasabi", "description": "Parallel Markers", "link": "https://wasabi-jpn.com/x"},
+                              {"site": "Zła", "description": "bez https", "link": "javascript:alert(1)"}],
+        "offlineResources": [{"source": "Tobira", "location": "Page 45"}],
+        "studyQuestions": [{"content": "パンかごはん____。", "answer": "です", "translation": "Bread or rice.",
+                            "female_audio_url": "https://cdn.example/ka.mp3", "sentenceable_type": "GrammarPoint"}],
+    },
+}
+
+
+def test_bunpro_extras_are_parsed():
+    from japanese_app.grammar_importer import _parse_extras
+
+    extras = _parse_extras(BUNPRO_KA)
+    assert extras["details"] == {"part_of_speech": "Particle", "word_type": "Adverbial Particle", "register": "Standard"}
+    assert extras["caution_en"] == "Not after だ."
+    assert extras["related"] == [{"slug": "それとも", "title": "それとも", "meaning_en": "Or", "level": "N2",
+                                  "relation": "synonym", "note_en": "Both present alternatives."}]
+    assert extras["links"] == [{"site": "Wasabi", "description": "Parallel Markers", "url": "https://wasabi-jpn.com/x"}]
+    assert extras["books"] == [{"source": "Tobira", "location": "Page 45"}]
+    assert _parse_detail(BUNPRO_KA)[2][0]["audio"] == "https://cdn.example/ka.mp3"
+
+
+def test_enrich_keeps_translations_and_adds_extras(monkeypatch):
+    from japanese_app.grammar_importer import BunproImporter
+
+    entry = {"id": "か-or", "meaning": "lub, albo", "explanation": "Moje wyjaśnienie.",
+             "bunpro_url": "https://bunpro.jp/grammar_points/x", "examples": [{"jp": "パンかごはんです。", "pl": "Chleb lub ryż."}]}
+    importer = BunproImporter(deepl=None)
+    monkeypatch.setattr(importer, "_get_props", lambda url: BUNPRO_KA)
+    assert importer.enrich_entry(entry)
+    assert entry["meaning"] == "lub, albo" and entry["explanation"] == "Moje wyjaśnienie."  # bez zmian
+    assert entry["details"]["register"] == "Standard" and entry["related"][0]["slug"] == "それとも"
+    assert entry["examples"][0] == {"jp": "パンかごはんです。", "pl": "Chleb lub ryż.", "audio": "https://cdn.example/ka.mp3"}
+
+
+def test_grammar_page_shows_details_related_materials_and_audio(app, client, data_dir):
+    from fakes import FakeDeepL
+    from japanese_app.grammar_importer import BunproImporter
+
+    point = bunpro_point("か-or", japanese="か", examples=[{"jp": "パンかごはんです。", "en": "Bread or rice."}])
+    other = bunpro_point("それとも", japanese="それとも")
+    merge_into_grammar_files([point, other], data_dir / "grammar")
+    path = data_dir / "grammar" / "imported" / "n5.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    importer = BunproImporter(deepl=None)
+    importer._get_props = lambda url: BUNPRO_KA
+    for entry in data["points"]:
+        if entry["id"] == "か-or":
+            importer.enrich_entry(entry)
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    app.config["GRAMMAR"].reload()
+    app.config["DEEPL"] = FakeDeepL()
+
+    # か z Bunpro łączy się z własnym punktem か (n5-007) - dane z Bunpro przechodzą na niego
+    page = client.get("/jlpt/N5/grammar/n5-007?pelne=1").get_data(as_text=True)
+    assert "Szczegóły" in page and "partykuła przysłówkowa" in page and "neutralny" in page
+    assert "Uwaga" in page and "PL:Not after" in page
+    assert "Podobne punkty" in page and 'href="/jlpt/N5/grammar/%E3%81%9D%E3%82%8C%E3%81%A8%E3%82%82"' in page
+    assert "PL:Both present alternatives." in page and "podobne</span>" in page
+    assert "https://wasabi-jpn.com/x" in page and "javascript:" not in page and "Tobira" in page and "s. 45" in page
+    assert 'data-audio="https://cdn.example/ka.mp3"' in page
+
+
+# --- kolory w strukturze i legenda ---
+
+def test_structure_keeps_bunpro_colors():
+    from japanese_app.grammar_importer import _parse_structure
+
+    props = {"reviewable": {
+        "casual_structure": "<span class='gp-popout'>［い］Adjective［<del>い</del>］</span>+ <span class='chui'>けれ</span>"
+                            "<strong>ば</strong><br><br><br>［る<sup>5</sup>］Verb ￫ 座（すわ）<del>る</del> + &lt;x&gt;",
+        "polite_structure": "Noun + <strong>です</strong>",
+    }}
+    plain, markup = _parse_structure(props)
+    assert plain == "Potocznie:\n［い］Przymiotnik［い］+ ければ\n\n［る5］Czasownik ￫ 座（すわ）る + <x>\n\nGrzecznie:\nRzeczownik + です"
+    assert markup == ("Potocznie:\n［い］Przymiotnik［<del>い</del>］+ <em>けれ</em><b>ば</b>\n\n"
+                      "［る<sup>5</sup>］Czasownik ￫ 座（すわ）<del>る</del> + &lt;x&gt;\n\nGrzecznie:\nRzeczownik + <b>です</b>")
+    assert _parse_structure({"reviewable": {"casual_structure": "Noun + だ"}}) == ("Rzeczownik + だ", "")
+
+
+def test_structure_html_filter_escapes_and_highlights():
+    from japanese_app.web.explanation import structure_html
+
+    html = str(structure_html("見（み）<del>る</del> + <em>れ</em><b>ば</b>\n<script>x</script> Verb［stem］"))
+    assert html == ("<ruby>見<rt>み</rt></ruby><del>る</del> + <em>れ</em><b>ば</b>\n"
+                    "&lt;script&gt;x&lt;/script&gt; Czasownik［rdzeń］")
+    # bez kolorów w danych - wyróżniony sam wzorzec, nie każde jego wystąpienie
+    assert str(structure_html("Noun (A) + の + Noun (B)", "の")) == "Rzeczownik (A) + <b>の</b> + Rzeczownik (B)"
+
+
+def test_enrich_adds_colors_but_keeps_translated_lines(monkeypatch):
+    from japanese_app.grammar_importer import ENRICH_VERSION, BunproImporter, enrich_grammar_files
+
+    props = {"reviewable": {"casual_structure": "Noun + <strong>か</strong><br><br>(*) Only <strong>in</strong> speech"}}
+    entry = {"id": "x", "bunpro_url": "https://bunpro.jp/grammar_points/x", "enriched": True,
+             "structure": "Rzeczownik + か\n\n(*) Tylko w mowie"}
+    importer = BunproImporter(deepl=None)
+    monkeypatch.setattr(importer, "_get_props", lambda url: props)
+    assert importer.enrich_entry(entry)
+    assert entry["structure"] == "Rzeczownik + か\n\n(*) Tylko w mowie"  # bez zmian
+    assert entry["structure_html"] == "Rzeczownik + <b>か</b>\n\n(*) Tylko w mowie"
+    assert ENRICH_VERSION > 1  # stare "enriched": true przechodzą uzupełnianie jeszcze raz
+
+
+def test_grammar_page_has_colored_structure_and_legend(app, client, data_dir):
+    point = bunpro_point("ば-cond", japanese="ば")
+    point.structure = "Czasownik［ば］"
+    point.structure_html = "Czasownik［<b>ば</b>］"
+    merge_into_grammar_files([point], data_dir / "grammar")
+    app.config["GRAMMAR"].reload()
+    page = client.get("/jlpt/N5/grammar/ば-cond").get_data(as_text=True)
+    assert "Czasownik［<b>ば</b>］" in page
+    assert 'id="structure-legend"' in page and "data-open-legend" in page
+    assert "Legenda konstrukcji" in page and "未然形" in page and "Czasownik［<del>ない</del>］" in page

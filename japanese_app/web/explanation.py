@@ -12,11 +12,13 @@ Wyłapujemy w nich strukturę, której nie widać w jednym bloku tekstu:
 """
 from __future__ import annotations
 
+import html
 import re
 
 from markupsafe import Markup, escape
 
 from ..furigana import is_kanji
+from ..grammar import STRUCTURE_TAG_RE, polish_structure
 
 _KANA = "぀-ヿ"
 _KANJI = "㐀-鿿一-鿿々"
@@ -179,3 +181,28 @@ def explanation_html(text: str) -> Markup:
             out.append(_paragraph(par, facts_allowed=single))
         i += 1
     return Markup('<div class="expl">{}</div>').format(Markup("").join(out))
+
+
+_STRUCTURE_PARTS_RE = re.compile(f"({STRUCTURE_TAG_RE.pattern})")
+_PATTERN_NOISE_RE = re.compile(r"[~〜～\s]")
+
+
+def structure_html(text: str, pattern: str = "") -> Markup:
+    """Struktura punktu (filtr "structure_html"): kolory Bunpro (<b>, <em>, <del>, <sup>)
+    przechodzą, reszta jest escapowana, 方（かた） staje się furiganą. Struktura bez kolorów
+    (własne punkty) - wyróżniamy sam wzorzec między plusami: "Rzeczownik + は"."""
+    parts = _STRUCTURE_PARTS_RE.split(polish_structure(text or ""))
+    pattern = _PATTERN_NOISE_RE.sub("", pattern or "")
+    out: list[str] = []
+    for i, part in enumerate(parts):
+        if i % 2:  # znacznik z listy dozwolonych
+            out.append(part)
+            continue
+        safe = str(escape(html.unescape(part)))
+        if len(parts) == 1 and pattern:
+            safe = re.sub(
+                rf"(^|[+＋]\s*)({re.escape(str(escape(pattern)))})(?=\s*(?:[+＋,、。(（]|$))",
+                r"\1<b>\2</b>", safe, flags=re.M,
+            )
+        out.append(_FURIGANA_RE.sub(r"<ruby>\g<furi><rt>\g<kana></rt></ruby>", safe))
+    return Markup("".join(out))

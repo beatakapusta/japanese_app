@@ -281,13 +281,24 @@ Bunpro jest aplikacja Next.js - kazda strona ma swoje dane w JSON-ie
 `<script id="__NEXT_DATA__">`. Importer czyta ten JSON:
 
 - lista `https://bunpro.jp/grammar_points` - tytul, poziom JLPT, znaczenie, lekcja,
-- (opcja `--details`) strona punktu - struktura (etykiety po polsku), objasnienie
-  i do 8 zdan przykladowych (furigana rozbita na `jp` + `kana`).
+- (opcja `--details`) strona punktu - struktura (etykiety po polsku, kolory jak w Bunpro:
+  niebieski glowny punkt, pomaranczowe zasady tworzenia, przekreslone koncowki -
+  pole `structure_html`; ikonka "i" przy "Konstrukcja" otwiera legende zapisu), objasnienie,
+  do 8 zdan przykladowych (furigana rozbita na `jp` + `kana`, z nagraniem), a takze
+  szczegoly (czesc mowy, rodzaj, rejestr), uwaga, podobne punkty z opisem roznicy,
+  linki do artykulow i strony w podrecznikach (na stronie punktu w aplikacji:
+  "Szczegoly", "Uwaga", "Podobne punkty", "Wiecej materialow").
 
 ```powershell
 python import_grammar.py --levels N5 --limit 5 --no-translate --dry-run   # test
 python import_grammar.py --details                                        # wszystko
+python import_grammar.py --uzupelnij       # dociaga nowe dane do juz zaimportowanych
 ```
+
+`--uzupelnij` nie zmienia znaczen, objasnien ani tlumaczen (takze poprawionych
+recznie) - tylko dopisuje brakujace dane. Przerwany mozna uruchomic ponownie:
+pomija punkty, ktore juz uzupelnil w biezacej wersji (`ENRICH_VERSION` - gdy
+dochodzi nowy rodzaj danych, np. kolory struktur, wszystkie punkty przechodza raz jeszcze).
 
 - **Osobny folder:** zaimportowane punkty trafiaja do `data/grammar/imported/`,
   ktory jest w `.gitignore` - tresci Bunpro sa tylko do uzytku wlasnego i nie

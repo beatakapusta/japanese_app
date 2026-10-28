@@ -196,3 +196,36 @@ def test_progress_status_api(client):
 
 def test_nav_links_to_progress(client):
     assert 'href="/postep"' in client.get("/").get_data(as_text=True)
+
+
+def test_reviews_per_day_from_snapshot_fill_days_without_measurement(tmp_path):
+    """Aplikacja wyłączona wczoraj i przedwczoraj - dzisiejszy pomiar zna recenzje dzień po dniu."""
+    today = datetime.now().astimezone().date()
+    day = lambda n: (today - timedelta(days=n)).isoformat()
+    store = ProgressStore(tmp_path / "p.db")
+    store.insert_snapshot(snap(local_noon(5), 100))
+    store.insert_snapshot(snap(local_noon(3), 160))
+    store.insert_snapshot(snap(local_noon(0), 300, raw={"reviews_by_day": {
+        "since": day(13), "days": {day(3): 20, day(2): 40, day(1): 35, day(0): 25}}}))
+    d = build_dashboard(store, GrammarSrs(tmp_path / "s.db"), range_days=7, now=NOW)
+    chart = d["reviews_chart"]
+    # 5 i 4 dni temu bez danych (poza osią); 3 i 2 dni temu - dolna granica z dzisiejszego pomiaru
+    # (zamiast "łącznie od"), wczoraj dokładnie (pomiar następnego dnia), dziś - do godziny pomiaru
+    assert chart["values"] == [20, 40, 35, 25]
+    assert chart["notes"][0].startswith("co najmniej") and chart["notes"][1].startswith("co najmniej")
+    assert chart["notes"][2] == "" and chart["notes"][3].startswith("do ")
+    assert d["velocity"].streak_days == 4
+
+
+def test_snapshot_records_reviews_by_day(tmp_path):
+    from japanese_app.progress.snapshot import take_snapshot
+
+    wk = level_10_account()
+    now = datetime.now(timezone.utc)
+    wk.review_stats = [
+        {"meaning_correct": 3, "data_updated_at": now.isoformat()},
+        {"meaning_correct": 1, "data_updated_at": now.isoformat()},
+        {"meaning_correct": 5, "data_updated_at": (now - timedelta(days=40)).isoformat()},
+    ]
+    stats = take_snapshot(wk).raw["reviews_by_day"]
+    assert stats["days"] == {datetime.now().astimezone().date().isoformat(): 2}

@@ -29,10 +29,12 @@ forma) i "near_misses" (prawie dobre odpowiedzi -> podpowiedź po angielsku).
 from __future__ import annotations
 
 import json
+import html
 import re
 import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import unquote
 
 from .config import JLPT_LEVELS
 from .furigana import has_japanese
@@ -134,6 +136,50 @@ _STRUCTURE_PHRASES_RE = re.compile(
 )
 
 
+# Szczegóły punktu z Bunpro (część mowy, rodzaj, rejestr) - stały, krótki zbiór nazw.
+DETAIL_TERMS_PL = {
+    # część mowy
+    "particle": "partykuła", "expression": "wyrażenie", "verb": "czasownik", "noun": "rzeczownik",
+    "adverb": "przysłówek", "conjunction": "spójnik", "adjective": "przymiotnik", "pronoun": "zaimek",
+    "auxiliary verb": "czasownik posiłkowy", "suffix": "przyrostek", "prefix": "przedrostek",
+    "copula": "łącznik („jest”)", "interjection": "wykrzyknik", "phrase": "zwrot", "counter": "klasyfikator",
+    "adnominal": "przydawka", "pre-noun adjectival": "przydawka", "conjunctive": "łącznik",
+    # rodzaj
+    "adverbial particle": "partykuła przysłówkowa", "case marking particle": "partykuła przypadka",
+    "conjunctive particle": "partykuła łącząca", "sentence ending particle": "partykuła na końcu zdania",
+    "binding particle": "partykuła wiążąca", "parallel marker": "wyliczanie",
+    "auxiliary adjective": "przymiotnik posiłkowy", "い-adjective": "przymiotnik -i", "な-adjective": "przymiotnik -na",
+    "dependent noun": "rzeczownik zależny", "noun suffix": "przyrostek rzeczownika", "verb suffix": "przyrostek czasownika",
+    "set phrase": "stały zwrot", "demonstrative": "zaimek wskazujący",
+    "adjective + conjunctions": "przymiotnik + spójnik", "fixed adjective": "przydawka (stały przymiotnik)",
+    "adjectival noun": "rzeczownik przymiotnikowy (-na)", "adverb phrase": "wyrażenie przysłówkowe",
+    "dependent word": "słowo niesamodzielne", "independent word": "słowo samodzielne",
+    "dictionary form": "forma słownikowa", "informal speech": "mowa potoczna",
+    "linking particle": "partykuła łącząca", "ordinary": "zwykły",
+    "particle / auxiliary verb": "partykuła / czasownik posiłkowy",
+    # rejestr
+    "standard": "neutralny", "formal": "formalny", "casual": "potoczny", "polite": "uprzejmy",
+    "honorific": "honoryfikatywny (z szacunkiem o kimś)", "humble": "skromny (uprzejmie o sobie)",
+    "written language": "język pisany", "literary": "książkowy", "spoken language": "mowa potoczna",
+    "colloquial": "potoczny", "slang": "slang", "archaic": "archaiczny", "rude": "niegrzeczny",
+    "dialect": "dialekt", "masculine": "męski", "feminine": "kobiecy",
+}
+
+
+def polish_detail(value: str) -> str:
+    """"Adverbial Particle" -> "partykuła przysłówkowa"; nieznane - w oryginale."""
+    return DETAIL_TERMS_PL.get(value.strip().lower(), value)
+
+
+# Znaczniki w structure_html (grammar_importer._parse_structure): <b> główny punkt,
+# <em> zasady tworzenia, <del> końcówka do odcięcia, <sup> (る¹/る⁵). Tekst między nimi - escapowany.
+STRUCTURE_TAG_RE = re.compile(r"</?(?:b|em|del|sup)>")
+
+
+def strip_structure_markup(markup: str) -> str:
+    return html.unescape(STRUCTURE_TAG_RE.sub("", markup))
+
+
 def polish_structure(text: str) -> str:
     """Struktura punktu po polsku: najpierw stałe zwroty, potem nazwy części mowy."""
     text = _STRUCTURE_PHRASES_RE.sub(lambda m: STRUCTURE_PHRASES_PL[m.group(1)], text)
@@ -173,6 +219,7 @@ class GrammarExample:
     prompt_kana: str = ""
     tense: str = ""
     near_misses: dict[str, str] = field(default_factory=dict)
+    audio: str = ""  # nagranie zdania z Bunpro (adres pliku)
 
     @property
     def translation(self) -> str:
@@ -193,6 +240,19 @@ class GrammarPoint:
     source: str = ""
     pattern: str = ""
     explanation_en: str = ""
+    structure_html: str = ""  # struktura z kolorami Bunpro (STRUCTURE_TAG_RE); pusta = bez kolorów
+    # z Bunpro (grammar_importer._parse_extras): część mowy / rodzaj / rejestr, uwaga,
+    # podobne punkty {slug, title, meaning_en, level, relation, note_en}, artykuły, podręczniki
+    details: dict[str, str] = field(default_factory=dict)
+    caution_en: str = ""
+    related: list[dict] = field(default_factory=list)
+    links: list[dict] = field(default_factory=list)
+    books: list[dict] = field(default_factory=list)
+
+    @property
+    def bunpro_slug(self) -> str:
+        """Nazwa punktu w adresie Bunpro (.../grammar_points/は -> "は")."""
+        return unquote(self.bunpro_url.rstrip("/").rsplit("/", 1)[-1]) if self.bunpro_url else ""
 
     @property
     def search_blob(self) -> str:
@@ -257,12 +317,30 @@ class GrammarService:
             if twin is not None:
                 known = {e.jp for e in twin.examples}
                 twin.examples.extend(e for e in p.examples if e.jp not in known)
+                audio = {e.jp: e.audio for e in p.examples if e.audio}
+                for e in twin.examples:
+                    e.audio = e.audio or audio.get(e.jp, "")
+                for name in ("details", "caution_en", "related", "links", "books"):
+                    if not getattr(twin, name):
+                        setattr(twin, name, getattr(p, name))
+                # kolory tylko do tej samej struktury - własna, inna struktura zostaje bez nich
+                if not twin.structure_html and twin.structure == p.structure:
+                    twin.structure_html = p.structure_html
                 # adres z importu to prawdziwa strona Bunpro (z ich listy) - ma pierwszeństwo
                 twin.bunpro_url = p.bunpro_url or twin.bunpro_url
             elif p.id not in own_ids:
                 points.append(p)
         self._cache[level] = points
         return points
+
+    def find_by_bunpro_slug(self, slug: str, level: str = "") -> GrammarPoint | None:
+        """Punkt o danym adresie Bunpro - do linków "podobne punkty" (najpierw na podanym poziomie)."""
+        levels = [level] + [l for l in JLPT_LEVELS if l != level] if level in JLPT_LEVELS else list(JLPT_LEVELS)
+        for lvl in levels:
+            for p in self._load_level(lvl):
+                if p.bunpro_slug == slug or p.id == slug:
+                    return p
+        return None
 
     def lesson_names(self) -> dict[str, str]:
         """Nazwy lekcji po polsku z data/grammar/imported/lekcje.json (pusty słownik bez pliku)."""
@@ -413,6 +491,7 @@ def _build_point(entry: dict, level: str) -> GrammarPoint:
                 prompt_kana=ex.get("prompt_kana", ""),
                 tense=ex.get("tense", ""),
                 near_misses=dict(ex.get("near_misses", {})),
+                audio=ex.get("audio", "") if str(ex.get("audio", "")).startswith("https://") else "",
             )
             for ex in entry.get("examples", [])
         ],
@@ -421,4 +500,10 @@ def _build_point(entry: dict, level: str) -> GrammarPoint:
         source=entry.get("source", ""),
         pattern=entry.get("pattern", ""),
         explanation_en=entry.get("explanation_en", ""),
+        structure_html=entry.get("structure_html", ""),
+        details=dict(entry.get("details", {})),
+        caution_en=entry.get("caution_en", ""),
+        related=list(entry.get("related", [])),
+        links=[l for l in entry.get("links", []) if str(l.get("url", "")).startswith("https://")],
+        books=list(entry.get("books", [])),
     )

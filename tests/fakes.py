@@ -76,8 +76,8 @@ class FakeWaniKani:
             yield {"data": data}
 
     def iter_review_statistics(self):
-        for stat in self.review_stats:
-            yield {"data": stat}
+        for stat in self.review_stats:  # "data_updated_at" w API jest obok "data"
+            yield {"data": stat, "data_updated_at": stat.get("data_updated_at")}
 
     def iter_study_materials(self, subject_ids=None):
         self.material_requests.append(subject_ids)

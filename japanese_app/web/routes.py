@@ -26,7 +26,13 @@ from ..official_jlpt import LEVELS as OFFICIAL_LEVELS
 from ..jlptsuccess import JlptSuccess, JlptSuccessUnavailable
 from ..furigana import has_japanese
 from ..grammar import TIER_EXACT, TIER_MEANING, TIER_PATTERN, GrammarService
-from ..grammar_importer import EXAMPLE_CONTEXT, GRAMMAR_GLOSSARY, SPEAKER_HINTS, translate_for_view
+from ..grammar_importer import (
+    EXAMPLE_CONTEXT,
+    GRAMMAR_GLOSSARY,
+    SPEAKER_HINTS,
+    translate_extras_for_view,
+    translate_for_view,
+)
 from ..grammar_runner import GrammarRunner
 from ..jisho import JishoClient, polish_jisho_search_entries, polish_kanjiapi_meanings
 from ..kanji import KanjiService
@@ -116,6 +122,21 @@ def _point_translations(point, cached_only: bool = False) -> tuple[str, list[str
         except Exception as exc:  # noqa: BLE001
             return explanation, translations, str(exc), False
     return explanation, translations, "", False
+
+
+def _point_extras(point, cached_only: bool = False) -> tuple[str, list[str], bool]:
+    """(uwaga PL, [opisy różnic z podobnymi punktami PL], czeka) - bez DeepL zostają angielskie."""
+    empty = ("", ["" for _ in point.related])
+    deepl = current_app.config.get("DEEPL")
+    if deepl is None or not (point.caution_en or point.related):
+        return (*empty, False)
+    try:
+        caution, notes = translate_extras_for_view(point, deepl, cached_only=cached_only)
+    except NotCached:
+        return (*empty, True)
+    except Exception:  # noqa: BLE001
+        return (*empty, False)
+    return caution, notes, False
 
 
 def _full_render() -> bool:
@@ -334,6 +355,12 @@ def register_routes(app: Flask) -> None:
         explanation, translations, translation_error, pending = _point_translations(
             point, cached_only=not _full_render()
         )
+        caution, notes, extras_pending = _point_extras(point, cached_only=not _full_render())
+        related = [
+            {"item": r, "point": _grammar().find_by_bunpro_slug(r["slug"], r.get("level", "")),
+             "note": note or r.get("note_en", "")}
+            for r, note in zip(point.related, notes)
+        ]
         wk = _wk()
         examples = [
             (
@@ -358,7 +385,9 @@ def register_routes(app: Flask) -> None:
             explanation=explanation or point.explanation_en,
             explanation_is_english=not explanation and bool(point.explanation_en),
             translation_error=translation_error,
-            pending=pending,
+            pending=pending or extras_pending,
+            caution=caution or point.caution_en,
+            related=related,
             examples=examples,
             kanji_summary=wk.summary_for_texts([ex.jp for ex in point.examples]),
         )

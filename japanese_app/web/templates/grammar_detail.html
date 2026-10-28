@@ -36,8 +36,24 @@
   <aside class="md:col-span-1 space-y-4">
     {% if point.structure %}
       <div class="bg-white rounded-xl shadow border border-slate-200 p-4">
-        <h3 class="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Konstrukcja</h3>
-        <div class="font-jp text-lg whitespace-pre-line">{{ point.structure|pl_structure }}</div>
+        <h3 class="flex items-center gap-1.5 text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">
+          Konstrukcja
+          <button type="button" data-open-legend class="w-4 h-4 inline-flex items-center justify-center rounded-full bg-slate-500 hover:bg-sky-600 text-white text-[10px] font-bold normal-case"
+                  aria-label="Legenda konstrukcji" title="Jak czytać konstrukcję">i</button>
+        </h3>
+        <div class="structure font-jp text-lg whitespace-pre-line">{{ (point.structure_html or point.structure)|structure_html(point.display_pattern) }}</div>
+      </div>
+    {% endif %}
+    {% if point.details %}
+      <div class="bg-white rounded-xl shadow border border-slate-200 p-4">
+        <h3 class="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Szczegóły</h3>
+        <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+          {% for key, label in [('part_of_speech', 'Część mowy'), ('word_type', 'Rodzaj'), ('register', 'Rejestr')] %}
+            {% if point.details.get(key) %}
+              <div><dt class="text-xs text-slate-500">{{ label }}</dt><dd class="text-slate-800">{{ point.details[key]|pl_detail }}</dd></div>
+            {% endif %}
+          {% endfor %}
+        </dl>
       </div>
     {% endif %}
     <div class="bg-white rounded-xl shadow border border-slate-200 p-4">
@@ -93,6 +109,12 @@
         Nie udało się przetłumaczyć tego punktu ({{ translation_error[:160] }}) - pokazuję wersję angielską.
       </div>
     {% endif %}
+    {% if caution %}
+      <div class="rounded-xl border border-amber-200 bg-amber-50 p-4">
+        <h2 class="text-sm font-semibold text-amber-800 mb-1">Uwaga</h2>
+        <div class="text-sm text-amber-900">{{ caution|explanation_html }}</div>
+      </div>
+    {% endif %}
     {% if explanation %}
       <div class="bg-white rounded-xl shadow border border-slate-200 p-6">
         <h2 class="text-lg font-semibold mb-3 text-slate-800">
@@ -127,6 +149,14 @@
               <div class="flex items-start gap-2 mb-1">
                 <span class="shrink-0 mt-1 text-[10px] font-bold uppercase tracking-wider text-sakura-600 bg-white border border-sakura-200 rounded px-1.5 py-0.5">JP</span>
                 <span class="font-jp text-xl text-slate-900 leading-loose">{{ wkui.sentence(ex.jp, segments) }}</span>
+                {% if ex.audio %}
+                  <button type="button" class="example-audio shrink-0 mt-1 ml-auto w-8 h-8 inline-flex items-center justify-center rounded-full text-slate-500 hover:text-sakura-600 hover:bg-sakura-50"
+                          data-audio="{{ ex.audio }}" aria-label="Odsłuchaj zdanie" title="Odsłuchaj zdanie">
+                    <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>
+                    </svg>
+                  </button>
+                {% endif %}
               </div>
 
               {# Czytania są pod kliknięciem w kanji; kana tylko gdy nie dało się ich dopasować. #}
@@ -148,16 +178,84 @@
         </ol>
       </div>
     {% endif %}
+
+    {% if related %}
+      {% set relation_names = {'synonym': 'podobne', 'related': 'powiązane', 'antonym': 'przeciwieństwo', 'misc': 'zobacz też'} %}
+      <div class="bg-white rounded-xl shadow border border-slate-200 p-6">
+        <h2 class="text-lg font-semibold text-slate-800 mb-3">Podobne punkty</h2>
+        <ul class="space-y-3">
+          {% for r in related %}
+            <li class="rounded-lg border border-slate-200 p-3">
+              <div class="flex flex-wrap items-baseline gap-2">
+                {% if r.point %}
+                  <a href="{{ url_for('grammar_detail', level=r.point.level, point_id=r.point.id) }}"
+                     class="font-jp text-lg font-semibold text-ink-900 hover:text-sakura-600">{{ r.point.label }}</a>
+                  <span class="text-sm text-slate-600">{{ r.point.short_meaning }}</span>
+                {% else %}
+                  <span class="font-jp text-lg font-semibold text-ink-900">{{ r.item.title }}</span>
+                {% endif %}
+                <span class="text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-600">{{ relation_names.get(r.item.relation, r.item.relation) }}</span>
+                {% if r.item.level %}<span class="text-xs bg-sakura-100 text-sakura-600 px-2 py-0.5 rounded">{{ r.item.level }}</span>{% endif %}
+              </div>
+              {% if r.note %}<div class="mt-1 text-sm">{{ r.note|explanation_html }}</div>{% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+      </div>
+    {% endif %}
+
+    {% if point.links or point.books %}
+      <div class="bg-white rounded-xl shadow border border-slate-200 p-6">
+        <h2 class="text-lg font-semibold text-slate-800 mb-3">Więcej materiałów</h2>
+        {% if point.links %}
+          <ul class="space-y-1 text-sm">
+            {% for l in point.links %}
+              <li>
+                <a href="{{ l.url }}" target="_blank" rel="noopener" class="text-sakura-600 hover:underline">{{ l.description or l.site }}</a>
+                {% if l.site %}<span class="text-xs text-slate-400">· {{ l.site }}</span>{% endif %}
+              </li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+        {% if point.books %}
+          <h3 class="mt-4 mb-1 text-xs font-semibold text-slate-500 uppercase tracking-wide">W podręcznikach</h3>
+          <ul class="space-y-0.5 text-sm text-slate-700">
+            {% for b in point.books %}
+              <li>{{ b.source }}{% if b.location %} <span class="text-slate-500">– {{ b.location|replace('Page ', 's. ')|replace('CH ', 'rozdz. ') }}</span>{% endif %}</li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+      </div>
+    {% endif %}
   </section>
 
 </div>
+{% include "_structure_legend.html" %}
 {% endblock %}
 
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/readings.js') }}"></script>
 <script>
+  // Nagranie zdania (Bunpro) - jedno naraz.
+  let exampleAudio = null;
+  document.addEventListener('click', (event) => {
+    const button = event.target.closest('.example-audio');
+    if (!button) return;
+    if (exampleAudio) exampleAudio.pause();
+    exampleAudio = new Audio(button.dataset.audio);
+    exampleAudio.play().catch(() => { button.title = 'Nie udało się odtworzyć nagrania'; });
+  });
+
+  // Legenda konstrukcji: <dialog> sam zamyka się Escape; zamykamy też krzyżykiem i kliknięciem obok.
+  const legend = document.getElementById('structure-legend');
+  document.querySelectorAll('[data-open-legend]').forEach((b) => b.addEventListener('click', () => legend.showModal()));
+  legend.addEventListener('click', (event) => {
+    if (event.target === legend || event.target.closest('[data-close-legend]')) legend.close();
+  });
+
   // Strzałki na klawiaturze: poprzedni / następny punkt (poza polami tekstówymi).
   document.addEventListener('keydown', (event) => {
+    if (legend.open) return;
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const tag = (event.target.tagName || '').toLowerCase();
     if (['input', 'textarea', 'select'].includes(tag) || event.target.isContentEditable) return;

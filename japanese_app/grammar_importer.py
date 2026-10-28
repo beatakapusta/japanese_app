@@ -24,14 +24,15 @@ import json
 import logging
 import re
 from dataclasses import dataclass, field
+from html.parser import HTMLParser
 from pathlib import Path
-from typing import Iterable
+from typing import Callable, Iterable
 from urllib.parse import quote
 
 import requests
 
 from .config import JLPT_LEVELS
-from .grammar import CLOZE_BLANK, IMPORTED_SUBDIR, GrammarPoint, polish_structure
+from .grammar import CLOZE_BLANK, IMPORTED_SUBDIR, GrammarPoint, polish_structure, strip_structure_markup
 from .throttle import Throttle
 from .translator.deepl_client import DeepLClient, Glossary
 
@@ -246,9 +247,11 @@ class BunproPoint:
     order: int = 0
     full_url: str = ""
     structure: str = ""
+    structure_html: str = ""  # ta sama struktura z kolorami Bunpro (_parse_structure)
     explanation_en: str = ""
     examples: list[dict] = field(default_factory=list)  # {"jp","kana","en","pl"}
     polish_meaning: str = ""
+    extras: dict = field(default_factory=dict)  # szczegóły, uwaga, podobne punkty, materiały (_parse_extras)
 
     def to_grammar_entry(self) -> dict:
         """Konwertuje do formatu data/grammar/imported/*.json."""
@@ -257,6 +260,7 @@ class BunproPoint:
             "title": self._build_title(),
             "pattern": self.japanese,
             "structure": self.structure,
+            **({"structure_html": self.structure_html} if self.structure_html else {}),
             "meaning": self.polish_meaning or self.english_meaning,
             "meaning_en": self.english_meaning,
             "explanation": "",  # polskie objaśnienie powstaje przy otwarciu punktu
@@ -266,6 +270,7 @@ class BunproPoint:
             "lesson": self.lesson,
             "order": self.order,
             "source": "bunpro",
+            **self.extras,
         }
 
     def _build_title(self) -> str:
@@ -295,6 +300,92 @@ def _html_to_text(fragment: str) -> str:
     lines = [ln.strip() for ln in text.split("\n")]
     text = "\n".join(lines)
     return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
+# Struktura Bunpro: <strong> = główny punkt (niebieski), <span class="chui"> = zasady
+# tworzenia (pomarańczowy), <del> = końcówka do odcięcia (見~~る~~), <sup> = る¹/る⁵.
+_STRUCTURE_TAGS = {"strong": "b", "b": "b", "del": "del", "s": "del", "sup": "sup"}
+_BLOCK_TAGS = {"p", "li", "h1", "h2", "h3", "h4", "h5", "h6", "section"}
+
+
+class _StructureMarkup(HTMLParser):
+    """HTML struktury -> tekst z kilkoma znacznikami (<b>, <em>, <del>, <sup>), reszta wycięta."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+        self._spans: list[bool] = []  # czy otwarty <span> to "chui" (zamykamy wtedy </em>)
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "br":
+            self.parts.append("\n")
+        elif tag == "span":
+            chui = "chui" in (dict(attrs).get("class") or "").split()
+            self._spans.append(chui)
+            if chui:
+                self.parts.append("<em>")
+        elif tag in _STRUCTURE_TAGS:
+            self.parts.append(f"<{_STRUCTURE_TAGS[tag]}>")
+
+    def handle_endtag(self, tag):
+        if tag in _BLOCK_TAGS:
+            self.parts.append("\n\n")
+        elif tag == "span":
+            if self._spans and self._spans.pop():
+                self.parts.append("</em>")
+        elif tag in _STRUCTURE_TAGS:
+            self.parts.append(f"</{_STRUCTURE_TAGS[tag]}>")
+
+    def handle_data(self, data):
+        self.parts.append(html_lib.escape(data, quote=False))
+
+
+def _structure_text(fragment: str) -> tuple[list[str], list[str]]:
+    """(linijki tekstu, te same linijki ze znacznikami) - zawsze tyle samo, żeby tłumaczenie
+    linijek tekstu dało się przenieść na wersję ze znacznikami."""
+    parser = _StructureMarkup()
+    parser.feed(fragment or "")
+    parser.close()
+    plain: list[str] = []
+    marked: list[str] = []
+    for line in "".join(parser.parts).replace("\r", "").split("\n"):
+        line = re.sub(r"[ \t]+", " ", line).strip()
+        text = strip_structure_markup(line).strip()
+        if not text and (not plain or not plain[-1]):
+            continue  # najwyżej jedna pusta linijka z rzędu, żadnej na początku
+        plain.append(text)
+        marked.append(line if text else "")
+    while plain and not plain[-1]:
+        plain.pop()
+        marked.pop()
+    return plain, marked
+
+
+def _parse_structure(props: dict) -> tuple[str, str]:
+    """(struktura tekstem, ta sama ze znacznikami - pusta, gdy Bunpro niczego nie wyróżnił)."""
+    reviewable = props.get("reviewable") or {}
+    casual = _structure_text(reviewable.get("casual_structure", ""))
+    polite = _structure_text(reviewable.get("polite_structure", ""))
+    if casual[0] and polite[0]:
+        plain = ["Potocznie:", *casual[0], "", "Grzecznie:", *polite[0]]
+        marked = ["Potocznie:", *casual[1], "", "Grzecznie:", *polite[1]]
+    else:
+        plain, marked = casual if casual[0] else polite
+    text = polish_structure("\n".join(plain))
+    markup = polish_structure("\n".join(marked))
+    return text, markup if "<" in markup else ""
+
+
+def _carry_markup(stored: str, plain: str, markup: str) -> str:
+    """Znaczniki świeżo pobranej struktury na zapisaną (która może mieć linijki od DeepL):
+    linijka bez zmian dostaje znaczniki, przetłumaczona zostaje zwykłym tekstem."""
+    stored_lines, plain_lines, marked_lines = stored.split("\n"), plain.split("\n"), markup.split("\n")
+    if not markup or len(stored_lines) != len(plain_lines):
+        return ""
+    return "\n".join(
+        m if polish_structure(s) == p else html_lib.escape(s, quote=False)
+        for s, p, m in zip(stored_lines, plain_lines, marked_lines)
+    )
 
 
 def _split_furigana(text: str) -> tuple[str, str]:
@@ -352,14 +443,7 @@ def _parse_detail(props: dict) -> tuple[str, str, list[dict]]:
     """Zwraca (struktura, objaśnienie EN, przykłady)."""
     reviewable = props.get("reviewable") or {}
     included = props.get("included") or {}
-
-    casual = _html_to_text(reviewable.get("casual_structure", ""))
-    polite = _html_to_text(reviewable.get("polite_structure", ""))
-    if casual and polite:
-        structure = f"Potocznie:\n{casual}\n\nGrzecznie:\n{polite}"
-    else:
-        structure = casual or polite
-    structure = polish_structure(structure)
+    structure = _parse_structure(props)[0]
 
     paragraphs: list[str] = []
     nuance = _html_to_text(reviewable.get("nuance_translation", ""))
@@ -388,6 +472,9 @@ def _parse_detail(props: dict) -> tuple[str, str, list[dict]]:
         sentence = _html_to_text(content.replace("____", answer))
         jp, kana = _split_furigana(sentence)
         example = {"jp": jp, "kana": kana if kana != jp else "", "en": en}
+        audio = q.get("female_audio_url") or q.get("male_audio_url")
+        if audio:
+            example["audio"] = audio
         if q.get("question_type") == "cloze" and answer and "____" in content:
             example.update(_cloze_fields(q, content))
         examples.append(example)
@@ -395,6 +482,55 @@ def _parse_detail(props: dict) -> tuple[str, str, list[dict]]:
             break
 
     return structure, explanation, examples
+
+
+EXTRA_FIELDS = ("details", "caution_en", "related", "links", "books", "structure_html")
+# Wersja uzupełniania (enrich_entry): punkty z niższą przechodzą je jeszcze raz.
+# 2 - struktura z kolorami Bunpro (structure_html).
+ENRICH_VERSION = 2
+_BUNPRO_LEVEL_RE = re.compile(r"JLPT([1-5])")
+
+
+def _parse_extras(props: dict) -> dict:
+    """To, co Bunpro pokazuje obok struktury: szczegóły (część mowy, rodzaj, rejestr), uwaga,
+    podobne punkty z opisem różnicy, linki do artykułów i strony w podręcznikach."""
+    reviewable = props.get("reviewable") or {}
+    included = props.get("included") or {}
+    own_slug = reviewable.get("slug", "")
+    extras: dict = {}
+    details = {
+        key: (reviewable.get(f"{key}_translation") or "").strip()
+        for key in ("part_of_speech", "word_type", "register")
+    }
+    if any(details.values()):
+        extras["details"] = {k: v for k, v in details.items() if v}
+    caution = _html_to_text(reviewable.get("caution") or "")
+    if caution:
+        extras["caution_en"] = caution
+    related = []
+    for rel in included.get("relatedContents", []):
+        other = rel.get("second_relatable") or {}
+        if other.get("slug") == own_slug:
+            other = rel.get("first_relatable") or {}
+        level = _BUNPRO_LEVEL_RE.match(other.get("level") or "")
+        if other.get("type_snake") != "grammar_point" or not other.get("slug"):
+            continue
+        related.append({
+            "slug": other["slug"], "title": other.get("title", ""), "meaning_en": other.get("meaning", ""),
+            "level": f"N{level.group(1)}" if level else "", "relation": rel.get("relationship_type", ""),
+            "note_en": _html_to_text(rel.get("body") or ""),
+        })
+    if related:
+        extras["related"] = related
+    links = [{"site": l.get("site", ""), "description": l.get("description", ""), "url": l["link"]}
+             for l in included.get("supplementalLinks", []) if (l.get("link") or "").startswith("https://")]
+    if links:
+        extras["links"] = links
+    books = [{"source": b.get("source", ""), "location": b.get("location", "")}
+             for b in included.get("offlineResources", []) if b.get("source")]
+    if books:
+        extras["books"] = books
+    return extras
 
 
 class BunproImporter:
@@ -442,6 +578,32 @@ class BunproImporter:
             log.warning("Bunpro: nie udało się pobrać %s -> %s", url, exc)
             return
         point.structure, point.explanation_en, point.examples = _parse_detail(props)
+        point.structure_html = _parse_structure(props)[1]
+        point.extras = _parse_extras(props)
+
+    def enrich_entry(self, entry: dict) -> bool:
+        """Dopisuje do zapisanego punktu dane, których starsze importy nie brały (szczegóły,
+        podobne punkty, materiały, nagrania zdań, kolory w strukturze). Znaczeń, objaśnień,
+        zdań ani tekstu struktury nie zmienia."""
+        try:
+            props = self._get_props(entry["bunpro_url"])
+        except (requests.RequestException, BunproFormatError, KeyError) as exc:
+            log.warning("Bunpro: nie udało się pobrać %s -> %s", entry.get("id"), exc)
+            return False
+        for key in EXTRA_FIELDS:
+            entry.pop(key, None)
+        entry.update(_parse_extras(props))
+        plain, markup = _parse_structure(props)
+        if not entry.get("structure"):
+            entry["structure"] = plain
+        markup = _carry_markup(entry["structure"], plain, markup)
+        if markup:
+            entry["structure_html"] = markup
+        audio = {ex["jp"]: ex["audio"] for ex in _parse_detail(props)[2] if ex.get("audio")}
+        for ex in entry.get("examples", []):
+            if ex.get("jp") in audio:
+                ex["audio"] = audio[ex["jp"]]
+        return True
 
     def translate_meanings(self, points: list[BunproPoint]) -> list[BunproPoint]:
         """Tłumaczy krótkie znaczenie każdego punktu na polski (DeepL z kontekstem).
@@ -490,7 +652,34 @@ class BunproImporter:
                 lines, source_lang="EN", context=STRUCTURE_CONTEXT, glossary=GRAMMAR_GLOSSARY
             )
             mapping = dict(zip(lines, (t.strip() for t in polish)))
-            p.structure = "\n".join(mapping.get(line, line) for line in p.structure.splitlines())
+            old_lines = p.structure.split("\n")
+            p.structure = "\n".join(mapping.get(line, line) for line in old_lines)
+            if p.structure_html:
+                p.structure_html = "\n".join(
+                    html_lib.escape(mapping[line], quote=False) if line in mapping else marked
+                    for line, marked in zip(old_lines, p.structure_html.split("\n"))
+                )
+
+
+def translate_extras_for_view(
+    point: GrammarPoint,
+    deepl: DeepLClient,
+    cached_only: bool = False,
+) -> tuple[str, list[str]]:
+    """(uwaga po polsku, [opis różnicy z każdym podobnym punktem]) - jedno zapytanie DeepL,
+    potem z cache; `cached_only` - NotCached, gdy czegoś brakuje."""
+    texts = [point.caution_en] + [r.get("note_en", "") for r in point.related]
+    todo = [i for i, t in enumerate(texts) if t]
+    if not todo:
+        return "", ["" for _ in point.related]
+    polish = deepl.translate_many(
+        [texts[i] for i in todo], source_lang="EN", context=EXPLANATION_CONTEXT,
+        glossary=GRAMMAR_GLOSSARY, cached_only=cached_only,
+    )
+    out = ["" for _ in texts]
+    for i, text in zip(todo, polish):
+        out[i] = text.strip()
+    return out[0], out[1:]
 
 
 def translate_for_view(
@@ -579,6 +768,41 @@ def _meaning_hints(point: BunproPoint, missed: list[str]) -> str:
         ex = point.examples[0]
         parts.append(f"Example: {ex.get('jp', '').split(chr(10))[0]} = {ex.get('en', '')}")
     return " ".join(parts)
+
+
+def enrich_grammar_files(
+    importer: BunproImporter,
+    grammar_dir: Path,
+    levels: Iterable[str],
+    progress: Callable[[str], None] | None = None,
+) -> dict[str, int]:
+    """Uzupełnia już zaimportowane punkty o nowe dane z Bunpro (enrich_entry), poziom po poziomie.
+
+    Zapisuje co 25 punktów, więc przerwany przebieg nie traci pracy; drugi przebieg
+    pomija punkty, które mają już "enriched" w bieżącej wersji (ENRICH_VERSION).
+    """
+    stats = {"enriched": 0, "skipped": 0, "failed": 0}
+    for level in levels:
+        path = grammar_dir / IMPORTED_SUBDIR / f"{level.lower()}.json"
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        points = data.get("points", [])
+        for idx, entry in enumerate(points, 1):
+            if int(entry.get("enriched") or 0) >= ENRICH_VERSION:
+                stats["skipped"] += 1
+                continue
+            if importer.enrich_entry(entry):
+                entry["enriched"] = ENRICH_VERSION
+                stats["enriched"] += 1
+            else:
+                stats["failed"] += 1
+            if idx % 25 == 0 or idx == len(points):
+                path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+                if progress:
+                    progress(f"{level}: {idx}/{len(points)}")
+    return stats
 
 
 def merge_into_grammar_files(

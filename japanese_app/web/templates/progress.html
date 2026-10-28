@@ -152,7 +152,7 @@
     {% set c = d.reviews_chart %}
     <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
       <h2 class="text-lg font-semibold">Recenzje dziennie</h2>
-      <p class="text-xs text-slate-500">Ile recenzji WaniKani zrobiłaś danego dnia (poprawne odpowiedzi na znaczenie).</p>
+      <p class="text-xs text-slate-500">Ile recenzji WaniKani zrobiłaś danego dnia. Dzisiejsza liczba jest z ostatniego pomiaru (godzina w tabeli).</p>
       {% if c.labels %}
         <div class="chart mt-3" data-kind="columns" data-unit="recenzji" data-title="Recenzje dziennie" data-chart='{{ c|tojson }}'></div>
         <details class="mt-3 text-sm">

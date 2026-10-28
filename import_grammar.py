@@ -4,6 +4,7 @@ Przykłady:
   python import_grammar.py --levels N5
   python import_grammar.py --levels N5,N4,N3,N2,N1 --details --limit 5
   python import_grammar.py --dry-run --levels N4
+  python import_grammar.py --uzupelnij            # dociąga szczegóły do już zaimportowanych
 
 Zapisuje do data/grammar/imported/{level}.json (git ten folder pomija),
 mergując po polu `id`. Twoje własne punkty w data/grammar/ zostają nietknięte.
@@ -23,6 +24,7 @@ from japanese_app.config import CACHE_DIR, GRAMMAR_DIR, JLPT_LEVELS, load_config
 from japanese_app.grammar_importer import (
     BunproImporter,
     collect_points,
+    enrich_grammar_files,
     merge_into_grammar_files,
 )
 from japanese_app.translator.deepl_client import build_deepl
@@ -77,6 +79,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Odśwież już zaimportowane punkty (domyślnie: dodaje tylko nowe).",
     )
     p.add_argument(
+        "--uzupelnij",
+        action="store_true",
+        help="Do już zaimportowanych punktów dopisz szczegóły (część mowy, rejestr), uwagi, "
+             "podobne punkty, materiały i nagrania zdań. Znaczeń i tłumaczeń nie zmienia (~1s/punkt).",
+    )
+    p.add_argument(
         "--dry-run",
         action="store_true",
         help="Nie zapisuj plików, pokaż tylko podsumowanie.",
@@ -105,6 +113,12 @@ def main(argv: list[str] | None = None) -> int:
         format="%(asctime)s [%(levelname)s] %(message)s",
         datefmt="%H:%M:%S",
     )
+
+    if args.uzupelnij:
+        stats = enrich_grammar_files(BunproImporter(deepl=None, request_delay_s=args.delay), GRAMMAR_DIR,
+                                     args.levels, progress=print)
+        print(f"\nUzupełnione: {stats['enriched']}, już były: {stats['skipped']}, błędy: {stats['failed']}")
+        return 0
 
     cfg = load_config()
     deepl = build_deepl(cfg, CACHE_DIR / "deepl_cache.json")
