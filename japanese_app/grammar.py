@@ -61,7 +61,7 @@ GRAMMAR_TERMS_PL = {
     "volitional": "wolicjonalna", "Questions": "pytania", "Subject": "podmiot",
     "Frequency": "częstotliwość", "Have": "mieć", "Wear": "nosić", "Time": "czas",
     "Price": "cena", "Cost": "koszt", "counter": "klasyfikator", "Interjection": "wykrzyknik",
-    "Filler": "wypełniacz", "Casual": "potocznie", "stem": "rdzeń", "Counter": "Klasyfikator",
+    "Filler": "wypełniacz", "Casual": "potocznie", "stem": "rdzeń -masu", "Counter": "Klasyfikator",
     "Antonym": "antonim", "Time-Related Expression": "Określenie czasu",
     "Time Expression": "Określenie czasu", "Timeframe": "Okres", "Number of Times": "Liczba razy",
     "Demonstrative noun": "Zaimek wskazujący", "Non-Past": "nieprzeszły", "Quotation": "Cytat",
@@ -83,7 +83,7 @@ GRAMMAR_TERMS_PL = {
     "Section": "sekcja", "Comment": "komentarz", "Suggestion": "Propozycja", "Pronoun": "Zaimek",
     "Transitive": "przechodni", "Intransitive": "nieprzechodni", "Conjugations": "Odmiana",
     "Category": "kategoria", "Sentence": "Zdanie", "Demonstrative": "Wskazujący",
-    "Tentative": "Przypuszczenie", "Degree": "stopień", "causative": "kauzatyw",
+    "Tentative": "Przypuszczenie", "Degree": "stopień", "causative": "forma kauzatywna",
     "possession": "(przynależność)", "Topic": "temat", "Pronounced": "czyt.",
 }
 _GRAMMAR_TERMS_RE = re.compile(
@@ -129,6 +129,7 @@ STRUCTURE_PHRASES_PL = {
     "Reason for": "Powód",
     "Politeness Levels": "Stopnie grzeczności",
     "(previously mentioned noun)": "(wcześniej wspomniany rzeczownik)",
+    "ない-stem": "rdzeń -nai",  # przed "stem" -> "rdzeń -masu" z GRAMMAR_TERMS_PL
 }
 _STRUCTURE_PHRASES_RE = re.compile(
     r"(?<![A-Za-z])(" + "|".join(sorted(map(re.escape, STRUCTURE_PHRASES_PL), key=len, reverse=True))
@@ -172,8 +173,9 @@ def polish_detail(value: str) -> str:
 
 
 # Znaczniki w structure_html (grammar_importer._parse_structure): <b> główny punkt,
-# <em> zasady tworzenia, <del> końcówka do odcięcia, <sup> (る¹/る⁵). Tekst między nimi - escapowany.
-STRUCTURE_TAG_RE = re.compile(r"</?(?:b|em|del|sup)>")
+# <em> zasady tworzenia, <del> końcówka do odcięcia, <sup> (る¹/る⁵), <a gp="slug"> odnośnik
+# do innego punktu (slug Bunpro, zakodowany jak w adresie). Tekst między nimi - escapowany.
+STRUCTURE_TAG_RE = re.compile(r'</?(?:b|em|del|sup|a)>|<a gp="[^"<>\s]+">')
 
 
 def strip_structure_markup(markup: str) -> str:

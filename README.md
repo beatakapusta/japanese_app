@@ -245,9 +245,11 @@ japanese_app/
   w czasie, recenzji dziennie i dni na poziom (najechanie pokazuje liczby, pod
   kazdym wykresem jest tabela) oraz podsumowanie powtorek gramatyki.
   Pomiar robi sie sam co 6 h, dopoki dziala `run.py` (albo bot - wspolna baza
-  `data/cache/progress.db`), mozna tez kliknac **Zmierz teraz**. Historia poziomow
-  pobiera sie z WaniKani od razu; recenzji dziennych WaniKani nie udostepnia
-  wstecz, wiec ten wykres zapelnia sie od pierwszego pomiaru.
+  `data/cache/progress.db`), przy otwarciu panelu, gdy ostatni ma ponad godzine,
+  mozna tez kliknac **Zmierz teraz**. Historia poziomow pobiera sie z WaniKani od razu.
+  Recenzje dziennie: kazdy pomiar zapisuje, ile elementow mialo ostatnia recenzje
+  w kazdym z ostatnich 14 dni (z dat statystyk WaniKani), wiec dni bez pomiaru
+  tez maja liczby (po dluzszej przerwie - "co najmniej").
 
 ## Rozszerzanie bazy gramatyki
 
@@ -299,6 +301,9 @@ python import_grammar.py --uzupelnij       # dociaga nowe dane do juz zaimportow
 recznie) - tylko dopisuje brakujace dane. Przerwany mozna uruchomic ponownie:
 pomija punkty, ktore juz uzupelnil w biezacej wersji (`ENRICH_VERSION` - gdy
 dochodzi nowy rodzaj danych, np. kolory struktur, wszystkie punkty przechodza raz jeszcze).
+Przed zmianami kopiuje pliki poziomow do `data/grammar/imported/kopie/` (3 ostatnie
+kopie na poziom). Struktury maja tez odnosniki do innych punktow
+(`/jlpt/bunpro/<slug>` - punkt w aplikacji albo strona Bunpro).
 
 - **Osobny folder:** zaimportowane punkty trafiaja do `data/grammar/imported/`,
   ktory jest w `.gitignore` - tresci Bunpro sa tylko do uzytku wlasnego i nie
@@ -341,7 +346,11 @@ python translate_wanikani.py --usage                      # zuzycie DeepL
 3. Pomija elementy wycofane z WaniKani (`hidden_at`) i tlumaczy tylko to, co
    faktycznie zostanie zapisane (np. przy `only_if_empty` nie tlumaczy notatek,
    ktore juz masz). Dla kazdego elementu tlumaczy DeepL-em:
-   - listę `meanings` &rarr; `meaning_synonyms` (deduplikacja, max 8 × 64 zn.),
+   - listę `meanings` &rarr; `meaning_synonyms` (deduplikacja, max 8 × 64 zn.);
+     kazde znaczenie idzie razem z japonskim zapisem (`船: "ship"`), zeby DeepL
+     wybral wlasciwy sens ("statek", nie "wysylac"). Strategia synonimow `fix`
+     (domyslna) zastepuje stare automatyczne tlumaczenia (rozpoznane po cache
+     DeepL) i angielskie resztki, Twoje wlasne synonimy zostaja,
    - `meaning_mnemonic` + `meaning_hint` &rarr; `meaning_note` (max 500 zn.),
    - `reading_mnemonic` + `reading_hint` &rarr; `reading_note` (max 500 zn.).
 4. DeepL: `tag_handling=xml`, `ignore_tags=ja,reading` – japonski tekst

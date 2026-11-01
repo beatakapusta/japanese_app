@@ -23,6 +23,8 @@ import html as html_lib
 import json
 import logging
 import re
+import shutil
+from datetime import datetime
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from pathlib import Path
@@ -303,27 +305,35 @@ def _html_to_text(fragment: str) -> str:
 
 
 # Struktura Bunpro: <strong> = główny punkt (niebieski), <span class="chui"> = zasady
-# tworzenia (pomarańczowy), <del> = końcówka do odcięcia (見~~る~~), <sup> = る¹/る⁵.
+# tworzenia (pomarańczowy), <del> = końcówka do odcięcia (見~~る~~), <sup> = る¹/る⁵,
+# <span class="gp-popout" data-gp-id="26"> = odnośnik do innego punktu (numer -> slug z listy).
 _STRUCTURE_TAGS = {"strong": "b", "b": "b", "del": "del", "s": "del", "sup": "sup"}
 _BLOCK_TAGS = {"p", "li", "h1", "h2", "h3", "h4", "h5", "h6", "section"}
 
 
 class _StructureMarkup(HTMLParser):
-    """HTML struktury -> tekst z kilkoma znacznikami (<b>, <em>, <del>, <sup>), reszta wycięta."""
+    """HTML struktury -> tekst z kilkoma znacznikami (<b>, <em>, <del>, <sup>, <a gp>), reszta wycięta."""
 
-    def __init__(self) -> None:
+    def __init__(self, gp_slugs: dict[str, str] | None = None) -> None:
         super().__init__(convert_charrefs=True)
         self.parts: list[str] = []
-        self._spans: list[bool] = []  # czy otwarty <span> to "chui" (zamykamy wtedy </em>)
+        self._gp_slugs = gp_slugs or {}
+        self._spans: list[str] = []  # czym zamknąć otwarty <span>: "</em>", "</a>" albo nic
 
     def handle_starttag(self, tag, attrs):
         if tag == "br":
             self.parts.append("\n")
         elif tag == "span":
-            chui = "chui" in (dict(attrs).get("class") or "").split()
-            self._spans.append(chui)
-            if chui:
+            attrs = dict(attrs)
+            slug = self._gp_slugs.get(str(attrs.get("data-gp-id") or ""))
+            if "chui" in (attrs.get("class") or "").split():
                 self.parts.append("<em>")
+                self._spans.append("</em>")
+            elif slug:
+                self.parts.append(f'<a gp="{quote(slug, safe="")}">')
+                self._spans.append("</a>")
+            else:
+                self._spans.append("")
         elif tag in _STRUCTURE_TAGS:
             self.parts.append(f"<{_STRUCTURE_TAGS[tag]}>")
 
@@ -331,8 +341,8 @@ class _StructureMarkup(HTMLParser):
         if tag in _BLOCK_TAGS:
             self.parts.append("\n\n")
         elif tag == "span":
-            if self._spans and self._spans.pop():
-                self.parts.append("</em>")
+            if self._spans:
+                self.parts.append(self._spans.pop())
         elif tag in _STRUCTURE_TAGS:
             self.parts.append(f"</{_STRUCTURE_TAGS[tag]}>")
 
@@ -340,10 +350,10 @@ class _StructureMarkup(HTMLParser):
         self.parts.append(html_lib.escape(data, quote=False))
 
 
-def _structure_text(fragment: str) -> tuple[list[str], list[str]]:
+def _structure_text(fragment: str, gp_slugs: dict[str, str] | None = None) -> tuple[list[str], list[str]]:
     """(linijki tekstu, te same linijki ze znacznikami) - zawsze tyle samo, żeby tłumaczenie
     linijek tekstu dało się przenieść na wersję ze znacznikami."""
-    parser = _StructureMarkup()
+    parser = _StructureMarkup(gp_slugs)
     parser.feed(fragment or "")
     parser.close()
     plain: list[str] = []
@@ -361,11 +371,12 @@ def _structure_text(fragment: str) -> tuple[list[str], list[str]]:
     return plain, marked
 
 
-def _parse_structure(props: dict) -> tuple[str, str]:
-    """(struktura tekstem, ta sama ze znacznikami - pusta, gdy Bunpro niczego nie wyróżnił)."""
+def _parse_structure(props: dict, gp_slugs: dict[str, str] | None = None) -> tuple[str, str]:
+    """(struktura tekstem, ta sama ze znacznikami - pusta, gdy Bunpro niczego nie wyróżnił).
+    `gp_slugs` - numer punktu Bunpro -> slug (z listy), do odnośników między punktami."""
     reviewable = props.get("reviewable") or {}
-    casual = _structure_text(reviewable.get("casual_structure", ""))
-    polite = _structure_text(reviewable.get("polite_structure", ""))
+    casual = _structure_text(reviewable.get("casual_structure", ""), gp_slugs)
+    polite = _structure_text(reviewable.get("polite_structure", ""), gp_slugs)
     if casual[0] and polite[0]:
         plain = ["Potocznie:", *casual[0], "", "Grzecznie:", *polite[0]]
         marked = ["Potocznie:", *casual[1], "", "Grzecznie:", *polite[1]]
@@ -413,6 +424,11 @@ def _cloze_fields(question: dict, content: str) -> dict:
         "tense": (question.get("tense") or "").strip(),
         "near_misses": near_misses,
     }
+
+
+def _gp_slugs(props: dict) -> dict[str, str]:
+    """Numer punktu Bunpro -> slug (z listy punktów) - do odnośników w strukturach."""
+    return {str(gp["id"]): gp["slug"] for gp in props.get("grammarPoints", []) if gp.get("id") and gp.get("slug")}
 
 
 def _parse_listing(props: dict) -> list[BunproPoint]:
@@ -486,8 +502,11 @@ def _parse_detail(props: dict) -> tuple[str, str, list[dict]]:
 
 EXTRA_FIELDS = ("details", "caution_en", "related", "links", "books", "structure_html")
 # Wersja uzupełniania (enrich_entry): punkty z niższą przechodzą je jeszcze raz.
-# 2 - struktura z kolorami Bunpro (structure_html).
-ENRICH_VERSION = 2
+# 2 - struktura z kolorami Bunpro (structure_html); 3 - odnośniki między punktami w strukturze,
+# tekst struktury zapisany po polsku.
+ENRICH_VERSION = 3
+BACKUP_SUBDIR = "kopie"  # data/grammar/imported/kopie - pliki sprzed uzupełniania
+BACKUPS_KEPT = 3  # tyle ostatnich kopii na poziom
 _BUNPRO_LEVEL_RE = re.compile(r"JLPT([1-5])")
 
 
@@ -547,6 +566,7 @@ class BunproImporter:
         self._throttle = Throttle(request_delay_s)
         self._session = session or requests.Session()
         self._session.headers.setdefault("User-Agent", user_agent)
+        self._gp_slugs: dict[str, str] | None = None  # z listy punktów (gp_slugs)
 
     def _get_props(self, url: str) -> dict:
         self._throttle.wait()
@@ -562,11 +582,23 @@ class BunproImporter:
     def fetch_listing(self) -> list[BunproPoint]:
         """Pobiera listę punktów N5..N1 z Bunpro."""
         log.info("Bunpro: pobieram listę z %s", self._listing_url)
-        points = _parse_listing(self._get_props(self._listing_url))
+        props = self._get_props(self._listing_url)
+        self._gp_slugs = _gp_slugs(props)
+        points = _parse_listing(props)
         if not points:
             raise BunproFormatError("Bunpro: lista punktów jest pusta - strona zmieniła format")
         log.info("Bunpro: znaleziono %d punktów", len(points))
         return points
+
+    def gp_slugs(self) -> dict[str, str]:
+        """Numer punktu Bunpro -> slug; lista pobierana raz (pusta, gdy się nie udało)."""
+        if self._gp_slugs is None:
+            try:
+                self._gp_slugs = _gp_slugs(self._get_props(self._listing_url))
+            except (requests.RequestException, BunproFormatError) as exc:
+                log.warning("Bunpro: bez listy punktów nie będzie odnośników w strukturach: %s", exc)
+                self._gp_slugs = {}
+        return self._gp_slugs
 
     def fetch_detail(self, point: BunproPoint) -> None:
         """Dociąga strukturę, objaśnienie i zdania przykładowe danego punktu."""
@@ -578,7 +610,7 @@ class BunproImporter:
             log.warning("Bunpro: nie udało się pobrać %s -> %s", url, exc)
             return
         point.structure, point.explanation_en, point.examples = _parse_detail(props)
-        point.structure_html = _parse_structure(props)[1]
+        point.structure_html = _parse_structure(props, self.gp_slugs())[1]
         point.extras = _parse_extras(props)
 
     def enrich_entry(self, entry: dict) -> bool:
@@ -593,9 +625,9 @@ class BunproImporter:
         for key in EXTRA_FIELDS:
             entry.pop(key, None)
         entry.update(_parse_extras(props))
-        plain, markup = _parse_structure(props)
-        if not entry.get("structure"):
-            entry["structure"] = plain
+        plain, markup = _parse_structure(props, self.gp_slugs())
+        # tekst struktury zapisany już po polsku (słownik z grammar.py), nie tylko przy wyświetlaniu
+        entry["structure"] = polish_structure(entry.get("structure") or plain)
         markup = _carry_markup(entry["structure"], plain, markup)
         if markup:
             entry["structure_html"] = markup
@@ -789,6 +821,8 @@ def enrich_grammar_files(
         except (OSError, json.JSONDecodeError):
             continue
         points = data.get("points", [])
+        if any(int(e.get("enriched") or 0) < ENRICH_VERSION for e in points):
+            backup_grammar_file(path)
         for idx, entry in enumerate(points, 1):
             if int(entry.get("enriched") or 0) >= ENRICH_VERSION:
                 stats["skipped"] += 1
@@ -803,6 +837,19 @@ def enrich_grammar_files(
                 if progress:
                     progress(f"{level}: {idx}/{len(points)}")
     return stats
+
+
+def backup_grammar_file(path: Path, now: datetime | None = None) -> Path:
+    """Kopia pliku poziomu do imported/kopie/ przed zmianami; zostaje BACKUPS_KEPT ostatnich."""
+    folder = path.parent / BACKUP_SUBDIR
+    folder.mkdir(exist_ok=True)
+    stamp = (now or datetime.now()).strftime("%Y%m%d-%H%M%S")
+    target = folder / f"{path.stem}-{stamp}{path.suffix}"
+    shutil.copy2(path, target)
+    for old in sorted(folder.glob(f"{path.stem}-*{path.suffix}"))[:-BACKUPS_KEPT]:
+        old.unlink()
+    log.info("Kopia %s -> %s", path.name, target)
+    return target
 
 
 def merge_into_grammar_files(

@@ -229,3 +229,19 @@ def test_snapshot_records_reviews_by_day(tmp_path):
     ]
     stats = take_snapshot(wk).raw["reviews_by_day"]
     assert stats["days"] == {datetime.now().astimezone().date().isoformat(): 2}
+
+
+def test_progress_page_takes_fresh_snapshot_when_last_is_older_than_an_hour(tmp_path, monkeypatch):
+    from japanese_app.progress.collector import FRESH_FOR
+
+    store = ProgressStore(tmp_path / "p.db")
+    collector = SnapshotCollector("token", store)
+    started = []
+    monkeypatch.setattr(collector, "collect_async", lambda: started.append(1) or True)
+    store.insert_snapshot(snap((NOW - timedelta(minutes=20)).isoformat(), 10))
+    assert collector.collect_if_due(FRESH_FOR) is False  # 20 minut - jeszcze świeży
+    collector.store = ProgressStore(tmp_path / "q.db")
+    collector.store.insert_snapshot(snap((NOW - timedelta(hours=2)).isoformat(), 10))
+    assert collector.collect_if_due(FRESH_FOR) is True  # 2 godziny - mierzymy przy otwarciu strony
+    assert collector.collect_if_due() is False  # zegar w tle (co 6 h) jeszcze czeka
+    assert started == [1]

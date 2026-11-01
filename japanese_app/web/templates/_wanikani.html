@@ -88,6 +88,14 @@
     {%- for seg in segments -%}
       {%- if seg.blank -%}
         <span class="cloze-blank" aria-label="luka">？</span>
+      {%- elif seg.grammar -%}
+        <b class="ex-grammar">
+          {%- if seg.reading -%}
+            <ruby class="wk-kanji {% if seg.known == false %}wk-unknown{% elif seg.known %}wk-known{% endif %}"
+                  tabindex="0" role="button" aria-pressed="false" title="Kliknij, żeby zobaczyć czytanie"
+            >{{ seg.text }}<rt>{{ seg.reading }}</rt></ruby>
+          {%- else -%}{{ seg.text|kanji_lookup }}{%- endif -%}
+        </b>
       {%- elif seg.reading -%}
         <ruby class="wk-kanji {% if seg.known == false %}wk-unknown{% elif seg.known %}wk-known{% endif %}"
               tabindex="0" role="button" aria-pressed="false"

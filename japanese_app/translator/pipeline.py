@@ -11,6 +11,7 @@ from typing import Any, Callable, Literal
 
 from tqdm import tqdm
 
+from ..furigana import has_japanese
 from .cache import JsonCache, hash_key
 from .deepl_client import DeepLClient, DeepLQuotaExceeded, Glossary
 from .wanikani import WaniKaniClient
@@ -29,7 +30,8 @@ MATERIALS_FILTER_MAX = 1000
 MATERIALS_IDS_PER_REQUEST = 300
 
 Mode = Literal["replace", "add", "update", "check"]
-SynonymStrategy = Literal["merge", "replace", "only_if_empty"]
+# "fix" - jak merge, ale bez starych automatycznych tłumaczeń (TranslatedSubject.stale_synonyms).
+SynonymStrategy = Literal["merge", "fix", "replace", "only_if_empty"]
 NoteStrategy = Literal["replace", "only_if_empty", "append"]
 Action = Literal["created", "updated", "skipped", "error", "dry_run"]
 
@@ -78,6 +80,8 @@ class TranslatedSubject:
     reading_note: str
     parts_of_speech: list[str] = field(default_factory=list)
     original_meanings_en: list[str] = field(default_factory=list)
+    # Angielskie glossy - jako synonimy to resztki, strategia "fix" je usuwa.
+    stale_synonyms: list[str] = field(default_factory=list)
 
     @property
     def fingerprint(self) -> str:
@@ -259,6 +263,38 @@ def _build_single_meaning_context(
     return f"{base}{sib} The gloss to translate (English only): «{this_gloss_en}». {pos_rule}{rules}"
 
 
+# Znaczenie razem z japońskim zapisem: 船: "ship" -> 船: „statek”. Sam angielski gloss
+# DeepL brał w złym znaczeniu ("ship" -> "wysyłać", "run" -> "uruchom", "luck" ->
+# "powodzenia") albo zostawiał po angielsku ("fire"); japoński obok wskazuje, o co chodzi.
+_QUOTED_RE = re.compile(r"[„\"“«]([^”\"“«»]+)[”\"“»]")
+_ITEM_KINDS = {"kanji": "kanji", "radical": "kanji component (radical)",
+               "vocabulary": "word", "kana_vocabulary": "word"}
+
+
+def _gloss_request(
+    object_type: str,
+    characters: str,
+    parts_of_speech: list[str],
+    all_meanings_en: list[str],
+    gloss: str,
+) -> tuple[str, str]:
+    """(tekst, kontekst) dla DeepL: 船: "ship" - polskie słowo wraca w cudzysłowie (_QUOTED_RE)."""
+    others = [m.lower() for m in all_meanings_en if m and m.lower() != gloss.lower()][:7]
+    details = []
+    if parts_of_speech:
+        details.append(f"part of speech: {', '.join(parts_of_speech)}")
+    if others:
+        details.append(f"other meanings: {', '.join(others)}")
+    target = polish_part_of_speech(object_type, parts_of_speech)
+    context = (
+        f"Dictionary entry for the Japanese {_ITEM_KINDS.get(object_type, 'item')} {characters}"
+        + (f" ({'; '.join(details)})" if details else "")
+        + ". Translate the meaning in quotes as a Polish dictionary headword."
+        + (f" {POS_RULES[target]}" if target else "")
+    )
+    return f'{characters}: "{gloss}"', context
+
+
 # Stałe terminy w mnemonikach WaniKani: składnik kanji ("radical") to po polsku klucz.
 WANIKANI_GLOSSARY = Glossary.from_dict("wanikani", {"radical": "klucz", "radicals": "klucze"})
 
@@ -273,6 +309,7 @@ class TranslationPipeline:
         self.wk = wk
         self.deepl = deepl
         self.applied = applied_cache
+        self._deepl_outputs: set[str] | None = None  # _auto_outputs
 
     @staticmethod
     def _join_explanation(*parts: str | None) -> str:
@@ -307,7 +344,12 @@ class TranslationPipeline:
         existing: list[str],
         new: list[str],
         strategy: SynonymStrategy,
+        stale: list[str] = (),
     ) -> list[str]:
+        if strategy == "fix":
+            drop = {s.lower() for s in stale} - {n.lower() for n in new}
+            existing = [e for e in existing if e.lower() not in drop]
+            strategy = "merge"
         if strategy == "only_if_empty":
             if existing:
                 return list(existing)[:WANIKANI_SYNONYMS_MAX_COUNT]
@@ -417,6 +459,7 @@ class TranslationPipeline:
             reading_note=reading_note_pl,
             parts_of_speech=parts_of_speech,
             original_meanings_en=meanings_en,
+            stale_synonyms=meanings_en,
         )
 
     def _translate_gloss(
@@ -430,25 +473,35 @@ class TranslationPipeline:
     ) -> str:
         """Jedno znaczenie po polsku w tej samej części mowy co słówko; "" - nie wyszło.
 
-        WaniKani pisze glossy wielkimi literami ("To Substitute For") - DeepL brał je za
-        tytuły ("Do zastąpienia"), więc słówka (poza nazwami własnymi) wysyłamy małymi.
+        Gloss idzie razem z japońskim zapisem (_gloss_request), małymi literami - WaniKani
+        pisze je jak tytuły ("To Substitute For"), a DeepL tłumaczył je wtedy jak tytuły
+        ("Do zastąpienia"). Klucze bez znaku (obrazek) - sam gloss z opisem w kontekście.
         Zła część mowy albo angielski -> druga próba ze wskazaniem błędu; potem pomijamy.
         """
         target = polish_part_of_speech(obj, parts_of_speech)
         proper = any(_normalize_tag(p) == "proper noun" for p in parts_of_speech)
-        text = gloss.lower() if target and not proper else gloss
-        ctx = _build_single_meaning_context(
-            object_type=obj, characters=characters, parts_of_speech=parts_of_speech,
-            readings=readings, all_meanings_en=meanings_en, this_gloss_en=gloss,
-        )
-        polish = self.deepl.translate_one(text, source_lang="EN", context=ctx).strip()
-        problem = part_of_speech_problem(polish, target, gloss) if target else ""
+        text = gloss if proper else gloss.lower()
+        if has_japanese(characters):
+            request, ctx = _gloss_request(obj, characters, parts_of_speech, meanings_en, text)
+        else:
+            request, ctx = text, _build_single_meaning_context(
+                object_type=obj, characters=characters, parts_of_speech=parts_of_speech,
+                readings=readings, all_meanings_en=meanings_en, this_gloss_en=gloss,
+            )
+
+        def ask(extra: str = "") -> str:
+            polish = self.deepl.translate_one(request, source_lang="EN", context=ctx + extra).strip()
+            if request is text:
+                return polish
+            quoted = _QUOTED_RE.search(polish)
+            return quoted.group(1).strip() if quoted else ""
+
+        polish = ask()
+        problem = part_of_speech_problem(polish, target, gloss)
         if not problem:
             return polish
-        retry = self.deepl.translate_one(
-            text, source_lang="EN",
-            context=f"{ctx} A previous attempt «{polish}» was wrong ({problem}). {POS_RULES[target]}",
-        ).strip()
+        rule = f" {POS_RULES[target]}" if target else ""
+        retry = ask(f" A previous attempt «{polish}» was wrong ({problem}).{rule}")
         if not part_of_speech_problem(retry, target, gloss):
             return retry
         log.info("Pomijam tłumaczenie %s «%s»: %s / %s", characters, gloss, polish, retry)
@@ -474,8 +527,9 @@ class TranslationPipeline:
         diff: dict[str, Any] = {}
 
         if update_synonyms and translated.meaning_synonyms:
+            stale = [*translated.stale_synonyms, *(s for s in existing_synonyms if s in self._auto_outputs())]
             merged = self._merge_synonyms(
-                existing_synonyms, translated.meaning_synonyms, synonym_strategy
+                existing_synonyms, translated.meaning_synonyms, synonym_strategy, stale,
             )
             if merged != existing_synonyms:
                 kwargs["meaning_synonyms"] = merged
@@ -511,6 +565,14 @@ class TranslationPipeline:
                 }
 
         return kwargs, diff
+
+    def _auto_outputs(self) -> set[str]:
+        """Krótkie teksty, które kiedyś zwrócił DeepL (z cache). Synonim równy któremuś z nich
+        wstawił dawniej tłumacz, nie Ty - strategia "fix" może go zastąpić nowym."""
+        if self._deepl_outputs is None:
+            outputs = getattr(self.deepl, "cached_outputs", None)
+            self._deepl_outputs = outputs(WANIKANI_SYNONYM_MAX) if outputs else set()
+        return self._deepl_outputs
 
     def _check_deepl_quota(self) -> None:
         """Loguje zużycie DeepL i przerywa od razu, gdy limit jest wyczerpany."""

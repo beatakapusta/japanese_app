@@ -20,6 +20,8 @@ from .store import ProgressStore, parse_iso
 log = logging.getLogger(__name__)
 
 INTERVAL = timedelta(hours=6)
+# Otwarcie panelu postępu robi świeży pomiar, gdy ostatni jest starszy (dzisiejsze recenzje).
+FRESH_FOR = timedelta(hours=1)
 RETRY_AFTER_ERROR = timedelta(hours=1)
 CHECK_EVERY = timedelta(minutes=15)
 
@@ -49,16 +51,18 @@ class SnapshotCollector:
         latest = self.store.latest_snapshot()
         return parse_iso(latest["taken_at"]) + INTERVAL if latest else None
 
-    def collect_if_due(self) -> bool:
-        """Startuje pomiar w tle, gdy od ostatniego minęło `INTERVAL` (albo nie było żadnego)."""
+    def collect_if_due(self, max_age: timedelta = INTERVAL) -> bool:
+        """Startuje pomiar w tle, gdy od ostatniego minęło `max_age` (albo nie było żadnego)."""
         if not self.enabled or self._running:
             return False
         now = datetime.now(timezone.utc)
         if self._quiet_until and now < self._quiet_until:
             return False
-        due = self.next_due()
+        latest = self.store.latest_snapshot()
+        due = parse_iso(latest["taken_at"]) + max_age if latest else None
         if due and now < due:
-            self._quiet_until = due
+            if max_age == INTERVAL:  # krótszy termin (FRESH_FOR) nie wycisza zegara w tle
+                self._quiet_until = due
             return False
         return self.collect_async()
 

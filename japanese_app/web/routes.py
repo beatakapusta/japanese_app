@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from urllib.parse import quote
 
 from flask import (
     Flask,
@@ -27,6 +28,7 @@ from ..jlptsuccess import JlptSuccess, JlptSuccessUnavailable
 from ..furigana import has_japanese
 from ..grammar import TIER_EXACT, TIER_MEANING, TIER_PATTERN, GrammarService
 from ..grammar_importer import (
+    BUNPRO_DETAIL_URL_TPL,
     EXAMPLE_CONTEXT,
     GRAMMAR_GLOSSARY,
     SPEAKER_HINTS,
@@ -39,7 +41,7 @@ from ..kanji import KanjiService
 from ..lookups import LookupResolver
 from ..openjlpt import ATTRIBUTION as OPENJLPT_ATTRIBUTION
 from ..openjlpt import OpenJlpt, OpenJlptUnavailable
-from ..progress.collector import SnapshotCollector
+from ..progress.collector import FRESH_FOR, SnapshotCollector
 from ..progress.dashboard import build_dashboard
 from ..recommend import (
     MODE_SENTENCES,
@@ -48,7 +50,7 @@ from ..recommend import (
     readability_by_id,
     recommend,
 )
-from ..reviews import build_question, kanji_answer
+from ..reviews import build_question, grammar_span, kanji_answer, mark_grammar
 from ..romaji import ROMAJI_TABLE, to_hiragana
 from ..srs import GrammarSrs
 from ..translator import parse_levels
@@ -346,6 +348,14 @@ def register_routes(app: Flask) -> None:
             learned=_srs().learned_ids(),
         )
 
+    @app.route("/jlpt/bunpro/<path:slug>")
+    def grammar_by_bunpro(slug: str):
+        """Odnośnik z konstrukcji (<a gp>) - punkt w aplikacji, a gdy go nie ma - strona Bunpro."""
+        point = _grammar().find_by_bunpro_slug(slug)
+        if point is None:
+            return redirect(BUNPRO_DETAIL_URL_TPL.format(slug=quote(slug)))
+        return redirect(url_for("grammar_detail", level=point.level, point_id=point.id))
+
     @app.route("/jlpt/<level>/grammar/<path:point_id>")
     def grammar_detail(level: str, point_id: str):
         level = _validate_level(level)
@@ -362,15 +372,16 @@ def register_routes(app: Flask) -> None:
             for r, note in zip(point.related, notes)
         ]
         wk = _wk()
-        examples = [
-            (
+        examples = []
+        for i, ex in enumerate(point.examples):
+            aligned = wk.annotate(ex.jp, ex.kana)
+            examples.append((
                 ex,
-                wk.annotate(ex.jp, ex.kana),
+                mark_grammar(ex.jp, aligned, grammar_span(ex, point)),
                 translations[i] or ex.en,
                 bool(translations[i]),
-            )
-            for i, ex in enumerate(point.examples)
-        ]
+                aligned is not None,
+            ))
         prev_point, next_point, position, total = _grammar().neighbors(level, point_id)
         return render_template(
             "grammar_detail.html",
@@ -455,9 +466,9 @@ def register_routes(app: Flask) -> None:
             mode = request.form.get("mode", "replace")
             if mode not in ("replace", "add", "update", "check"):
                 mode = "replace"
-            syn_strategy = request.form.get("synonym_strategy", "merge")
-            if syn_strategy not in ("merge", "replace", "only_if_empty"):
-                syn_strategy = "merge"
+            syn_strategy = request.form.get("synonym_strategy", "fix")
+            if syn_strategy not in ("merge", "fix", "replace", "only_if_empty"):
+                syn_strategy = "fix"
             note_strategy = request.form.get("note_strategy", "only_if_empty")
             if note_strategy not in ("replace", "only_if_empty", "append"):
                 note_strategy = "only_if_empty"
@@ -592,6 +603,7 @@ def register_routes(app: Flask) -> None:
     @app.route("/postep")
     def progress():
         collector = _snapshots()
+        collector.collect_if_due(FRESH_FOR)  # w tle; strona odświeży się sama po pomiarze
         data = build_dashboard(
             collector.store, _srs(), _parse_int(request.args.get("zakres", "")) or 0
         )

@@ -9,11 +9,11 @@ Najpierw wybieramy zdania, których wszystkie kanji znasz z WaniKani.
 from __future__ import annotations
 
 import random
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from .furigana import kanji_in
 from .grammar import CLOZE_BLANK, GrammarExample, GrammarPoint
-from .wk_progress import WaniKaniProgress
+from .wk_progress import AnnotatedSegment, WaniKaniProgress
 
 
 # Wskazówki do ćwiczeń Bunpro (pole "tense": forma, styl albo niuans) -> po polsku.
@@ -166,6 +166,42 @@ def cloze_tokens(example: GrammarExample, cloze: str, wk: WaniKaniProgress) -> l
     if not blank_done:  # luka pusta (np. na końcu) - wstawiamy ją na swoim miejscu
         return plain
     return tokens
+
+
+def grammar_span(example: GrammarExample, point: GrammarPoint) -> tuple[int, int] | None:
+    """Gdzie w zdaniu stoi punkt gramatyki (od, do) - to samo miejsce co luka w powtórkach."""
+    found = cloze_for(example, point)
+    if not found or CLOZE_BLANK not in found[0]:
+        return None
+    before, after = found[0].split(CLOZE_BLANK, 1)
+    jp = example.jp
+    if not (jp.startswith(before) and jp.endswith(after)) or len(jp) <= len(before) + len(after):
+        return None
+    return len(before), len(jp) - len(after)
+
+
+def mark_grammar(jp: str, segments: list[AnnotatedSegment] | None,
+                 span: tuple[int, int] | None) -> list[AnnotatedSegment] | None:
+    """Segmenty zdania z zaznaczonym punktem gramatyki (grammar=True). Blok kanji częściowo
+    w środku zaznaczamy w całości - czytanie zostaje przy całym bloku."""
+    if span is None:
+        return segments
+    if not segments or "".join(s.text for s in segments) != jp:
+        segments = [AnnotatedSegment(jp)]
+    out: list[AnnotatedSegment] = []
+    pos = 0
+    for seg in segments:
+        start, end = pos, pos + len(seg.text)
+        pos = end
+        lo, hi = max(start, span[0]), min(end, span[1])
+        if lo >= hi:
+            out.append(seg)
+        elif seg.reading:
+            out.append(replace(seg, grammar=True))
+        else:
+            out.extend(AnnotatedSegment(jp[a:b], grammar=g)
+                       for a, b, g in ((start, lo, False), (lo, hi, True), (hi, end, False)) if a < b)
+    return out
 
 
 def kanji_answer(question: Question, wk: WaniKaniProgress) -> tuple[str, bool]:

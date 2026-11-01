@@ -1,12 +1,20 @@
 """Sztuczne odpowiedniki zewnętrznych API (WaniKani, DeepL) do testów."""
 from __future__ import annotations
 
+import re
 import threading
 import time
 
 
+def fake_polish(text: str) -> str:
+    """'PL:' + tekst; w cudzysłowie - jak DeepL: 船: "ship" -> 船: „PL:ship”."""
+    if '"' in text:
+        return re.sub(r'"([^"]*)"', r"„PL:\1”", text)
+    return "PL:" + text
+
+
 class FakeDeepL:
-    """Tłumaczy na 'PL:' + tekst i zapisuje każde zapytanie (z kontekstem)."""
+    """Tłumaczy na 'PL:' + tekst (fake_polish) i zapisuje każde zapytanie (z kontekstem)."""
 
     def __init__(self, delay: float = 0.0, used: int = 0, limit: int = 500_000):
         self.delay = delay
@@ -27,14 +35,14 @@ class FakeDeepL:
                 from japanese_app.translator.cache import NotCached
 
                 raise NotCached("FakeDeepL: brak w cache")
-            return ["PL:" + t for t in texts]
+            return [fake_polish(t) for t in texts]
         if self.delay:
             time.sleep(self.delay)
         with self._lock:
             self.calls.append((list(texts), kwargs.get("context") or ""))
             self.glossaries.append(kwargs.get("glossary"))
             self.translated.update(texts)
-        return ["PL:" + t for t in texts]
+        return [fake_polish(t) for t in texts]
 
     def translate_one(self, text, **kwargs) -> str:
         return self.translate_many([text], **kwargs)[0]

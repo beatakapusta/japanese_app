@@ -275,7 +275,7 @@ def test_structure_html_filter_escapes_and_highlights():
 
     html = str(structure_html("見（み）<del>る</del> + <em>れ</em><b>ば</b>\n<script>x</script> Verb［stem］"))
     assert html == ("<ruby>見<rt>み</rt></ruby><del>る</del> + <em>れ</em><b>ば</b>\n"
-                    "&lt;script&gt;x&lt;/script&gt; Czasownik［rdzeń］")
+                    "&lt;script&gt;x&lt;/script&gt; Czasownik［rdzeń -masu］")
     # bez kolorów w danych - wyróżniony sam wzorzec, nie każde jego wystąpienie
     assert str(structure_html("Noun (A) + の + Noun (B)", "の")) == "Rzeczownik (A) + <b>の</b> + Rzeczownik (B)"
 
@@ -304,3 +304,60 @@ def test_grammar_page_has_colored_structure_and_legend(app, client, data_dir):
     assert "Czasownik［<b>ば</b>］" in page
     assert 'id="structure-legend"' in page and "data-open-legend" in page
     assert "Legenda konstrukcji" in page and "未然形" in page and "Czasownik［<del>ない</del>］" in page
+
+
+# --- odnośniki w strukturze, kopie, przykłady ---
+
+def test_structure_links_to_other_points(app, client):
+    from japanese_app.grammar_importer import _parse_structure
+    from japanese_app.web.explanation import structure_html
+
+    props = {"reviewable": {"casual_structure":
+             "<span class='gp-popout' data-gp-id='28'>［な］Adjective</span> + "
+             "<span class='chui'><span class='gp-popout' data-gp-id='123'>なら</span></span>"
+             "<span class='gp-popout' data-gp-id='999'>Noun</span>"}}
+    markup = _parse_structure(props, {"28": "な-adjectives", "123": "なら"})[1]
+    assert markup == ('<a gp="%E3%81%AA-adjectives">［な］Przymiotnik</a> + '
+                      '<em><a gp="%E3%81%AA%E3%82%89">なら</a></em>Rzeczownik')  # 999 - nie ma na liście
+    with app.test_request_context():
+        html = str(structure_html(markup))
+    assert '<a class="gp-link" href="/jlpt/bunpro/%E3%81%AA-adjectives">［な］Przymiotnik</a>' in html
+    # punkt spoza aplikacji - strona Bunpro
+    assert client.get("/jlpt/bunpro/nie-ma-takiego").headers["Location"] == "https://bunpro.jp/grammar_points/nie-ma-takiego"
+
+
+def test_bunpro_link_goes_to_point_in_app(app, client, data_dir):
+    merge_into_grammar_files([bunpro_point("それとも", japanese="それとも")], data_dir / "grammar")
+    app.config["GRAMMAR"].reload()
+    location = client.get("/jlpt/bunpro/それとも").headers["Location"]
+    assert location.startswith("/jlpt/N5/grammar/")
+
+
+def test_backup_keeps_last_copies(tmp_path):
+    from datetime import datetime, timedelta
+
+    from japanese_app.grammar_importer import BACKUPS_KEPT, backup_grammar_file
+
+    path = tmp_path / "n5.json"
+    path.write_text("{}", encoding="utf-8")
+    start = datetime(2026, 11, 1, 12)
+    for i in range(BACKUPS_KEPT + 2):
+        backup_grammar_file(path, now=start + timedelta(minutes=i))
+    copies = sorted(p.name for p in (tmp_path / "kopie").iterdir())
+    assert len(copies) == BACKUPS_KEPT and copies[-1] == "n5-20261101-120400.json"
+
+
+def test_examples_highlight_the_grammar_point():
+    from japanese_app.reviews import grammar_span, mark_grammar
+    from japanese_app.wk_progress import AnnotatedSegment
+
+    point = GrammarPoint(id="ka", level="N5", title="か", pattern="か")
+    ex = GrammarExample(jp="学生ですか。", cloze="学生です＿＿。", answers=["か"])
+    assert grammar_span(ex, point) == (4, 5)
+    segments = [AnnotatedSegment("学生", "がくせい", True), AnnotatedSegment("ですか。")]
+    marked = mark_grammar(ex.jp, segments, grammar_span(ex, point))
+    assert [(s.text, s.grammar) for s in marked] == [("学生", False), ("です", False), ("か", True), ("。", False)]
+    # bez dopasowanych czytań - całe zdanie podzielone tylko na fragmenty
+    assert [s.text for s in mark_grammar(ex.jp, None, (4, 5)) if s.grammar] == ["か"]
+    # przykład bez luki i bez wzorca w zdaniu - bez wyróżnienia
+    assert grammar_span(GrammarExample(jp="はい。"), point) is None

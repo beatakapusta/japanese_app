@@ -192,6 +192,10 @@ class DeepLClient:
 
         return [r if r is not None else "" for r in results]
 
+    def cached_outputs(self, max_len: int) -> set[str]:
+        """Krótkie tłumaczenia z cache (jednolinijkowe, do `max_len` znaków)."""
+        return {v for v in self._cache.values() if isinstance(v, str) and len(v) <= max_len and "\n" not in v}
+
     def flush(self) -> None:
         """Zapisuje cache tłumaczeń na dysk (na koniec większej partii)."""
         self._cache.flush()

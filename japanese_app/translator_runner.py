@@ -22,7 +22,7 @@ class TranslationJob(BackgroundJob):
     force: bool
     limit: int | None
     mode: str = "replace"
-    synonym_strategy: str = "merge"
+    synonym_strategy: str = "fix"
     note_strategy: str = "only_if_empty"
     stats: dict[str, int] = field(default_factory=dict)
     added_chars: list[str] = field(default_factory=list)

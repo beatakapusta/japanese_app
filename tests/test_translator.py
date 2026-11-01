@@ -7,7 +7,7 @@ import requests
 from fakes import FakeDeepL, FakeWaniKani, kanji_subject
 
 import japanese_app.translator.deepl_client as deepl_module
-from japanese_app.translator.cache import JsonCache
+from japanese_app.translator.cache import JsonCache, NotCached
 from japanese_app.translator.pipeline import TranslationPipeline, _strip_wk_markup
 
 
@@ -194,8 +194,11 @@ def test_vocabulary_gloss_is_lowercased_and_retried_on_wrong_part_of_speech(pipe
     class TitleDeepL(FakeDeepL):
         """Pierwsza próba jak dawny DeepL ("Do zastąpienia"), druga - poprawny bezokolicznik."""
         def translate_many(self, texts, **kwargs):
+            if kwargs.get("cached_only"):  # stare tłumaczenia (strategia "fix") - brak w cache
+                raise NotCached("brak")
             self.calls.append((list(texts), kwargs.get("context") or ""))
-            return ["zastąpić" if "previous attempt" in kwargs.get("context", "") else "Do zastąpienia"]
+            word = "zastąpić" if "previous attempt" in kwargs.get("context", "") else "Do zastąpienia"
+            return [f"代わる: „{word}”"]
 
     deepl = TitleDeepL()
     verb = {"id": 7, "object": "vocabulary", "data": {
@@ -203,5 +206,48 @@ def test_vocabulary_gloss_is_lowercased_and_retried_on_wrong_part_of_speech(pipe
         "meanings": [{"meaning": "To Substitute For"}], "readings": [{"reading": "かわる"}]}}
     translated = pipeline_factory(FakeWaniKani(), deepl).translate_subject(verb, meaning_note=False, reading_note=False)
     assert translated.meaning_synonyms == ["zastąpić"]
-    assert deepl.calls[0][0] == ["to substitute for"]  # małymi literami
+    assert deepl.calls[0][0] == ['代わる: "to substitute for"']  # z japońskim, małymi literami
     assert "VERB in the infinitive" in deepl.calls[0][1]
+
+
+def test_gloss_goes_with_japanese_so_deepl_picks_the_right_sense(pipeline_factory):
+    """"ship" przy 船 to statek, nie "wysyłać" - DeepL widzi japoński zapis obok glossu."""
+    class ShipDeepL(FakeDeepL):
+        def translate_many(self, texts, **kwargs):
+            if kwargs.get("cached_only"):  # stare tłumaczenia (strategia "fix") - brak w cache
+                raise NotCached("brak")
+            self.calls.append((list(texts), kwargs.get("context") or ""))
+            return ["船: „statek”" if "船" in texts[0] else "wysyłać"]
+
+    deepl = ShipDeepL()
+    ship = kanji_subject(5, "船", meanings=[{"meaning": "Ship"}, {"meaning": "Boat"}])
+    translated = pipeline_factory(FakeWaniKani(), deepl).translate_subject(ship, meaning_note=False, reading_note=False)
+    assert translated.meaning_synonyms == ["statek"]  # "Boat" też dał "statek" - bez powtórek
+    assert deepl.calls[0][0] == ['船: "ship"']
+    assert "kanji 船" in deepl.calls[0][1] and "other meanings: boat" in deepl.calls[0][1]
+
+
+def test_radical_without_character_is_translated_as_plain_gloss(pipeline_factory):
+    deepl = FakeDeepL()
+    radical = {"id": 8, "object": "radical", "data": {"characters": None, "slug": "gun", "level": 1,
+                                                      "meanings": [{"meaning": "Gun"}]}}
+    translated = pipeline_factory(FakeWaniKani(), deepl).translate_subject(radical, meaning_note=False)
+    assert translated.meaning_synonyms == ["PL:gun"]
+
+
+def test_fix_strategy_replaces_only_old_automatic_synonyms(pipeline_factory):
+    """"Wysyłka" wstawił kiedyś tłumacz (jest w cache DeepL) - znika; "moja łódka" to Twój - zostaje."""
+    class CachedDeepL(FakeDeepL):
+        def cached_outputs(self, max_len):
+            return {"Wysyłka", "Łódź"}
+
+    wk = FakeWaniKani(
+        subjects=[kanji_subject(5, "船", meanings=[{"meaning": "Ship"}])],
+        materials=[{"id": 9, "data": {"subject_id": 5, "meaning_synonyms": ["Łódź", "Wysyłka", "moja łódka", "Ship"],
+                                      "meaning_note": "x", "reading_note": "x"}}],
+    )
+    seen = []
+    pipeline_factory(wk, CachedDeepL()).run(types=("kanji",), levels=[1], ids=None, synonym_strategy="fix",
+                                            on_result=lambda r, *_: seen.append(r.synonyms))
+    # automatyczne "Łódź" i "Wysyłka" (nie ma ich w nowym tłumaczeniu) i angielskie "Ship" wypadają
+    assert seen == [["moja łódka", "PL:ship"]]

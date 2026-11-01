@@ -49,7 +49,9 @@ Serwer odpowiada w 5-100 ms; czas idzie głównie na rysowanie w przeglądarce.
 
 ## 4. Porządki (wymagają Twojej zgody - usuwanie jest nieodwracalne)
 
-- [ ] `Documents/.git` - stare repozytorium w folderze nadrzędnym.
+- [x] `Documents/.git` - stare repozytorium w folderze nadrzędnym (1.11.2026: przemianowane
+  na `Documents/.git-stary-szkic-japanese_app` - jeden commit „First draft”, wszystko jest
+  już w obecnym repo; folder można usunąć).
 - [ ] Stare kopie projektu i gałąź `kopia-przed-przepisaniem`.
 
 ## Do zapamiętania

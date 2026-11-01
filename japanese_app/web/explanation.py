@@ -14,7 +14,9 @@ from __future__ import annotations
 
 import html
 import re
+from urllib.parse import unquote
 
+from flask import url_for
 from markupsafe import Markup, escape
 
 from ..furigana import is_kanji
@@ -196,6 +198,9 @@ def structure_html(text: str, pattern: str = "") -> Markup:
     out: list[str] = []
     for i, part in enumerate(parts):
         if i % 2:  # znacznik z listy dozwolonych
+            if part.startswith("<a gp="):  # odnośnik do innego punktu
+                href = url_for("grammar_by_bunpro", slug=unquote(part[len('<a gp="'):-2]))
+                part = f'<a class="gp-link" href="{escape(href)}">'
             out.append(part)
             continue
         safe = str(escape(html.unescape(part)))

@@ -164,3 +164,9 @@ label:hover > .answer-bubble { background: #f1f5f9; }
 .legend-drawer[open] { animation: legend-in 0.2s ease-out; }
 @keyframes legend-in { from { transform: translateX(100%); } }
 @media (prefers-reduced-motion: reduce) { .legend-drawer[open] { animation: none; } }
+
+/* Punkt gramatyki w zdaniach przykładowych - ten sam niebieski co w konstrukcji. */
+.ex-grammar { color: #2563eb; font-weight: 600; }
+/* Odnośnik do innego punktu w konstrukcji (np. ［い］Przymiotnik -> punkt o przymiotnikach -i). */
+.structure a.gp-link { color: inherit; text-decoration: underline dotted #94a3b8; text-underline-offset: 3px; }
+.structure a.gp-link:hover { color: #0284c7; text-decoration-color: currentColor; }

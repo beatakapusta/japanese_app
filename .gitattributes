@@ -1,0 +1,8 @@
+# Końce linii: w repo i na dysku zawsze LF (bez ostrzeżeń "LF will be replaced by CRLF").
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.png binary
+*.jpg binary
+*.pdf binary
+*.mp3 binary

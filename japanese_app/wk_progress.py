@@ -95,6 +95,7 @@ class AnnotatedSegment:
     text: str
     reading: str = ""
     known: bool | None = None  # None = nie kanji albo brak danych WaniKani
+    grammar: bool = False  # fragment z punktem gramatyki (wyróżniony w przykładach)
 
 
 class WaniKaniProgress:
