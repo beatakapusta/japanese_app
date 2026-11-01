@@ -234,3 +234,40 @@ def test_learned_points_are_tinted_on_level_page_and_list(client):
     for url in ("/jlpt/N5", "/jlpt/N5/grammar"):
         body = client.get(url).data.decode()
         assert body.count("✓ w powtórkach") == 1 and "bg-violet-50" in body
+
+
+def test_wrong_answer_is_explained():
+    from japanese_app.grammar import GrammarExample, GrammarPoint
+    from japanese_app.reviews import explain_answer
+
+    sore = GrammarPoint(id="sore", level="N5", title="それ", pattern="それ", meaning="to (przy tobie)",
+                        structure="Demonstrative noun", explanation="Wskazuje rzecz blisko słuchacza.\n\nDalej.")
+    kore = GrammarPoint(id="kore", level="N5", title="これ", pattern="これ", meaning="to (przy mnie)")
+    ex = GrammarExample(jp="それも本です。", cloze="＿＿も本です。", answers=["それ"], tense="Near the listener")
+
+    result = explain_answer(sore, ex, "これ", ["それ"], other=kore, difference="これ - blisko mówiącego",
+                            explanation=sore.explanation)
+    assert result.wrong == ["„これ” to inny punkt gramatyki: これ – to (przy mnie).", "Różnica: これ - blisko mówiącego."]
+    assert result.right == ["それ: to (przy tobie).", "Budowa: Zaimek wskazujący.",
+                            "W tym zdaniu: blisko słuchacza.", "Wskazuje rzecz blisko słuchacza."]
+    # "Nie wiem" - bez części o złej odpowiedzi
+    assert explain_answer(sore, ex, "", ["それ"]).wrong == []
+    # podpowiedź Bunpro do konkretnej odpowiedzi ma pierwszeństwo
+    assert explain_answer(sore, ex, "あれ", ["それ"], near_miss_hint="Za daleko.").wrong == ["Za daleko."]
+
+
+def test_review_question_has_no_hint_and_explains_wrong_answers(app, client):
+    """Wskazówka (np. "blisko słuchacza") dublowała "Podpowiedź: jaka gramatyka?" - jest dopiero w wyjaśnieniu."""
+    grammar = app.config["GRAMMAR"]
+    target = next(p for p in grammar.by_level("N5") if any(cloze_for(ex, p) for ex in p.examples))
+    for ex in target.examples:
+        ex.tense = "Near the listener"
+    client.post("/powtorki/dodaj", data={"level": "N5", "point_id": target.id})
+    page = client.get("/powtorki/sesja").data.decode()
+    assert "Wskazówka" not in page and "blisko słuchacza" not in page
+    assert "/api/powtorki/wyjasnienie" in page
+    index = next(i for i, ex in enumerate(target.examples) if cloze_for(ex, target))
+    data = client.get("/api/powtorki/wyjasnienie",
+                      query_string={"level": "N5", "point_id": target.id, "ex": index, "odp": "ぬ"}).get_json()
+    assert data["wrong"] and "W tym zdaniu: blisko słuchacza." in data["right"]
+    assert client.get("/api/powtorki/wyjasnienie", query_string={"level": "N5", "point_id": "nie-ma"}).status_code == 404

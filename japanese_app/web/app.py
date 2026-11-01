@@ -93,6 +93,7 @@ def create_app(data_dir: Path = DATA_DIR) -> Flask:
             "READABILITY_MODES": READABILITY_MODES,
         }
 
+    app.jinja_env.globals["KANJI_BATCH"] = 240  # kafelki w partii (makro kanji_grid); dzieli się przez 6, 10, 12 i 16 kolumn
     app.add_template_filter(plural_pl, "plural")
     app.add_template_filter(number_pl, "pl_num")
     app.add_template_filter(polish_grammar_terms, "pl_terms")

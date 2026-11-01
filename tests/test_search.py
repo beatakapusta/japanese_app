@@ -147,3 +147,32 @@ def test_form_queries(grammar_with_bunpro_forms, query, expected):
 def test_bracket_patterns_split_into_variants():
     from japanese_app.grammar import GrammarPoint
     assert set(GrammarPoint(id="x", level="N4", title="x", pattern="Verb[て]").pattern_variants) == {"Verb", "て"}
+
+
+def test_search_shows_at_once_and_loads_jisho_and_deepl_in_background(app, client, monkeypatch):
+    """Bez cache: gramatyka od razu, słowa (Jisho + DeepL) doładowuje deferred.js z ?pelne=1."""
+    from japanese_app.translator.cache import NotCached
+
+    class EnglishDeepL(FakeDeepL):
+        def translate_many(self, texts, cached_only=False, **kwargs):
+            if cached_only and not set(texts) <= self.translated:
+                raise NotCached("brak")
+            self.translated.update(texts)
+            return ["despite" if kwargs.get("target_lang") == "EN-US" else "PL:" + t for t in texts]
+
+    jisho_cache: set[str] = set()
+
+    def search(self, keyword, limit=None, cached_only=False):
+        if cached_only and keyword not in jisho_cache:
+            raise NotCached(keyword)
+        jisho_cache.add(keyword)
+        return [{"japanese": [{"word": "にも関わらず"}], "senses": [{"english_definitions": ["despite"]}]}]
+
+    monkeypatch.setattr(JishoClient, "search", search)
+    app.config["DEEPL"] = EnglishDeepL()
+    body = client.get("/search?q=mimo").data.decode()
+    assert 'data-deferred="/search?q=mimo&amp;pelne=1"' in body and "Gramatyka (" in body
+    assert "にも関わらず" not in body
+    body = client.get("/search?q=mimo&pelne=1").data.decode()
+    assert "にも関わらず" in body and "data-deferred=" not in body
+    assert "にも関わらず" in client.get("/search?q=mimo").data.decode()  # potem z cache, od razu

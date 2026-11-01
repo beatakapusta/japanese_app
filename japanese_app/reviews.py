@@ -9,10 +9,12 @@ Najpierw wybieramy zdania, których wszystkie kanji znasz z WaniKani.
 from __future__ import annotations
 
 import random
+import re
+import unicodedata
 from dataclasses import dataclass, field, replace
 
 from .furigana import kanji_in
-from .grammar import CLOZE_BLANK, GrammarExample, GrammarPoint
+from .grammar import CLOZE_BLANK, GrammarExample, GrammarPoint, end_sentence, polish_structure
 from .wk_progress import AnnotatedSegment, WaniKaniProgress
 
 
@@ -71,9 +73,13 @@ TENSE_LABELS = {
 }
 
 
+# Etykiety Bunpro, które nic nie podpowiadają ("Wskazówka: partykuła") - pomijamy.
+HINTLESS_TENSES = {"particle"}
+
+
 def tense_pl(tense: str) -> str:
     parts = [p.strip().strip("[]").strip() for p in tense.split(",")]
-    return ", ".join(TENSE_LABELS.get(p.lower(), p) for p in parts if p)
+    return ", ".join(TENSE_LABELS.get(p.lower(), p) for p in parts if p and p.lower() not in HINTLESS_TENSES)
 
 
 @dataclass(frozen=True)
@@ -213,3 +219,87 @@ def kanji_answer(question: Question, wk: WaniKaniProgress) -> tuple[str, bool]:
     written = next((a for a in question.answers if kanji_in(a)), "")
     known = bool(written) and wk.loaded and all(wk.is_known(ch) for ch in kanji_in(written))
     return written, known
+
+
+# --- wyjaśnienie po odpowiedzi ---
+
+_ANSWER_NOISE_RE = re.compile(r"[\s。、．，！？!?.,~〜～「」]")
+_EXPLANATION_LEAD_MAX = 260
+
+
+def normalize_answer(text: str) -> str:
+    """Jak normalize() w review_session.html: szerokość znaków, interpunkcja, katakana = hiragana."""
+    text = _ANSWER_NOISE_RE.sub("", unicodedata.normalize("NFKC", text or ""))
+    return "".join(chr(ord(ch) - 0x60) if "ァ" <= ch <= "ヶ" else ch for ch in text)
+
+
+@dataclass
+class AnswerExplanation:
+    wrong: list[str] = field(default_factory=list)  # dlaczego Twoja odpowiedź nie pasuje
+    right: list[str] = field(default_factory=list)  # dlaczego poprawna jest ta
+
+
+def explain_answer(
+    point: GrammarPoint,
+    example: GrammarExample | None,
+    answer: str,
+    answers: list[str],
+    *,
+    other: GrammarPoint | None = None,
+    difference: str = "",
+    near_miss_hint: str = "",
+    explanation: str = "",
+) -> AnswerExplanation:
+    """Dlaczego `answer` jest zła, a `answers[0]` dobra - z tego, co wiemy o punkcie.
+
+    `other` - inny punkt gramatyki, którego wzorcem jest Twoja odpowiedź (z wyszukiwarki),
+    `difference` - opis różnicy między nimi (Podobne punkty z Bunpro), `near_miss_hint` -
+    podpowiedź Bunpro dla tej konkretnej odpowiedzi, `explanation` - objaśnienie punktu po polsku.
+    """
+    out = AnswerExplanation()
+    correct = answers[0] if answers else point.label
+    hint = tense_pl(example.tense) if example else ""
+    given = normalize_answer(answer)
+    if given:
+        same_point = given in {normalize_answer(v) for v in point.pattern_variants}
+        if near_miss_hint:
+            out.wrong.append(near_miss_hint)
+        if other is not None and other is not point:
+            out.wrong.append(end_sentence(f"„{answer}” to inny punkt gramatyki: {other.label} – {other.short_meaning}"))
+            if difference:
+                out.wrong.append(end_sentence(f"Różnica: {difference}"))
+        elif same_point or any(given[:1] == normalize_answer(a)[:1] and given != normalize_answer(a) for a in answers):
+            form = f" Tutaj potrzebna jest forma: {hint}." if hint else ""
+            out.wrong.append(f"„{answer}” to ta sama gramatyka, ale w innej formie niż wymaga to zdanie.{form}")
+        elif not near_miss_hint:
+            out.wrong.append(f"„{answer}” nie pasuje do konstrukcji tego punktu ani do sensu zdania.")
+    name = point.label if normalize_answer(correct) == normalize_answer(point.label) else f"{correct} – {point.label}"
+    out.right.append(end_sentence(f"{name}: {point.short_meaning}"))
+    structure = _structure_line(point)
+    if structure:
+        out.right.append(end_sentence(f"Budowa: {structure}"))
+    if hint:
+        out.right.append(f"W tym zdaniu: {hint}.")
+    lead = _lead(explanation)
+    if lead:
+        out.right.append(lead)
+    return out
+
+
+def _structure_line(point: GrammarPoint) -> str:
+    """Pierwsza linijka konstrukcji, która coś buduje (bez nagłówków "Potocznie:")."""
+    for line in polish_structure(point.structure).split("\n"):
+        line = line.strip()
+        if line and not line.endswith(":"):
+            return line
+    return ""
+
+
+def _lead(explanation: str) -> str:
+    """Pierwsze zdania objaśnienia - do ok. _EXPLANATION_LEAD_MAX znaków, całymi zdaniami."""
+    first = (explanation or "").strip().split("\n\n")[0].strip()
+    if len(first) <= _EXPLANATION_LEAD_MAX:
+        return first
+    cut = first[:_EXPLANATION_LEAD_MAX]
+    end = max(cut.rfind(". "), cut.rfind("! "), cut.rfind("? "))
+    return cut[: end + 1] if end > 0 else cut.rsplit(" ", 1)[0] + "…"

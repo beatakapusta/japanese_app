@@ -66,12 +66,14 @@ def _enrich_jisho_examples_with_polish(
 
 
 def polish_jisho_search_entries(
-    entries: list[dict], deepl: DeepLClient, max_entries: int = 5, max_senses: int = 3
+    entries: list[dict], deepl: DeepLClient, max_entries: int = 5, max_senses: int = 3,
+    cached_only: bool = False,
 ) -> None:
     """Dopisuje polish_definitions do pierwszych senses pierwszych wpisów (in-place).
 
     Jedno zapytanie DeepL na wpis (wszystkie jego znaczenia razem) i tylko
-    `max_entries` wpisów - dalsze zostają po angielsku.
+    `max_entries` wpisów - dalsze zostają po angielsku. `cached_only` - tylko z cache
+    (NotCached przy pierwszym brakującym; wcześniejsze wpisy zostają przetłumaczone).
     """
     for entry in entries[:max_entries]:
         jp = entry.get("japanese", [{}])[0]
@@ -88,7 +90,8 @@ def polish_jisho_search_entries(
             "Separate sub-senses with '; '."
         )
         lines = ["; ".join(s["english_definitions"][:6]) for s in senses]
-        for sense, polish in zip(senses, deepl.translate_many(lines, source_lang="EN", context=ctx)):
+        polish_lines = deepl.translate_many(lines, source_lang="EN", context=ctx, cached_only=cached_only)
+        for sense, polish in zip(senses, polish_lines):
             sense["polish_definitions"] = polish.strip()
 
 
@@ -117,7 +120,7 @@ class JishoClient:
             raise RuntimeError(f"Jisho {resp.status_code}: {resp.text[:200]}")
         data = resp.json().get("data", [])
         self._cache.set(key, data)
-        self._cache.flush()
+        self._cache.flush_if_due()  # cały plik - najwyżej co kilka sekund; reszta przy wyjściu
         return data if limit is None else data[:limit]
 
     def lookup_kanji(self, character: str) -> dict[str, Any] | None:

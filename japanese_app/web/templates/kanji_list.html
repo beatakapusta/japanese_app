@@ -14,10 +14,8 @@
 {{ wkui.kanji_summary_box(kanji_summary, "kanji " ~ level) }}
 
 {% if kanji %}
-  <div class="grid grid-cols-6 sm:grid-cols-10 lg:grid-cols-12 gap-2">
-    {% for ch in kanji %}
-      {{ wkui.kanji_tile(ch, "text-3xl shadow-sm") }}
-    {% endfor %}
+  <div class="space-y-2">
+    {{ wkui.kanji_grid(kanji, "grid-cols-6 sm:grid-cols-10 lg:grid-cols-12 gap-2", "kanji-tiles-lg") }}
   </div>
 {% else %}
   <p class="text-slate-500">Brak kanji dla tego poziomu.</p>

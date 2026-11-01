@@ -138,8 +138,12 @@ def test_lesson_names_translated_on_list(app, client, data_dir):
     deepl = FakeDeepL()
     app.config["DEEPL"] = deepl
     body = client.get("/jlpt/N5/grammar").data.decode()
-    assert "Lekcja 1: PL:Test" in body
+    # lista nie czeka na DeepL: najpierw angielska nazwa, polską dociąga skrypt z /api/.../lekcje
+    assert "Lekcja 1: Test" in body and "/api/jlpt/N5/lekcje" in body and not deepl.calls
+    assert client.get("/api/jlpt/N5/lekcje").get_json()["Lekcja 1: Test"] == "Lekcja 1: PL:Test"
     assert len(deepl.calls) == 1  # wszystkie nazwy lekcji w jednym zapytaniu
+    body = client.get("/jlpt/N5/grammar").data.decode()
+    assert "Lekcja 1: PL:Test" in body and "/api/jlpt/N5/lekcje" not in body  # potem z cache
 
 
 @pytest.mark.parametrize("pattern, label", [
@@ -361,3 +365,23 @@ def test_examples_highlight_the_grammar_point():
     assert [s.text for s in mark_grammar(ex.jp, None, (4, 5)) if s.grammar] == ["か"]
     # przykład bez luki i bez wzorca w zdaniu - bez wyróżnienia
     assert grammar_span(GrammarExample(jp="はい。"), point) is None
+
+
+def test_example_sentences_end_with_a_full_stop():
+    from japanese_app.grammar import end_sentence
+
+    assert end_sentence("私の本", japanese=True) == "私の本。"
+    assert end_sentence("自転車はいいね。︎", japanese=True) == "自転車はいいね。"  # niewidoczny znak z Bunpro
+    assert end_sentence("これは本です＿＿", japanese=True) == "これは本です＿＿。"
+    assert end_sentence("「はい」", japanese=True) == "「はい」"
+    assert end_sentence("見る → 見ます", japanese=True) == "見る → 見ます"  # tabelka odmiany, nie zdanie
+    assert end_sentence("Moja książka") == "Moja książka."
+    assert end_sentence("'It is mine'") == "'It is mine'."
+    assert end_sentence("Naprawdę?") == "Naprawdę?" and end_sentence("") == ""
+
+
+def test_particle_is_not_a_review_hint():
+    from japanese_app.reviews import tense_pl
+
+    assert tense_pl("Particle") == ""
+    assert tense_pl("Particle, Non-exhaustive") == "przykładowo (nie wszystko)"

@@ -26,7 +26,7 @@ from ..official_jlpt import BOOKLETS, SOURCE_PAGE, VOLUMES, OfficialWorkbooks, W
 from ..official_jlpt import LEVELS as OFFICIAL_LEVELS
 from ..jlptsuccess import JlptSuccess, JlptSuccessUnavailable
 from ..furigana import has_japanese
-from ..grammar import TIER_EXACT, TIER_MEANING, TIER_PATTERN, GrammarService
+from ..grammar import TIER_EXACT, TIER_MEANING, TIER_PATTERN, GrammarService, end_sentence
 from ..grammar_importer import (
     BUNPRO_DETAIL_URL_TPL,
     EXAMPLE_CONTEXT,
@@ -50,7 +50,7 @@ from ..recommend import (
     readability_by_id,
     recommend,
 )
-from ..reviews import build_question, grammar_span, kanji_answer, mark_grammar
+from ..reviews import build_question, cloze_for, explain_answer, grammar_span, kanji_answer, mark_grammar, normalize_answer
 from ..romaji import ROMAJI_TABLE, to_hiragana
 from ..srs import GrammarSrs
 from ..translator import parse_levels
@@ -120,10 +120,10 @@ def _point_translations(point, cached_only: bool = False) -> tuple[str, list[str
                 point, deepl, current_app.config["CFG"].speaker_gender, cached_only=cached_only
             )
         except NotCached:
-            return explanation, translations, "", True
+            return explanation, [end_sentence(t) for t in translations], "", True
         except Exception as exc:  # noqa: BLE001
-            return explanation, translations, str(exc), False
-    return explanation, translations, "", False
+            return explanation, [end_sentence(t) for t in translations], str(exc), False
+    return explanation, [end_sentence(t) for t in translations], "", False
 
 
 def _point_extras(point, cached_only: bool = False) -> tuple[str, list[str], bool]:
@@ -303,6 +303,12 @@ def register_routes(app: Flask) -> None:
             attribution=OPENJLPT_ATTRIBUTION,
         )
 
+    @app.route("/api/jlpt/<level>/lekcje")
+    def lesson_names_api(level: str):
+        """Polskie nazwy lekcji poziomu (DeepL, raz - potem z cache) - doładowanie listy gramatyki."""
+        level = _validate_level(level)
+        return jsonify(_lesson_names(p.lesson for p in _grammar().by_level(level))[0])
+
     @app.route("/api/jlpt/<level>/grammar/szukaj")
     def grammar_filter(level: str):
         """Filtr na liście gramatyki - ta sama wyszukiwarka co w nagłówku (romaji, ogonki...)."""
@@ -338,12 +344,15 @@ def register_routes(app: Flask) -> None:
     def grammar_list(level: str):
         level = _validate_level(level)
         grammar = _grammar().by_level(level)
+        # nazwy lekcji z cache; brakujące tłumaczy w tle /api/.../lekcje (skrypt na stronie)
+        lesson_names, lessons_pending = _lesson_names((p.lesson for p in grammar), cached_only=True)
         return render_template(
             "grammar_list.html",
             level=level,
             grammar=grammar,
             groups=_grammar().grouped(level),
-            lesson_names=_lesson_names(p.lesson for p in grammar),
+            lesson_names=lesson_names,
+            lessons_pending=lessons_pending,
             readability=readability_by_id(grammar, _wk(), readability_mode()),
             learned=_srs().learned_ids(),
         )
@@ -378,7 +387,7 @@ def register_routes(app: Flask) -> None:
             examples.append((
                 ex,
                 mark_grammar(ex.jp, aligned, grammar_span(ex, point)),
-                translations[i] or ex.en,
+                translations[i] or end_sentence(ex.en),
                 bool(translations[i]),
                 aligned is not None,
             ))
@@ -389,7 +398,7 @@ def register_routes(app: Flask) -> None:
             point=point,
             prev_point=prev_point,
             next_point=next_point,
-            lesson_names=_lesson_names([point.lesson], cached_only=not _full_render()),
+            lesson_names=_lesson_names([point.lesson], cached_only=not _full_render())[0],
             srs_item=_srs().get(level, point.id),
             position=position,
             total=total,
@@ -410,21 +419,26 @@ def register_routes(app: Flask) -> None:
         if level and level not in JLPT_LEVELS:
             level = None
         query = normalize_query(query)
+        # Bez ?pelne=1 tylko to, co jest w cache (Jisho, DeepL) - strona pokazuje się od razu,
+        # resztę (sekcja #search-words) doładowuje deferred.js.
+        cached_only = not _full_render()
         ranked = _grammar().search(query, level=level) if query else []
-        jisho_query, jisho_note = _jisho_query(query, {tier for tier, _ in ranked})
+        jisho_query, jisho_note, pending = _jisho_query(query, {tier for tier, _ in ranked}, cached_only)
         # Słowa z list JLPT (OpenJLPT, bez internetu); polskie zapytanie - przez angielskie
         # tłumaczenie, które i tak idzie do Jisho.
         english = english_terms(jisho_query) if jisho_note else None
         vocab_hits = _vocab_search(query, english, [level] if level else JLPT_LEVELS) if query else []
         vocab_meanings, vocab_pending = _vocab_meanings([w for _, _, w in vocab_hits[:VOCAB_SEARCH_SHOWN]],
-                                                        cached_only=not _full_render())
+                                                        cached_only=cached_only)
         jisho_results: list = []
-        if jisho_query:
+        if jisho_query and not pending:
             try:
-                jisho_results = _jisho().search(jisho_query, limit=15)
+                jisho_results = _jisho().search(jisho_query, limit=15, cached_only=cached_only)
                 deepl = current_app.config.get("DEEPL")
                 if deepl and jisho_results:
-                    polish_jisho_search_entries(jisho_results, deepl)
+                    polish_jisho_search_entries(jisho_results, deepl, cached_only=cached_only)
+            except NotCached:
+                pending = True
             except Exception:  # noqa: BLE001
                 jisho_results = []
         return render_template(
@@ -437,7 +451,7 @@ def register_routes(app: Flask) -> None:
             jisho_note=jisho_note,
             vocab_hits=[(lvl, i, w, m) for (lvl, i, w), m in zip(vocab_hits, vocab_meanings)],
             vocab_total=len(vocab_hits),
-            vocab_pending=vocab_pending,
+            words_pending=vocab_pending or pending,
         )
 
     @app.route("/translator", methods=["GET", "POST"])
@@ -806,7 +820,7 @@ def register_routes(app: Flask) -> None:
             question = build_question(point, _wk())
             _, translations, _, pending = _point_translations(point, cached_only=True)
             example_index = point.examples.index(question.example) if question.example else -1
-            hints = _near_miss_hints(question)
+            hints = _near_miss_hints(question.example)
             written, kanji_known = kanji_answer(question, _wk())
             return render_template(
                 "review_session.html",
@@ -847,6 +861,34 @@ def register_routes(app: Flask) -> None:
         stats["correct" if correct else "wrong"] += 1
         session["reviews"] = stats
         return redirect(url_for("review_session"))
+
+    @app.route("/api/powtorki/wyjasnienie")
+    def review_explanation():
+        """Po złej odpowiedzi (albo "Nie wiem"): dlaczego Twoja odpowiedź nie pasuje i dlaczego
+        poprawna jest ta - z punktu, podobnych punktów i podpowiedzi Bunpro. Strona pobiera to
+        w tle po odpowiedzi, więc może poczekać na DeepL (potem z cache)."""
+        point = _grammar().get(_validate_level(request.args.get("level", "")), request.args.get("point_id", ""))
+        if not point:
+            abort(404)
+        index = request.args.get("ex", type=int)  # 0 = pierwsze zdanie (_parse_int odrzuca 0)
+        example = point.examples[index] if index is not None and 0 <= index < len(point.examples) else None
+        found = cloze_for(example, point) if example else None
+        answer = request.args.get("odp", "").strip()
+        given = normalize_answer(answer)
+        other = next((p for tier, p in _grammar().search(answer) if tier <= TIER_PATTERN and p is not point
+                      and given in {normalize_answer(v) for v in p.pattern_variants}), None) if given else None
+        difference = ""
+        if other is not None:
+            _, notes, _ = _point_extras(point)
+            for rel, note in zip(point.related, notes):
+                if rel.get("slug") in (other.bunpro_slug, other.id):
+                    difference = note or rel.get("note_en", "")
+        near = {normalize_answer(a): hint for a, hint in _near_miss_hints(example).items()}
+        explanation = point.explanation or _point_translations(point)[0]
+        result = explain_answer(point, example, answer, found[1] if found else [], other=other,
+                                difference=difference, near_miss_hint=near.get(given, ""),
+                                explanation=explanation)
+        return jsonify({"wrong": result.wrong, "right": result.right})
 
     @app.route("/grammar/reload", methods=["POST"])
     def grammar_reload():
@@ -992,9 +1034,9 @@ def _session_stats() -> dict[str, int]:
     return {"correct": int(stats.get("correct", 0)), "wrong": int(stats.get("wrong", 0))}
 
 
-def _near_miss_hints(question) -> dict[str, str]:
-    """Prawie dobre odpowiedzi -> podpowiedź po polsku (DeepL z cache; inaczej po angielsku)."""
-    misses = question.example.near_misses if question.example else {}
+def _near_miss_hints(example) -> dict[str, str]:
+    """Prawie dobre odpowiedzi zdania -> podpowiedź po polsku (DeepL z cache; inaczej po angielsku)."""
+    misses = example.near_misses if example else {}
     if not misses:
         return {}
     deepl = current_app.config.get("DEEPL")
@@ -1053,45 +1095,51 @@ def _vocab_search(query: str, english: list[str] | None, levels) -> list[tuple[s
     return hits
 
 
-def _english_query(query: str) -> str:
-    """Polskie zapytanie po angielsku (DeepL, z cache); "" - bez DeepL, błąd albo bez zmian."""
+def _english_query(query: str, cached_only: bool = False) -> str:
+    """Polskie zapytanie po angielsku (DeepL, z cache); "" - bez DeepL, błąd albo bez zmian.
+    `cached_only` - bez DeepL; NotCached, gdy tłumaczenia jeszcze nie ma."""
     deepl = current_app.config.get("DEEPL")
     if deepl is None:
         return ""
     try:
         english = deepl.translate_one(
-            query, source_lang=None, target_lang="EN-US",
+            query, source_lang=None, target_lang="EN-US", cached_only=cached_only,
             context="A search query for a Japanese-English dictionary. Translate to English keywords only.",
         ).strip()
+    except NotCached:
+        raise
     except Exception:  # noqa: BLE001
         return ""
     return "" if english.lower() == query.lower() else english
 
 
-def _jisho_query(query: str, grammar_tiers: set[int]) -> tuple[str, str]:
-    """(zapytanie do Jisho, notka dla UI). Jisho to słownik japońsko-angielski.
+def _jisho_query(query: str, grammar_tiers: set[int], cached_only: bool = False) -> tuple[str, str, bool]:
+    """(zapytanie do Jisho, notka dla UI, czeka na DeepL). Jisho to słownik japońsko-angielski.
 
     Japoński i romaji ("taberu") idzie bez zmian. Polskie zapytanie ("mimo",
     "nawet jeśli") tłumaczymy na angielski - jedno zapytanie DeepL, z cache.
     Romaji, które pasuje tylko do polskich znaczeń gramatyki, traktujemy jak polskie.
     """
     if not query or has_japanese(query):
-        return query, ""
+        return query, "", False
     looks_polish = to_hiragana(query) is None or (
         TIER_MEANING in grammar_tiers and not grammar_tiers & {TIER_EXACT, TIER_PATTERN}
     )
-    english = _english_query(query) if looks_polish else ""
+    try:
+        english = _english_query(query, cached_only) if looks_polish else ""
+    except NotCached:
+        return query, "", True
     if not english:
-        return query, ""
-    return english, f"Jisho jest słownikiem angielskim - szukam „{english}” (z polskiego „{query}”)."
+        return query, "", False
+    return english, f"Jisho jest słownikiem angielskim - szukam „{english}” (z polskiego „{query}”).", False
 
 
-def _lesson_names(lessons, cached_only: bool = False) -> dict[str, str]:
-    """Polskie nazwy lekcji Bunpro: "Lekcja 15: Amounts/Counting" -> "Lekcja 15: Ilości...".
+def _lesson_names(lessons, cached_only: bool = False) -> tuple[dict[str, str], bool]:
+    """(polskie nazwy lekcji Bunpro, czeka na DeepL): "Lekcja 15: Amounts/Counting" -> "Lekcja 15: Ilości...".
 
     Najpierw ręczne tłumaczenia z imported/lekcje.json; pozostałe - jedno zapytanie
     DeepL na wszystkie nazwy na stronie, potem z cache (`cached_only` - bez DeepL;
-    brakujące zostają po angielsku).
+    brakujące zostają po angielsku, a "czeka" = True).
     """
     lessons = list(dict.fromkeys(lessons))
     known = _grammar().lesson_names()
@@ -1103,14 +1151,16 @@ def _lesson_names(lessons, cached_only: bool = False) -> dict[str, str]:
         if lesson and lesson not in names and lesson.startswith("Lekcja ") and ": " in lesson
     }
     if deepl is None or not titles:
-        return names
+        return names, False
     try:
         polish = deepl.translate_many(
             list(titles.values()), source_lang="EN", glossary=GRAMMAR_GLOSSARY,
             context="Titles of lessons in a Japanese grammar course. Short, natural Polish titles.",
             cached_only=cached_only,
         )
-    except Exception:  # noqa: BLE001 - także NotCached
-        return names
+    except NotCached:
+        return names, True
+    except Exception:  # noqa: BLE001
+        return names, False
     names.update({lesson: f"{lesson.split(': ', 1)[0]}: {pl}" for lesson, pl in zip(titles, polish)})
-    return names
+    return names, False

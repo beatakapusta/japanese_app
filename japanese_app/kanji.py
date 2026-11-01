@@ -98,11 +98,11 @@ class KanjiService:
             return None
         if resp.status_code == 404:
             self._cache.set(key, None)
-            self._cache.flush()
+            self._cache.flush_if_due()
             return None
         if resp.status_code != 200:
             return None
         data = resp.json()
         self._cache.set(key, data)
-        self._cache.flush()
+        self._cache.flush_if_due()  # cały plik - najwyżej co kilka sekund; reszta przy wyjściu
         return data

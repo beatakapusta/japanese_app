@@ -2,17 +2,24 @@
 
 {# Kolory etapów SRS: klasy .srs-<etap> w static/css/style.css (łagodny gradient zieleni). #}
 
-{% macro kanji_tile(ch, size_classes) %}
-  {% set kp = wk_progress.get(ch) %}
-  {% set tier = wk_progress.tier(ch) %}
-  <a href="{{ url_for('kanji_detail', character=ch) }}"
-     {% if kp %}title="WaniKani poz. {{ kp.level }} · {{ kp.stage_name }}"
-     {% elif tier == 'not_in_wk' %}title="Tego kanji nie ma w WaniKani"{% endif %}
-     class="aspect-square flex items-center justify-center font-jp rounded-md border transition hover:shadow {{ size_classes }}
-            {% if tier %}srs-{{ tier }}{% else %}bg-white border-slate-200 hover:bg-sakura-100{% endif %}">
-    {{ ch }}
-  </a>
-{% endmacro %}
+{# Kafelek kanji - wygląd w style.css (.kanji-tile, .srs-*): na N1 jest ich ~1250, więc
+   zamiast kilkunastu klas Tailwinda na każdym jedna klasa i bez białych znaków. #}
+{% macro kanji_tile(ch) -%}
+  {%- set kp = wk_progress.get(ch) -%}
+  {%- set tier = wk_progress.tier(ch) -%}
+  <a href="{{ url_for('kanji_detail', character=ch) }}" class="kanji-tile{% if tier %} srs-{{ tier }}{% endif %}"
+     {%- if kp %} title="WaniKani poz. {{ kp.level }} · {{ kp.stage_name }}"
+     {%- elif tier == 'not_in_wk' %} title="Tego kanji nie ma w WaniKani"{% endif %}>{{ ch }}</a>
+{%- endmacro %}
+
+{# Siatka kafelków w partiach - partia poza ekranem nie jest rysowana (content-visibility). #}
+{% macro kanji_grid(chars, grid_classes, size_class) -%}
+  {%- for part in chars|batch(KANJI_BATCH) %}
+    <div class="kanji-batch grid {{ grid_classes }} {{ size_class }}">
+      {%- for ch in part %}{{ kanji_tile(ch) }}{% endfor -%}
+    </div>
+  {%- endfor %}
+{%- endmacro %}
 
 {% macro status_bar() %}
   {% set s = wk_progress.public_state() %}
@@ -111,27 +118,27 @@
 {% endmacro %}
 
 {# Ile kanji z przykładów punktu gramatyki już znasz. #}
-{% macro readability_badge(r) %}
-  {% if r %}
-    {% set label %}
+{% macro readability_badge(r) -%}
+  {%- if r -%}
+    {%- set label -%}
       {%- if r.mode == 'kanji' -%}
         znasz {{ r.pct }}% kanji
       {%- else -%}
         czytasz {{ r.sentences_readable }}/{{ r.sentences_total }} zdań
       {%- endif -%}
-    {% endset %}
-    {% if r.kanji_total == 0 %}
+    {%- endset -%}
+    {%- if r.kanji_total == 0 -%}
       <span class="text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-600" title="Przykłady bez kanji">bez kanji</span>
-    {% elif r.ready %}
+    {%- elif r.ready -%}
       <span class="text-xs px-2 py-0.5 rounded bg-emerald-100 text-emerald-800" title="Gotowe do nauki">{{ label }}</span>
-    {% else %}
+    {%- else -%}
       <span class="text-xs px-2 py-0.5 rounded {% if r.to_learn|length <= 2 %}bg-amber-100 text-amber-800{% else %}bg-slate-100 text-slate-600{% endif %}"
             title="Do progu brakuje: {% for m in r.to_learn %}{{ m.character }}{% endfor %}">
-        {{ label }} · brakuje {{ r.to_learn|length }}
+        {{- label }} · brakuje {{ r.to_learn|length -}}
       </span>
-    {% endif %}
-  {% endif %}
-{% endmacro %}
+    {%- endif -%}
+  {%- endif -%}
+{%- endmacro %}
 
 {# Przełącznik trybu czytelności (zapamiętywany w ciasteczku). #}
 {% macro readability_switch() %}

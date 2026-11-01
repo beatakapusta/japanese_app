@@ -20,17 +20,16 @@ Stan na 22.10.2026. Od góry to, co warto zrobić najpierw.
 
 Serwer odpowiada w 5-100 ms; czas idzie głównie na rysowanie w przeglądarce.
 
-- [ ] **Długie strony** (N2/N1: kilkaset kafelków kanji, lista gramatyki ~240 KB):
-  `content-visibility: auto` dla sekcji poza ekranem albo zwijane grupy lekcji.
-  Mały koszt, wyraźny zysk na słabszym komputerze/telefonie.
+- [x] **Długie strony** (1.11.2026): kafelki kanji w partiach po 240 z `content-visibility: auto`,
+  jedna klasa `.kanji-tile` zamiast kilkunastu (N1: 330 -> 140 KB); lekcje na liście
+  gramatyki rysowane przy przewijaniu, kafelki bez pustych znaków (N2: 243 -> 212 KB).
 - [ ] **Font japoński**: Noto Sans JP z Google to dużo plików. Do rozważenia systemowy
   Yu Gothic (szybciej, ale trochę inny wygląd) - decyzja wizualna, Twoja.
-- [ ] **Wyszukiwarka**: Jisho i DeepL wciąż są odpytywane w trakcie ładowania strony
-  wyników - przenieść na doładowanie w tle (jak strona kanji).
-- [ ] **Nazwy lekcji na liście gramatyki**: pierwsze otwarcie poziomu czeka na DeepL
-  (jedno zapytanie), potem z cache - to samo doładowanie w tle.
-- [ ] **Cache Jisho** zapisuje cały plik po każdym wyszukiwaniu - zapisywać co kilka
-  sekund (`flush_if_due`, jak w DeepL).
+- [x] **Wyszukiwarka** (1.11.2026): gramatyka od razu, słowa z Jisho i tłumaczenia DeepL
+  doładowuje deferred.js (pierwsze polskie zapytanie: 3,3 s -> 0,7 s do pokazania strony).
+- [x] **Nazwy lekcji na liście gramatyki** (1.11.2026): lista od razu, brakujące polskie
+  nazwy z `/api/jlpt/<poziom>/lekcje` w tle.
+- [x] **Cache Jisho i kanjiapi** (1.11.2026): zapis najwyżej co 5 s (`flush_if_due`) i przy wyjściu.
 
 ## 3. Nauka - pomysły na funkcje
 

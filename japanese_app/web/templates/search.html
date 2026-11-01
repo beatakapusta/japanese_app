@@ -48,9 +48,16 @@
     {% endif %}
   </section>
 
-  {# Słowa z list JLPT - bez internetu; polskie znaczenia doładowuje deferred.js #}
-  <section id="vocab-results" class="mb-10"
-           {% if vocab_pending %}data-deferred="{{ url_for('search', q=query, level=level, pelne=1) }}"{% endif %}>
+  {# Słowa: listy JLPT (bez internetu) i Jisho. Czego nie ma jeszcze w cache (Jisho, tłumaczenia
+     DeepL), doładowuje deferred.js - jedna podmiana całego bloku. #}
+  <div id="search-words"
+       {% if words_pending %}data-deferred="{{ url_for('search', q=query, level=level, pelne=1) }}"{% endif %}>
+  {% if words_pending %}
+    <p data-deferred-status class="mb-4 flex items-center gap-2 text-sm text-slate-500">
+      <span class="spinner" aria-hidden="true"></span> Szukam w Jisho i tłumaczę na polski - wyniki pojawią się za chwilę.
+    </p>
+  {% endif %}
+  <section id="vocab-results" class="mb-10">
     <h2 class="text-xl font-semibold mb-3">Słownictwo JLPT ({{ vocab_total }})</h2>
     {% if vocab_hits %}
       <ul class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -112,10 +119,11 @@
           </div>
         {% endfor %}
       </div>
-    {% else %}
+    {% elif not words_pending %}
       <p class="text-slate-500 text-sm">Brak wyników z Jisho lub brak internetu.</p>
     {% endif %}
   </section>
+  </div>
 {% else %}
   <p class="text-slate-500">Wpisz zapytanie w pasku wyszukiwania na górze.</p>
 {% endif %}

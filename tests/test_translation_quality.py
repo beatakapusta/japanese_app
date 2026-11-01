@@ -191,8 +191,9 @@ def test_lesson_names_from_local_file_before_deepl(app, client, data_dir):
     deepl = FakeDeepL()
     app.config["DEEPL"] = deepl
     body = client.get("/jlpt/N5/grammar").data.decode()
-    assert "Lekcja 1: Ręczne tłumaczenie" in body
-    assert "Lekcja 2: PL:Other" in body
+    assert "Lekcja 1: Ręczne tłumaczenie" in body  # od razu, bez DeepL
+    names = client.get("/api/jlpt/N5/lekcje").get_json()
+    assert names["Lekcja 2: Other"] == "Lekcja 2: PL:Other"
     assert deepl.calls[0][0] == ["Other"]  # DeepL tylko dla brakujących
 
 

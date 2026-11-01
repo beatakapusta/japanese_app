@@ -55,7 +55,6 @@
         {% if ex.prompt %}
           <span class="px-2.5 py-1 rounded-full bg-slate-100">Użyj: <span class="font-jp font-semibold">{{ ex.prompt }}</span>{% if ex.prompt_kana %} <span class="font-jp text-slate-500">({{ ex.prompt_kana }})</span>{% endif %}</span>
         {% endif %}
-        {% if question.tense %}<span class="px-2.5 py-1 rounded-full bg-slate-100">Wskazówka: {{ question.tense }}</span>{% endif %}
       </div>
 
       <div class="mt-6 max-w-md mx-auto">
@@ -153,6 +152,25 @@
     ($('next-btn') || document.querySelector('.grade-btn')).focus();
   }
 
+  // Po złej odpowiedzi i "Nie wiem": dlaczego Twoja odpowiedź nie pasuje i dlaczego poprawna jest ta.
+  async function explain(answer) {
+    const params = new URLSearchParams({
+      level: {{ item.level|tojson }}, point_id: {{ item.point_id|tojson }}, ex: {{ example_index|tojson }}, odp: answer,
+    });
+    try {
+      const resp = await fetch(`{{ url_for('review_explanation') }}?${params}`);
+      if (!resp.ok) return;
+      const data = await resp.json();
+      const block = (title, lines) => lines.length ? `<div class="mt-3 text-left text-sm">
+          <div class="font-semibold">${title}</div>
+          <ul class="mt-1 list-disc pl-5 space-y-0.5">${lines.map((line) => `<li>${esc(line)}</li>`).join('')}</ul>
+        </div>` : '';
+      $('feedback').insertAdjacentHTML('beforeend',
+        block(`Dlaczego nie <span class="font-jp">„${esc(answer)}”</span>`, data.wrong || [])
+        + block(`Dlaczego <span class="font-jp">„${ANSWERS_HTML}”</span>`, data.right || []));
+    } catch (e) { /* bez wyjaśnienia - poprawna odpowiedź i tak jest widoczna */ }
+  }
+
   function check() {
     const input = $('answer');
     input.value = romajiToKana(input.value, ROMAJI_TABLE, true);
@@ -182,6 +200,7 @@
     finish(false, `<div class="text-lg font-semibold">Niestety nie.</div>
       <div class="mt-1">Poprawnie: <span class="font-jp text-2xl font-bold">${ANSWERS_HTML}</span></div>`,
       'bg-red-50 text-red-800 border border-red-200');
+    explain(input.value);
   }
 
   if ($('check-btn')) {
@@ -193,9 +212,11 @@
         check();
       }
     });
-    $('dont-know-btn').addEventListener('click', () =>
+    $('dont-know-btn').addEventListener('click', () => {
       finish(false, `<div>Poprawnie: <span class="font-jp text-2xl font-bold">${ANSWERS_HTML}</span></div>`,
-        'bg-slate-50 text-slate-800 border border-slate-200'));
+        'bg-slate-50 text-slate-800 border border-slate-200');
+      explain('');
+    });
   }
   if ($('reveal-btn')) {
     $('reveal-btn').addEventListener('click', () => {

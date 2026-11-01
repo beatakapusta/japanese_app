@@ -208,6 +208,27 @@ ROMAJI_MIN_LEN_FOR_EXAMPLES = 3  # "mimo" -> みも nie szuka w zdaniach, "taber
 
 CLOZE_BLANK = "＿＿"
 
+# Koniec zdania: japońskie bez 。 dostają 。, tłumaczenia bez kropki - kropkę. Niewidoczne
+# znaki z Bunpro po 。 (U+FE0E) odcinamy; tabelek odmiany (見る → 見ます) nie ruszamy.
+_TRAILING_INVISIBLE_RE = re.compile(r"[\ufe0e\ufe0f\u200b\u200d\s]+$")
+_CLOSING_QUOTES = "'\"”’»)]）」』"
+_JP_SENTENCE_END = "。．！？!?…～〜♪"
+_SENTENCE_END = ".!?…"
+_NOT_A_SENTENCE = ("→", "￫")
+
+
+def end_sentence(text: str, japanese: bool = False) -> str:
+    """"Moja książka" -> "Moja książka.", "私の本" -> "私の本。" (z cudzysłowem: 'X' -> 'X'.)."""
+    text = _TRAILING_INVISIBLE_RE.sub("", text or "")
+    if not text or any(mark in text for mark in _NOT_A_SENTENCE):
+        return text
+    if japanese and text.endswith(("」", "』", "）")):  # 「はい」 - cytat to już całe zdanie
+        return text
+    core = text.rstrip(_CLOSING_QUOTES)
+    if core.endswith(tuple(_JP_SENTENCE_END + _SENTENCE_END)):
+        return text
+    return text + ("。" if japanese else ".")
+
 
 @dataclass
 class GrammarExample:
@@ -483,11 +504,11 @@ def _build_point(entry: dict, level: str) -> GrammarPoint:
         explanation=entry.get("explanation", ""),
         examples=[
             GrammarExample(
-                jp=ex.get("jp", ""),
-                kana=ex.get("kana", ""),
+                jp=end_sentence(ex.get("jp", ""), japanese=True),
+                kana=end_sentence(ex.get("kana", ""), japanese=True),
                 pl=ex.get("pl", ""),
                 en=ex.get("en", ""),
-                cloze=ex.get("cloze", ""),
+                cloze=end_sentence(ex.get("cloze", ""), japanese=True),
                 answers=list(ex.get("answers", [])),
                 prompt=ex.get("prompt", ""),
                 prompt_kana=ex.get("prompt_kana", ""),

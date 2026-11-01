@@ -16,24 +16,13 @@
 <section class="mb-8 bg-white rounded-xl shadow border border-slate-200 p-5">
   <h2 class="text-xl font-semibold mb-4">Kanji ({{ kanji_list|length }})</h2>
   {% if kanji_list %}
-    <div class="grid grid-cols-6 sm:grid-cols-10 md:grid-cols-12 lg:grid-cols-[repeat(16,minmax(0,1fr))] gap-1.5">
-      {% for ch in kanji_list %}
-        {{ wkui.kanji_tile(ch, "text-2xl") }}
-      {% endfor %}
+    <div class="space-y-1.5">
+      {{ wkui.kanji_grid(kanji_list, "grid-cols-6 sm:grid-cols-10 md:grid-cols-12 lg:grid-cols-[repeat(16,minmax(0,1fr))] gap-1.5", "kanji-tiles-md") }}
     </div>
   {% else %}
     <p class="text-slate-500 text-sm">Brak listy kanji dla tego poziomu (sprawdź <code>data/kanji/{{ level|lower }}.json</code>).</p>
   {% endif %}
 </section>
-
-<a href="{{ url_for('vocab_list', level=level) }}"
-   class="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white shadow p-5 hover:border-sakura-500 transition">
-  <span>
-    <span class="text-xl font-semibold">Słownictwo {{ level }}</span>
-    <span class="block text-sm text-slate-600">Słowa z poziomu z czytaniem, polskim znaczeniem i zdaniem przykładowym.</span>
-  </span>
-  <span class="text-sakura-600 font-medium">Lista słówek &rarr;</span>
-</a>
 
 <section class="bg-white rounded-xl shadow border border-slate-200 p-5">
   <div class="flex items-center justify-between mb-4">
@@ -56,4 +45,13 @@
     <p class="text-slate-500 text-sm">Brak gramatyki dla tego poziomu (dodaj punkty w <code>data/grammar/{{ level|lower }}.json</code>).</p>
   {% endif %}
 </section>
+
+<a href="{{ url_for('vocab_list', level=level) }}"
+   class="mt-8 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white shadow p-5 hover:border-sakura-500 transition">
+  <span>
+    <span class="text-xl font-semibold">Słownictwo {{ level }}</span>
+    <span class="block text-sm text-slate-600">Słowa z poziomu z czytaniem, polskim znaczeniem i zdaniem przykładowym.</span>
+  </span>
+  <span class="text-sakura-600 font-medium">Lista słówek &rarr;</span>
+</a>
 {% endblock %}

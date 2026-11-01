@@ -53,7 +53,7 @@ def test_without_wanikani_pages_hint_token(client):
 def test_kanji_tiles_and_detail_show_progress(client, set_progress):
     set_progress({"日": "known", "本": "apprentice", "人": "lesson"})
     body = client.get("/jlpt/N5/kanji").data.decode()
-    assert "Znasz" in body and re.search(r'title="WaniKani poz\. 1 · Guru 1"[^>]*\n?\s*class="[^"]*srs-guru', body)
+    assert "Znasz" in body and 'class="kanji-tile srs-guru" title="WaniKani poz. 1 · Guru 1"' in body
     detail = visible_text(client.get("/kanji/本"))
     assert "Apprentice 2" in detail and "JLPT: N5" in detail
     assert "Tego kanji nie ma w WaniKani" in visible_text(client.get("/kanji/々"))
