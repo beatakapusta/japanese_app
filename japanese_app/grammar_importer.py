@@ -34,7 +34,14 @@ from urllib.parse import quote
 import requests
 
 from .config import JLPT_LEVELS
-from .grammar import CLOZE_BLANK, IMPORTED_SUBDIR, GrammarPoint, polish_structure, strip_structure_markup
+from .grammar import (
+    CLOZE_BLANK,
+    IMPORTED_SUBDIR,
+    GrammarPoint,
+    polish_markup,
+    polish_structure,
+    strip_structure_markup,
+)
 from .throttle import Throttle
 from .translator.deepl_client import DeepLClient, Glossary
 
@@ -383,7 +390,7 @@ def _parse_structure(props: dict, gp_slugs: dict[str, str] | None = None) -> tup
     else:
         plain, marked = casual if casual[0] else polite
     text = polish_structure("\n".join(plain))
-    markup = polish_structure("\n".join(marked))
+    markup = polish_markup("\n".join(marked))
     return text, markup if "<" in markup else ""
 
 

@@ -278,10 +278,33 @@ def test_structure_html_filter_escapes_and_highlights():
     from japanese_app.web.explanation import structure_html
 
     html = str(structure_html("見（み）<del>る</del> + <em>れ</em><b>ば</b>\n<script>x</script> Verb［stem］"))
-    assert html == ("<ruby>見<rt>み</rt></ruby><del>る</del> + <em>れ</em><b>ば</b>\n"
-                    "&lt;script&gt;x&lt;/script&gt; Czasownik［rdzeń -masu］")
+    assert html == ('<div class="st-line"><ruby>見<rt>み</rt></ruby><del>る</del> + <em>れ</em><b>ば</b></div>'
+                    '<div class="st-line">&lt;script&gt;x&lt;/script&gt; Czasownik［rdzeń -masu］</div>')
     # bez kolorów w danych - wyróżniony sam wzorzec, nie każde jego wystąpienie
-    assert str(structure_html("Noun (A) + の + Noun (B)", "の")) == "Rzeczownik (A) + <b>の</b> + Rzeczownik (B)"
+    assert str(structure_html("Noun (A) + の + Noun (B)", "の")) == \
+        '<div class="st-line">Rzeczownik (A) + <b>の</b> + Rzeczownik (B)</div>'
+
+
+def test_structure_conjugation_table_is_laid_out():
+    """いい: nagłówki sekcji, etykieta / forma w wierszach, bez "Grzecznie, ..." pod "Grzecznie"."""
+    from japanese_app.web.explanation import structure_html
+
+    html = str(structure_html("Potocznie:\nNieprzeszły: いい\n\nGrzecznie:\nGrzecznie, przeszły: よかった＋です"))
+    assert html == ('<div class="st-head">Potocznie</div>'
+                    '<div class="st-row"><span class="st-label">Nieprzeszły</span><span class="st-form">いい</span></div>'
+                    '<div class="st-gap"></div><div class="st-head">Grzecznie</div>'
+                    '<div class="st-row"><span class="st-label">Przeszły</span><span class="st-form">よかった＋です</span></div>')
+
+
+def test_link_slugs_are_not_translated(app):
+    """Slug Bunpro "る-Verbs" w odnośniku zostaje - tłumaczymy tylko widoczny tekst."""
+    from japanese_app.grammar import polish_markup
+    from japanese_app.web.explanation import structure_html
+
+    markup = '<a gp="%E3%82%8B-Verbs">Verb</a>'
+    assert polish_markup(markup) == '<a gp="%E3%82%8B-Verbs">Czasownik</a>'
+    with app.test_request_context():
+        assert 'href="/jlpt/bunpro/%E3%82%8B-Verbs">Czasownik</a>' in str(structure_html(markup))
 
 
 def test_enrich_adds_colors_but_keeps_translated_lines(monkeypatch):

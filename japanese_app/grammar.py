@@ -182,6 +182,15 @@ def strip_structure_markup(markup: str) -> str:
     return html.unescape(STRUCTURE_TAG_RE.sub("", markup))
 
 
+_STRUCTURE_PARTS_RE = re.compile(f"({STRUCTURE_TAG_RE.pattern})")
+
+
+def polish_markup(markup: str) -> str:
+    """polish_structure tylko dla tekstu między znacznikami - slug w <a gp="る-Verbs"> zostaje."""
+    parts = _STRUCTURE_PARTS_RE.split(markup)
+    return "".join(part if i % 2 else polish_structure(part) for i, part in enumerate(parts))
+
+
 def polish_structure(text: str) -> str:
     """Struktura punktu po polsku: najpierw stałe zwroty, potem nazwy części mowy."""
     text = _STRUCTURE_PHRASES_RE.sub(lambda m: STRUCTURE_PHRASES_PL[m.group(1)], text)
@@ -362,6 +371,12 @@ class GrammarService:
         for lvl in levels:
             for p in self._load_level(lvl):
                 if p.bunpro_slug == slug or p.id == slug:
+                    return p
+        # własny punkt połączony z importem ma adres innego wariantu ("か-or") - wtedy po wzorcu ("か")
+        key = _PATTERN_NOISE_RE.sub("", slug)
+        for lvl in levels:
+            for p in self._load_level(lvl):
+                if p.pattern_key == key:
                     return p
         return None
 

@@ -174,7 +174,9 @@ label:hover > .answer-bubble { background: #f1f5f9; }
 /* Kafelek kanji (makro kanji_tile) - jedna klasa zamiast kilkunastu z Tailwinda. */
 .kanji-tile { aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center;
   font-family: "Noto Sans JP", "Yu Gothic", "Hiragino Sans", sans-serif; border-radius: 0.375rem;
-  border: 1px solid #e2e8f0; background: #fff; }
+  border-width: 1px; }
+/* Domyślne tło i ramka przez :where (zerowa siła) - kolory etapów (.srs-*) zawsze wygrywają. */
+:where(.kanji-tile) { border-style: solid; border-color: #e2e8f0; background: #fff; }
 .kanji-tile:hover { box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); }
 .kanji-tile:not([class*="srs-"]):hover { background: #fce7f3; }
 .kanji-tiles-md .kanji-tile { font-size: 1.5rem; line-height: 2rem; }
@@ -184,3 +186,18 @@ label:hover > .answer-bubble { background: #f1f5f9; }
    przy przewijaniu; wysokość zapamiętuje po pierwszym narysowaniu (auto). */
 .kanji-batch { content-visibility: auto; contain-intrinsic-size: auto 600px; }
 .lesson-group { content-visibility: auto; contain-intrinsic-size: auto 320px; }
+
+/* Japoński tekst nigdy pochylony: font japoński nie ma kursywy, przeglądarka go sztucznie
+   przekrzywia (np. „いい” w cudzysłowie objaśnienia, który jest kursywą). */
+.font-jp, .expl-quote .expl-jp, .italic .font-jp, .italic ruby { font-style: normal; }
+
+/* Konstrukcja jako bloki (_structure_layout): nagłówki sekcji, tabelka odmiany, linijki. */
+.structure .st-head { margin-top: 0.75rem; margin-bottom: 0.25rem; font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.7rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #64748b; }
+.structure .st-head:first-child { margin-top: 0; }
+.structure .st-row { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem;
+  padding: 0.2rem 0; border-bottom: 1px solid #f1f5f9; }
+.structure .st-row:last-child, .structure .st-row:has(+ :not(.st-row)) { border-bottom: 0; }
+.structure .st-label { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 0.8rem; color: #64748b; }
+.structure .st-form { font-weight: 600; color: #0f172a; text-align: right; }
+.structure .st-gap { height: 0.5rem; }

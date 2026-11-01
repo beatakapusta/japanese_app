@@ -19,7 +19,7 @@ from urllib.parse import unquote
 from flask import url_for
 from markupsafe import Markup, escape
 
-from ..furigana import is_kanji
+from ..furigana import has_japanese, is_kanji
 from ..grammar import STRUCTURE_TAG_RE, polish_structure
 
 _KANA = "぀-ヿ"
@@ -193,7 +193,7 @@ def structure_html(text: str, pattern: str = "") -> Markup:
     """Struktura punktu (filtr "structure_html"): kolory Bunpro (<b>, <em>, <del>, <sup>)
     przechodzą, reszta jest escapowana, 方（かた） staje się furiganą. Struktura bez kolorów
     (własne punkty) - wyróżniamy sam wzorzec między plusami: "Rzeczownik + は"."""
-    parts = _STRUCTURE_PARTS_RE.split(polish_structure(text or ""))
+    parts = _STRUCTURE_PARTS_RE.split(text or "")  # tłumaczymy tylko tekst, nie adresy w <a gp>
     pattern = _PATTERN_NOISE_RE.sub("", pattern or "")
     out: list[str] = []
     for i, part in enumerate(parts):
@@ -203,11 +203,45 @@ def structure_html(text: str, pattern: str = "") -> Markup:
                 part = f'<a class="gp-link" href="{escape(href)}">'
             out.append(part)
             continue
-        safe = str(escape(html.unescape(part)))
+        safe = str(escape(polish_structure(html.unescape(part))))
         if len(parts) == 1 and pattern:
             safe = re.sub(
                 rf"(^|[+＋]\s*)({re.escape(str(escape(pattern)))})(?=\s*(?:[+＋,、。(（]|$))",
                 r"\1<b>\2</b>", safe, flags=re.M,
             )
         out.append(_FURIGANA_RE.sub(r"<ruby>\g<furi><rt>\g<kana></rt></ruby>", safe))
-    return Markup("".join(out))
+    return Markup(_structure_layout("".join(out)))
+
+
+_TAG_RE = re.compile(r"<[^>]+>")
+_LABEL_MAX = 40  # "Grzecznie, przeszły, przeczenie" - etykieta, nie zdanie
+
+
+def _structure_layout(markup: str) -> str:
+    """Linijki struktury jako bloki: "Potocznie:" - nagłówek, "Przeszły: よかった" - wiersz
+    etykieta / forma (jak tabelka odmiany), reszta - zwykła linijka. Pod nagłówkiem
+    "Grzecznie:" etykiety bez powtórzonego "Grzecznie, ..."."""
+    out: list[str] = []
+    section = ""
+    for line in markup.split("\n"):
+        text = html.unescape(_TAG_RE.sub("", line)).strip()
+        if not text:
+            if out and not out[-1].startswith('<div class="st-gap"'):
+                out.append('<div class="st-gap"></div>')
+            continue
+        if text.endswith(":") and len(text) <= _LABEL_MAX and not has_japanese(text) and "<" not in line:
+            section = text[:-1].strip()
+            out.append(f'<div class="st-head">{line[:-1]}</div>')
+            continue
+        label, sep, form = line.partition(": ")
+        if sep and form.strip() and len(label) <= _LABEL_MAX and not has_japanese(label) and not re.search(r"[<&+＋]", label):
+            if section and label.lower().startswith(section.lower() + ", "):
+                label = label[len(section) + 2:]
+                label = label[:1].upper() + label[1:]
+            out.append(f'<div class="st-row"><span class="st-label">{label}</span>'
+                       f'<span class="st-form">{form.strip()}</span></div>')
+            continue
+        out.append(f'<div class="st-line">{line}</div>')
+    if out and out[-1].startswith('<div class="st-gap"'):
+        out.pop()
+    return "".join(out)
