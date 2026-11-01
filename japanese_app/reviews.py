@@ -210,6 +210,21 @@ def mark_grammar(jp: str, segments: list[AnnotatedSegment] | None,
     return out
 
 
+def other_forms_hints(question: Question) -> dict[str, str]:
+    """Inne formy tego samego punktu ("です / だ": です, gdy w zdaniu jest だ) -> podpowiedź
+    "Prawie" zamiast błędu: to też ten punkt, tylko zdanie wymaga innej formy."""
+    if question.kind != "cloze":
+        return {}
+    given = {normalize_answer(a) for a in question.answers}
+    hint = f" Tutaj potrzebna jest forma: {question.tense}." if question.tense else ""
+    return {
+        form: f"„{form}” to też forma tego punktu, ale w tym zdaniu pasuje inna"
+              f" - spójrz na tłumaczenie.{hint}"
+        for form in question.point.pattern_variants
+        if normalize_answer(form) not in given and normalize_answer(form)
+    }
+
+
 def kanji_answer(question: Question, wk: WaniKaniProgress) -> tuple[str, bool]:
     """(zapis odpowiedzi ze znakami, czy znasz wszystkie jego kanji z WaniKani).
 

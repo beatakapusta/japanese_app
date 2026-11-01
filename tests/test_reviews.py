@@ -271,3 +271,15 @@ def test_review_question_has_no_hint_and_explains_wrong_answers(app, client):
                       query_string={"level": "N5", "point_id": target.id, "ex": index, "odp": "ぬ"}).get_json()
     assert data["wrong"] and "W tym zdaniu: blisko słuchacza." in data["right"]
     assert client.get("/api/powtorki/wyjasnienie", query_string={"level": "N5", "point_id": "nie-ma"}).status_code == 404
+
+
+def test_other_form_of_the_same_point_is_almost_not_wrong():
+    """"です / だ": zdanie z だ, odpowiedź です - to też ten punkt, więc "Prawie", nie błąd."""
+    from japanese_app.grammar import GrammarExample, GrammarPoint
+    from japanese_app.reviews import Question, other_forms_hints
+
+    desu_da = GrammarPoint(id="desu-da", level="N5", title="です / だ (jest)")
+    ex = GrammarExample(jp="これは本だ。")
+    hints = other_forms_hints(Question("cloze", desu_da, ex, answers=["だ"]))
+    assert list(hints) == ["です"] and "to też forma tego punktu" in hints["です"]
+    assert other_forms_hints(Question("meaning", desu_da, ex)) == {}

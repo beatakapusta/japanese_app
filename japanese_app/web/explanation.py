@@ -164,8 +164,13 @@ def _is_heading(paragraph: str) -> bool:
     return len(paragraph) <= _HEADING_MAX and "\n" not in paragraph and not paragraph.endswith((".", "!", "?", ":", ")"))
 
 
+# DeepL czasem powtarza słowo w cudzysłowie: „często”, „często” lub „dobrze”.
+_REPEATED_QUOTE_RE = re.compile(r"(„[^”\n]{1,80}”|\"[^\"\n]{1,80}\")(?:\s*,\s*\1)+")
+
+
 def explanation_html(text: str) -> Markup:
-    paragraphs = [p.strip() for p in re.split(r"\n\s*\n", text or "") if p.strip()]
+    text = _REPEATED_QUOTE_RE.sub(r"\1", text or "")
+    paragraphs = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
     out: list[Markup] = []
     single = len(paragraphs) == 1
     i = 0

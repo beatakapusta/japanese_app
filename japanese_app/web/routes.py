@@ -1,7 +1,7 @@
 """Wszystkie HTTP routy aplikacji."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from urllib.parse import quote
 
 from flask import (
@@ -50,11 +50,22 @@ from ..recommend import (
     readability_by_id,
     recommend,
 )
-from ..reviews import build_question, cloze_for, explain_answer, grammar_span, kanji_answer, mark_grammar, normalize_answer
+from ..reviews import (
+    build_question,
+    cloze_for,
+    explain_answer,
+    grammar_span,
+    kanji_answer,
+    mark_grammar,
+    normalize_answer,
+    other_forms_hints,
+)
 from ..romaji import ROMAJI_TABLE, to_hiragana
-from ..srs import GrammarSrs
+from ..srs import STAGE_GROUPS, GrammarSrs
 from ..translator import parse_levels
 from ..translator.cache import NotCached
+from ..translator.deepl_client import DeepLQuotaExceeded, next_quota_reset
+from ..translator.pipeline import DEEPL_RESERVE
 from ..vocab import english_terms, kanji_known, matches as vocab_matches, normalize_query, paginate, pos_labels
 from ..translator_runner import TranslatorRunner
 from ..wk_progress import WaniKaniProgress
@@ -121,6 +132,8 @@ def _point_translations(point, cached_only: bool = False) -> tuple[str, list[str
             )
         except NotCached:
             return explanation, [end_sentence(t) for t in translations], "", True
+        except DeepLQuotaExceeded:
+            return explanation, [end_sentence(t) for t in translations], QUOTA_ERROR, False
         except Exception as exc:  # noqa: BLE001
             return explanation, [end_sentence(t) for t in translations], str(exc), False
     return explanation, [end_sentence(t) for t in translations], "", False
@@ -139,6 +152,48 @@ def _point_extras(point, cached_only: bool = False) -> tuple[str, list[str], boo
     except Exception:  # noqa: BLE001
         return (*empty, False)
     return caution, notes, False
+
+
+QUOTA_ERROR = "quota"  # _point_translations: skończył się limit DeepL (komunikat: _deepl_quota_note)
+
+
+def _deepl_quota_note() -> str:
+    """Skończył się limit DeepL - kiedy się odnowi (DEEPL_RESET_DAY z .env; API tej daty nie podaje)."""
+    when = _deepl_reset_text()
+    if when:
+        return f"Limit DeepL na ten miesiąc się skończył - odnowi się {when} i wtedy polskie tłumaczenie pojawi się samo."
+    return (f"Limit DeepL na ten miesiąc się skończył - polskie tłumaczenie pojawi się samo po jego odnowieniu "
+            f"({DEEPL_RESET_HINT}).")
+
+
+DEEPL_RESET_HINT = ("co miesiąc, w dniu podanym na deepl.com → Usage; wpisz ten dzień w .env jako "
+                    "DEEPL_RESET_DAY, a pokażę tu datę")
+
+
+def _deepl_reset_text() -> str:
+    """"15.11 (za 13 dni)" - albo "", gdy nie wiemy, którego dnia (brak DEEPL_RESET_DAY)."""
+    day = current_app.config["CFG"].deepl_reset_day
+    if not day:
+        return ""
+    reset = next_quota_reset(day, date.today())
+    days = (reset - date.today()).days
+    return f"{reset:%d.%m}" + (" (jutro)" if days == 1 else f" (za {days} dni)")
+
+
+def _deepl_usage() -> dict | None:
+    """Zużycie DeepL dla strony tłumacza; None - bez klucza albo DeepL nie odpowiada."""
+    deepl = current_app.config.get("DEEPL")
+    if deepl is None:
+        return None
+    try:
+        usage = deepl.usage(timeout=5)
+    except Exception:  # noqa: BLE001
+        return None
+    used, limit = usage.get("character_count", 0), usage.get("character_limit", 0)
+    if not limit:
+        return None
+    return {"used": used, "limit": limit, "left": max(0, limit - used), "reserve": DEEPL_RESERVE,
+            "pct": min(100, round(100 * used / limit)), "reset": _deepl_reset_text() or DEEPL_RESET_HINT}
 
 
 def _full_render() -> bool:
@@ -404,7 +459,8 @@ def register_routes(app: Flask) -> None:
             total=total,
             explanation=explanation or point.explanation_en,
             explanation_is_english=not explanation and bool(point.explanation_en),
-            translation_error=translation_error,
+            translation_error=translation_error if translation_error != QUOTA_ERROR else "",
+            deepl_quota=_deepl_quota_note() if translation_error == QUOTA_ERROR else "",
             pending=pending or extras_pending,
             caution=caution or point.caution_en,
             related=related,
@@ -513,6 +569,7 @@ def register_routes(app: Flask) -> None:
             target_lang=cfg.target_lang,
             last_job=last_job,
             current_level=_wk().public_state()["user_level"],
+            deepl_usage=_deepl_usage(),
         )
 
     @app.route("/translator/jobs/<job_id>")
@@ -793,7 +850,7 @@ def register_routes(app: Flask) -> None:
             point = _grammar().get(item.level, item.point_id)
             if point:
                 items.append((item, point))
-        return render_template("reviews.html", summary=srs.summary(), items=items)
+        return render_template("reviews.html", summary=srs.summary(), items=items, stage_groups=STAGE_GROUPS)
 
     @app.route("/powtorki/dodaj", methods=["POST"])
     def review_add():
@@ -820,7 +877,8 @@ def register_routes(app: Flask) -> None:
             question = build_question(point, _wk())
             _, translations, _, pending = _point_translations(point, cached_only=True)
             example_index = point.examples.index(question.example) if question.example else -1
-            hints = _near_miss_hints(question.example)
+            # podpowiedzi Bunpro mają pierwszeństwo przed "to też forma tego punktu"
+            hints = {**other_forms_hints(question), **_near_miss_hints(question.example)}
             written, kanji_known = kanji_answer(question, _wk())
             return render_template(
                 "review_session.html",
@@ -875,8 +933,10 @@ def register_routes(app: Flask) -> None:
         found = cloze_for(example, point) if example else None
         answer = request.args.get("odp", "").strip()
         given = normalize_answer(answer)
+        own_forms = {normalize_answer(v) for v in point.pattern_variants}
         other = next((p for tier, p in _grammar().search(answer) if tier <= TIER_PATTERN and p is not point
-                      and given in {normalize_answer(v) for v in p.pattern_variants}), None) if given else None
+                      and given in {normalize_answer(v) for v in p.pattern_variants}),
+                     None) if given and given not in own_forms else None
         difference = ""
         if other is not None:
             _, notes, _ = _point_extras(point)

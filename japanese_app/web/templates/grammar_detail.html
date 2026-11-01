@@ -104,6 +104,11 @@
         <span class="spinner" aria-hidden="true"></span> Tłumaczę na polski - za chwilę podmienię angielski tekst.
       </p>
     {% endif %}
+    {% if deepl_quota %}
+      <div class="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-sm">
+        {{ deepl_quota }} Do tego czasu pokazuję wersję angielską.
+      </div>
+    {% endif %}
     {% if translation_error %}
       <div class="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-sm">
         Nie udało się przetłumaczyć tego punktu ({{ translation_error[:160] }}) - pokazuję wersję angielską.

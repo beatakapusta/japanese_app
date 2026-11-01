@@ -40,3 +40,10 @@ def test_inline_japanese_furigana_and_escaping():
 def test_grammar_page_uses_formatted_explanation(client):
     page = client.get("/jlpt/N5/grammar/n5-001").get_data(as_text=True)
     assert '<div class="expl">' in page
+
+
+def test_repeated_quoted_words_from_deepl_are_removed():
+    from japanese_app.web.explanation import explanation_html
+
+    html = str(explanation_html("Słowo oznacza „często”, „często” lub „dobrze”."))
+    assert html.count("często") == 1 and "dobrze" in html

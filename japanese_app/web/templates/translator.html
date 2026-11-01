@@ -23,6 +23,27 @@
   </p>
 </div>
 
+{% if deepl_usage %}
+  {% set u = deepl_usage %}
+  <div class="mb-6 max-w-3xl rounded-lg border p-4 text-sm {% if u.left <= u.reserve %}bg-amber-50 border-amber-200 text-amber-900{% else %}bg-white border-slate-200 text-slate-700{% endif %}">
+    <div class="flex flex-wrap items-baseline justify-between gap-2">
+      <span><strong>DeepL:</strong> zużyte {{ u.used|pl_num }} z {{ u.limit|pl_num }} znaków - zostało {{ u.left|pl_num }}.</span>
+      <span class="text-xs text-slate-500">Odnowienie: {{ u.reset }}</span>
+    </div>
+    <div class="mt-2 h-2 rounded-full bg-slate-100 overflow-hidden">
+      <div class="h-full {% if u.left <= u.reserve %}bg-amber-500{% else %}bg-sakura-500{% endif %}" style="width: {{ u.pct }}%"></div>
+    </div>
+    <p class="mt-2 text-xs text-slate-500">
+      {% if u.left <= u.reserve %}
+        Zostaje już tylko rezerwa na tłumaczenie gramatyki ({{ u.reserve|pl_num }}) - tłumacz WaniKani poczeka do odnowienia limitu.
+      {% else %}
+        Tłumacz zatrzyma się, gdy zostanie {{ u.reserve|pl_num }} znaków - to rezerwa na objaśnienia i zdania gramatyki.
+        Na starcie zadania w dzienniku zobaczysz, ile znaków mniej więcej zużyje.
+      {% endif %}
+    </p>
+  </div>
+{% endif %}
+
 {% if not translator_enabled %}
   <div class="mb-6 p-4 rounded-lg bg-amber-50 border border-amber-200 text-amber-800">
     Translator jest wyłączony. Uzupełnij <code>WANIKANI_API_TOKEN</code> i

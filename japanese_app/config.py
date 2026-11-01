@@ -30,6 +30,8 @@ class Config:
     assistant_emoji: str
     # Forma 1. osoby w tłumaczeniach zdań przykładowych: 'female' / 'male'
     speaker_gender: str = "female"
+    # Dzień miesiąca, w którym DeepL odnawia limit (API go nie podaje) - None: nie wiadomo
+    deepl_reset_day: int | None = None
 
     @property
     def deepl_is_free(self) -> bool:
@@ -72,6 +74,13 @@ def load_config() -> Config:
     if speaker_gender not in ("female", "male"):
         speaker_gender = "female"
 
+    try:
+        reset_day: int | None = int(os.getenv("DEEPL_RESET_DAY", "").strip())
+    except ValueError:
+        reset_day = None
+    if reset_day is not None and not 1 <= reset_day <= 31:
+        reset_day = None
+
     for d in (DATA_DIR, GRAMMAR_DIR, KANJI_DIR, CACHE_DIR):
         d.mkdir(parents=True, exist_ok=True)
 
@@ -87,4 +96,5 @@ def load_config() -> Config:
         assistant_title=assistant_title,
         assistant_emoji=assistant_emoji,
         speaker_gender=speaker_gender,
+        deepl_reset_day=reset_day,
     )

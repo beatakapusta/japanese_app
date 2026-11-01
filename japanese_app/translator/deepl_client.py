@@ -20,12 +20,14 @@ glosariusz (stary jest usuwany) i nowe wpisy cache.
 """
 from __future__ import annotations
 
+import calendar
 import json
 import logging
 import random
 import threading
 import time
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from typing import Iterable
 
@@ -93,6 +95,9 @@ class DeepLClient:
         self._base_url = base_url
         self._target_lang = target_lang
         self._cache = cache
+        # Znaki wysłane do DeepL przez ten proces (bez cache) - tłumacz pilnuje nimi rezerwy.
+        self.sent_chars = 0
+        self._sent_lock = threading.Lock()
         # 'less' / 'more' / 'prefer_less' / 'prefer_more' / None
         self._formality = formality
         # Wspólna przerwa dla wszystkich wątków: gdy DeepL mówi "za dużo
@@ -172,6 +177,8 @@ class DeepLClient:
 
         for chunk_start in range(0, len(to_translate), 50):
             chunk = to_translate[chunk_start : chunk_start + 50]
+            with self._sent_lock:
+                self.sent_chars += sum(len(t) for _, t in chunk)
             translated = self._call_api(
                 [t for _, t in chunk],
                 source_lang=source_lang,
@@ -347,11 +354,23 @@ class DeepLClient:
         with self._cooldown_lock:
             self._cooldown_until = max(self._cooldown_until, time.monotonic() + seconds)
 
-    def usage(self) -> dict:
-        resp = self._session.get(f"{self._base_url}/usage", timeout=30)
+    def usage(self, timeout: float = 30) -> dict:
+        resp = self._session.get(f"{self._base_url}/usage", timeout=timeout)
         if resp.status_code >= 400:
             raise DeepLError(f"DeepL usage {resp.status_code}: {resp.text[:200]}")
         return resp.json()
+
+
+def next_quota_reset(reset_day: int, today: date) -> date:
+    """Najbliższy dzień odnowienia limitu (dzień miesiąca; w krótszym miesiącu - ostatni dzień)."""
+    def in_month(year: int, month: int) -> date:
+        return date(year, month, min(reset_day, calendar.monthrange(year, month)[1]))
+
+    this_month = in_month(today.year, today.month)
+    if this_month > today:
+        return this_month
+    year, month = (today.year + 1, 1) if today.month == 12 else (today.year, today.month + 1)
+    return in_month(year, month)
 
 
 def _backoff(attempt: int) -> float:

@@ -368,7 +368,11 @@ zuzycie DeepL i przerywa prace, gdy limit jest wyczerpany.
 
 - **WaniKani**: 60 zapytan/min – aplikacja sama throttle'uje (55 req/min).
 - **DeepL Free**: 500 000 znakow / miesiac – jeden komplet mnemonikow to czesto
-  kilka tysiecy znakow. Zacznij od jednego poziomu w trybie dry-run.
+  kilka tysiecy znakow. Zacznij od jednego poziomu w trybie dry-run. Translator
+  WaniKani zatrzymuje sie, gdy zostaje 50 000 znakow (rezerwa na tlumaczenie
+  gramatyki, `DEEPL_RESERVE`), a na starcie zadania loguje szacunkowy koszt.
+  Strona translatora pokazuje zuzycie; `DEEPL_RESET_DAY` w `.env` (dzien
+  odnowienia limitu z deepl.com -> Usage) dodaje date odnowienia do komunikatow.
 - **kanjiapi.dev** i **Jisho** – brak limitow oficjalnych, aplikacja
   throttle'uje delikatnie i cache'uje wszystko lokalnie.
 

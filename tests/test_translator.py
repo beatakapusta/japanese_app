@@ -251,3 +251,66 @@ def test_fix_strategy_replaces_only_old_automatic_synonyms(pipeline_factory):
                                             on_result=lambda r, *_: seen.append(r.synonyms))
     # automatyczne "Łódź" i "Wysyłka" (nie ma ich w nowym tłumaczeniu) i angielskie "Ship" wypadają
     assert seen == [["moja łódka", "PL:ship"]]
+
+
+def test_next_quota_reset_date():
+    from datetime import date
+
+    from japanese_app.translator.deepl_client import next_quota_reset
+
+    assert next_quota_reset(15, date(2026, 11, 2)) == date(2026, 11, 15)
+    assert next_quota_reset(2, date(2026, 11, 2)) == date(2026, 12, 2)  # dziś już się odnowił
+    assert next_quota_reset(31, date(2026, 2, 10)) == date(2026, 2, 28)  # krótszy miesiąc
+    assert next_quota_reset(5, date(2026, 12, 20)) == date(2027, 1, 5)
+
+
+def test_translator_keeps_a_reserve_for_grammar(pipeline_factory):
+    """Tłumacz WaniKani nie zjada całego limitu - zostawia DEEPL_RESERVE na gramatykę."""
+    from japanese_app.translator.deepl_client import DeepLQuotaExceeded
+    from japanese_app.translator.pipeline import DEEPL_RESERVE
+
+    wk = FakeWaniKani(subjects=[kanji_subject(1, "大")])
+    almost_full = FakeDeepL(used=500_000 - DEEPL_RESERVE + 10)
+    with pytest.raises(DeepLQuotaExceeded, match="rezerwa"):
+        pipeline_factory(wk, almost_full).run(types=("kanji",), levels=[1], ids=None)
+
+    class CountingDeepL(FakeDeepL):
+        sent_chars = 0
+
+        def translate_many(self, texts, **kwargs):
+            if not kwargs.get("cached_only"):
+                self.sent_chars += 30_000  # duże mnemoniki
+            return super().translate_many(texts, **kwargs)
+
+    deepl = CountingDeepL(used=500_000 - DEEPL_RESERVE - 40_000)  # na przebieg: 40 000
+    wk = FakeWaniKani(subjects=[kanji_subject(i, ch) for i, ch in enumerate("大小中山川", 1)])
+    with pytest.raises(DeepLQuotaExceeded, match="zatrzymuję"):
+        pipeline_factory(wk, deepl).run(types=("kanji",), levels=[1], ids=None)
+    assert len(wk.writes) < 5  # zatrzymał się w połowie, nie przetłumaczył wszystkiego
+
+
+def test_grammar_page_says_when_deepl_limit_renews(app, client, data_dir):
+    from dataclasses import replace
+
+    from japanese_app.grammar_importer import BunproPoint, merge_into_grammar_files
+    from japanese_app.translator.deepl_client import DeepLQuotaExceeded
+
+    merge_into_grammar_files([BunproPoint(slug="ばかり", level="N5", lesson="Lekcja 1: Test", japanese="ばかり",
+                                          english_meaning="only", order=1, explanation_en="Only this.")],
+                             data_dir / "grammar")
+    app.config["GRAMMAR"].reload()
+
+    class FullDeepL(FakeDeepL):
+        def translate_many(self, texts, cached_only=False, **kwargs):
+            if cached_only:
+                from japanese_app.translator.cache import NotCached
+                raise NotCached("brak")
+            raise DeepLQuotaExceeded("DeepL: wyczerpany miesięczny limit znaków (456 Quota exceeded)")
+
+    app.config["DEEPL"] = FullDeepL()
+    url = "/jlpt/N5/grammar/ばかり?pelne=1"
+    body = client.get(url).data.decode()
+    assert "Limit DeepL na ten miesiąc się skończył" in body and "DEEPL_RESET_DAY" in body
+    assert "456" not in body  # bez technicznego błędu
+    app.config["CFG"] = replace(app.config["CFG"], deepl_reset_day=15)
+    assert "odnowi się 15." in client.get(url).data.decode()

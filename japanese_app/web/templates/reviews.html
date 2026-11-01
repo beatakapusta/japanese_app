@@ -43,47 +43,25 @@
     {% endfor %}
   </section>
 
-  <section class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-    <table class="w-full text-sm">
-      <thead class="bg-slate-50 text-slate-500 text-xs uppercase tracking-wide">
-        <tr>
-          <th class="text-left px-4 py-2">Punkt</th>
-          <th class="text-left px-4 py-2 hidden sm:table-cell">Etap</th>
-          <th class="text-left px-4 py-2">Następna</th>
-          <th class="text-right px-4 py-2 hidden sm:table-cell">Wynik</th>
-          <th class="px-4 py-2"></th>
-        </tr>
-      </thead>
-      <tbody class="divide-y divide-slate-100">
-        {% for item, point in items %}
-          <tr class="{% if item.is_due() %}bg-sakura-50/40{% endif %}">
-            <td class="px-4 py-2">
-              <a href="{{ url_for('grammar_detail', level=item.level, point_id=item.point_id) }}" class="hover:text-sakura-600">
-                <span class="font-jp text-lg font-semibold">{{ point.label }}</span>
-                <span class="text-slate-500">· {{ point.short_meaning|truncate(50) }}</span>
-              </a>
-              <span class="ml-1 text-xs text-slate-400">{{ item.level }}</span>
-            </td>
-            <td class="px-4 py-2 hidden sm:table-cell text-slate-600">{{ item.group[1] }}</td>
-            <td class="px-4 py-2 {% if item.is_due() %}font-semibold text-sakura-600{% else %}text-slate-600{% endif %}">
-              {{ item.next_review_text() }}
-            </td>
-            <td class="px-4 py-2 hidden sm:table-cell text-right tabular-nums text-slate-500">
-              ✓ {{ item.correct }} · ✗ {{ item.incorrect }}
-            </td>
-            <td class="px-4 py-2 text-right">
-              <form method="post" action="{{ url_for('review_remove') }}" class="inline"
-                    onsubmit="return confirm('Usunąć ten punkt z powtórek? Postęp tego punktu przepadnie.');">
-                <input type="hidden" name="level" value="{{ item.level }}">
-                <input type="hidden" name="point_id" value="{{ item.point_id }}">
-                <input type="hidden" name="next" value="{{ url_for('reviews') }}">
-                <button type="submit" class="text-xs text-slate-400 hover:text-red-600">usuń</button>
-              </form>
-            </td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+  {# Punkty według etapu - plakietki zamiast tabeli; do powtórki teraz - wyróżnione.
+     Szczegóły po najechaniu, usuwanie z powtórek - na stronie punktu. #}
+  <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 space-y-4">
+    {% for key, label, _ in stage_groups %}
+      {% set group = items|selectattr('0.group', 'equalto', (key, label))|list %}
+      {% if group %}
+        <div>
+          <h2 class="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{{ label }} <span class="font-normal normal-case text-slate-400">· {{ group|length }}</span></h2>
+          <div class="flex flex-wrap gap-2">
+            {% for item, point in group %}
+              <a href="{{ url_for('grammar_detail', level=item.level, point_id=item.point_id) }}"
+                 title="{{ point.short_meaning }} · następna {{ item.next_review_text() }} · ✓ {{ item.correct }} ✗ {{ item.incorrect }}"
+                 class="font-jp px-3 py-1 rounded-full border text-base {% if item.is_due() %}border-sakura-300 bg-sakura-50 text-sakura-700 font-semibold{% else %}border-slate-200 bg-white text-ink-900 hover:border-sakura-400{% endif %}">{{ point.label }}</a>
+            {% endfor %}
+          </div>
+        </div>
+      {% endif %}
+    {% endfor %}
+    <p class="text-xs text-slate-400">Różowe - do powtórki teraz. Najedź na punkt, żeby zobaczyć termin i wynik.</p>
   </section>
 {% endif %}
 {% endblock %}

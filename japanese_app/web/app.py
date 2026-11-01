@@ -117,8 +117,8 @@ def kanji_lookup(text: str) -> Markup:
 
 
 def number_pl(value: float, digits: int = 1) -> str:
-    """Liczba po polsku, z przecinkiem i bez zbędnego ",0": 34,3 · 12."""
-    text = f"{value:.{digits}f}".replace(".", ",")
+    """Liczba po polsku, z przecinkiem i bez zbędnego ",0": 34,3 · 12 · 500 000 (twarda spacja)."""
+    text = f"{value:,.{digits}f}".replace(",", " ").replace(".", ",")
     return text.rstrip("0").rstrip(",") if "," in text else text
 
 

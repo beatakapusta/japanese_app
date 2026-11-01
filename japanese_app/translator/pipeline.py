@@ -22,6 +22,10 @@ WANIKANI_NOTE_MAX = 500
 WANIKANI_SYNONYM_MAX = 64
 WANIKANI_SYNONYMS_MAX_COUNT = 8
 
+# Tyle znaków DeepL tłumacz WaniKani zostawia na objaśnienia i zdania gramatyki - bez tego
+# jeden duży przebieg potrafi zjeść cały miesięczny limit (mnemoniki to setki znaków na element).
+DEEPL_RESERVE = 50_000
+
 # Ile subjectów tłumaczymy naraz (DeepL; zapis do WaniKani i tak idzie po kolei).
 # Więcej wątków = częstsze 429 "za dużo zapytań" na darmowym koncie DeepL.
 TRANSLATE_WORKERS = 3
@@ -300,6 +304,9 @@ WANIKANI_GLOSSARY = Glossary.from_dict("wanikani", {"radical": "klucz", "radical
 
 
 class TranslationPipeline:
+    _budget: int | None = None  # znaki DeepL na przebieg (_check_deepl_quota); None - bez limitu
+    _sent_at_start = 0
+
     def __init__(
         self,
         wk: WaniKaniClient,
@@ -390,6 +397,7 @@ class TranslationPipeline:
         reading_note: bool = True,
     ) -> TranslatedSubject:
         """Tłumaczy wybrane części subjectu (pominięte części zostają puste)."""
+        self._check_budget()
         sid: int = subject["id"]
         obj: str = subject["object"]
         data: dict[str, Any] = subject["data"]
@@ -575,7 +583,10 @@ class TranslationPipeline:
         return self._deepl_outputs
 
     def _check_deepl_quota(self) -> None:
-        """Loguje zużycie DeepL i przerywa od razu, gdy limit jest wyczerpany."""
+        """Loguje zużycie DeepL, ustala budżet przebiegu (limit minus rezerwa na gramatykę)
+        i przerywa od razu, gdy nic nie zostało ponad rezerwę."""
+        self._budget = None
+        self._sent_at_start = getattr(self.deepl, "sent_chars", 0)
         try:
             usage = self.deepl.usage()
         except Exception as exc:  # noqa: BLE001
@@ -584,8 +595,38 @@ class TranslationPipeline:
         used = usage.get("character_count", 0)
         limit = usage.get("character_limit", 0)
         log.info("DeepL: zużyte %s / %s znaków w tym miesiącu.", f"{used:,}", f"{limit:,}")
-        if limit and used >= limit:
-            raise DeepLQuotaExceeded("DeepL: miesięczny limit znaków już wyczerpany")
+        if not limit:
+            return
+        self._budget = limit - used - DEEPL_RESERVE
+        if self._budget <= 0:
+            raise DeepLQuotaExceeded(
+                f"DeepL: zostało {max(0, limit - used):,} znaków - to rezerwa na tłumaczenie gramatyki "
+                f"({DEEPL_RESERVE:,}), więc tłumacz WaniKani poczeka do odnowienia limitu"
+            )
+        log.info("Na ten przebieg: %s znaków (rezerwa %s na gramatykę).", f"{self._budget:,}", f"{DEEPL_RESERVE:,}")
+
+    def _check_budget(self) -> None:
+        """Przed tłumaczeniem kolejnego elementu: przerwa, gdy przebieg doszedł do rezerwy."""
+        if self._budget is None:
+            return
+        spent = getattr(self.deepl, "sent_chars", 0) - self._sent_at_start
+        if spent >= self._budget:
+            raise DeepLQuotaExceeded(
+                f"DeepL: zatrzymuję tłumacza - zostaje rezerwa {DEEPL_RESERVE:,} znaków na gramatykę. "
+                "Przetłumaczone elementy są już w WaniKani; resztę dokończysz po odnowieniu limitu"
+            )
+
+    @staticmethod
+    def _estimate_chars(subject: dict, synonyms: bool, meaning_note: bool, reading_note: bool) -> int:
+        """Ile znaków najwyżej pójdzie do DeepL dla elementu (bez sprawdzania cache)."""
+        data = subject.get("data", {})
+        total = sum(len(m.get("meaning", "")) + len(data.get("characters") or "") + 4
+                    for m in data.get("meanings", [])) if synonyms else 0
+        if meaning_note:
+            total += len(data.get("meaning_mnemonic") or "") + len(data.get("meaning_hint") or "")
+        if reading_note:
+            total += len(data.get("reading_mnemonic") or "") + len(data.get("reading_hint") or "")
+        return total
 
     @staticmethod
     def _parts_to_translate(
@@ -676,6 +717,7 @@ class TranslationPipeline:
 
         # Najpierw tanio ustalamy, co trzeba tłumaczyć; tłumaczenia startują od razu w tle.
         plan: list[tuple[dict, dict | None, Future | None, str]] = []
+        estimate = 0
         executor = ThreadPoolExecutor(max_workers=TRANSLATE_WORKERS, thread_name_prefix="deepl")
         for subject in subjects:
             existing = existing_materials.get(subject["id"])
@@ -697,6 +739,7 @@ class TranslationPipeline:
                     note_strategy=note_strategy,
                 )
                 if need_syn or need_mnote or need_rnote:
+                    estimate += self._estimate_chars(subject, need_syn, need_mnote, need_rnote)
                     future = executor.submit(
                         self.translate_subject,
                         subject,
@@ -708,6 +751,10 @@ class TranslationPipeline:
                     skip_reason = "wszystko już wypełnione"
             plan.append((subject, existing, future, skip_reason))
 
+        log.info("Szacunkowo do DeepL: najwyżej ~%s znaków (część może już być w cache).", f"{estimate:,}")
+        if self._budget is not None and estimate > self._budget:
+            log.warning("To więcej niż zostało na ten przebieg (%s) - tłumacz zatrzyma się przy rezerwie.",
+                        f"{self._budget:,}")
         try:
             for subject, existing, future, skip_reason in tqdm(plan, desc="Tłumaczenie", unit="obj"):
                 sid = subject["id"]
