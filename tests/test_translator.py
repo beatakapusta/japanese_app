@@ -235,22 +235,68 @@ def test_radical_without_character_is_translated_as_plain_gloss(pipeline_factory
     assert translated.meaning_synonyms == ["PL:gun"]
 
 
-def test_fix_strategy_replaces_only_old_automatic_synonyms(pipeline_factory):
-    """"Wysyłka" wstawił kiedyś tłumacz (jest w cache DeepL) - znika; "moja łódka" to Twój - zostaje."""
-    class CachedDeepL(FakeDeepL):
-        def cached_outputs(self, max_len):
-            return {"Wysyłka", "Łódź"}
-
+def test_fix_strategy_removes_english_leftovers_and_keeps_every_polish_synonym(pipeline_factory):
+    """Automatyczne tłumaczenie nie różni się od wpisanego ręcznie - znika tylko angielski "Ship"."""
     wk = FakeWaniKani(
         subjects=[kanji_subject(5, "船", meanings=[{"meaning": "Ship"}])],
-        materials=[{"id": 9, "data": {"subject_id": 5, "meaning_synonyms": ["Łódź", "Wysyłka", "moja łódka", "Ship"],
+        materials=[{"id": 9, "data": {"subject_id": 5, "meaning_synonyms": ["Łódź", "moja łódka", "Ship"],
                                       "meaning_note": "x", "reading_note": "x"}}],
     )
     seen = []
-    pipeline_factory(wk, CachedDeepL()).run(types=("kanji",), levels=[1], ids=None, synonym_strategy="fix",
-                                            on_result=lambda r, *_: seen.append(r.synonyms))
-    # automatyczne "Łódź" i "Wysyłka" (nie ma ich w nowym tłumaczeniu) i angielskie "Ship" wypadają
-    assert seen == [["moja łódka", "PL:ship"]]
+    pipeline_factory(wk, FakeDeepL()).run(types=("kanji",), levels=[1], ids=None, synonym_strategy="fix",
+                                          on_result=lambda r, *_: seen.append(r.synonyms))
+    assert seen == [["Łódź", "moja łódka", "PL:ship"]]
+
+
+class EnglishEchoDeepL(FakeDeepL):
+    """Jak prawdziwy DeepL dla 行 i 時: przepisuje angielskie słowo do cudzysłowu."""
+
+    fixed_on_retry = ""
+
+    def translate_many(self, texts, **kwargs):
+        self.calls.append((list(texts), kwargs.get("context") or ""))
+        if self.fixed_on_retry and "previous attempt" in kwargs.get("context", ""):
+            return [texts[0].replace(f'"{texts[0].split(chr(34))[1]}"', f"„{self.fixed_on_retry}”")]
+        return [texts[0].replace('"', "„", 1).replace('"', "”", 1)]
+
+
+def test_gloss_copied_by_deepl_counts_as_english():
+    from japanese_app.translator.pipeline import part_of_speech_problem
+
+    assert part_of_speech_problem("go", None, "Go") == "zostało angielskie słowo"
+    assert part_of_speech_problem("o'clock", None, "O'Clock") == "zostało angielskie słowo"
+
+
+def test_english_copied_by_deepl_is_retried(pipeline_factory):
+    deepl = EnglishEchoDeepL()
+    deepl.fixed_on_retry = "godzina"
+    clock = kanji_subject(6, "時", meanings=[{"meaning": "O'Clock"}])
+    translated = pipeline_factory(FakeWaniKani(), deepl).translate_subject(clock, meaning_note=False, reading_note=False)
+    assert translated.meaning_synonyms == ["godzina"]
+    assert len(deepl.calls) == 2
+
+
+def test_english_copied_by_deepl_never_replaces_polish_synonym(pipeline_factory):
+    wk = FakeWaniKani(
+        subjects=[kanji_subject(5, "行", meanings=[{"meaning": "Go"}])],
+        materials=[{"id": 9, "data": {"subject_id": 5, "meaning_synonyms": ["iść"],
+                                      "meaning_note": "x", "reading_note": "x"}}],
+    )
+    seen = []
+    pipeline_factory(wk, EnglishEchoDeepL()).run(types=("kanji",), levels=[1], ids=None, synonym_strategy="fix",
+                                                 on_result=lambda r, *_: seen.append(r.synonyms))
+    assert seen == [["iść"]]
+
+
+def test_radical_translated_as_plain_gloss_starts_lowercase(pipeline_factory):
+    class CapitalDeepL(FakeDeepL):
+        def translate_many(self, texts, **kwargs):
+            return ["Pistolet" for _ in texts]
+
+    radical = {"id": 8, "object": "radical", "data": {"characters": None, "slug": "gun", "level": 1,
+                                                      "meanings": [{"meaning": "Gun"}]}}
+    translated = pipeline_factory(FakeWaniKani(), CapitalDeepL()).translate_subject(radical, meaning_note=False)
+    assert translated.meaning_synonyms == ["pistolet"]
 
 
 def test_next_quota_reset_date():

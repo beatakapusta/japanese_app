@@ -349,8 +349,7 @@ python translate_wanikani.py --usage                      # zuzycie DeepL
    - listę `meanings` &rarr; `meaning_synonyms` (deduplikacja, max 8 × 64 zn.);
      kazde znaczenie idzie razem z japonskim zapisem (`船: "ship"`), zeby DeepL
      wybral wlasciwy sens ("statek", nie "wysylac"). Strategia synonimow `fix`
-     (domyslna) zastepuje stare automatyczne tlumaczenia (rozpoznane po cache
-     DeepL) i angielskie resztki, Twoje wlasne synonimy zostaja,
+     (domyslna) usuwa tylko angielskie resztki, polskie synonimy zostaja,
    - `meaning_mnemonic` + `meaning_hint` &rarr; `meaning_note` (max 500 zn.),
    - `reading_mnemonic` + `reading_hint` &rarr; `reading_note` (max 500 zn.).
 4. DeepL: `tag_handling=xml`, `ignore_tags=ja,reading` – japonski tekst

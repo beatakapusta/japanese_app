@@ -34,7 +34,7 @@ MATERIALS_FILTER_MAX = 1000
 MATERIALS_IDS_PER_REQUEST = 300
 
 Mode = Literal["replace", "add", "update", "check"]
-# "fix" - jak merge, ale bez starych automatycznych tłumaczeń (TranslatedSubject.stale_synonyms).
+# "fix" - jak merge, ale bez angielskich resztek (TranslatedSubject.stale_synonyms).
 SynonymStrategy = Literal["merge", "fix", "replace", "only_if_empty"]
 NoteStrategy = Literal["replace", "only_if_empty", "append"]
 Action = Literal["created", "updated", "skipped", "error", "dry_run"]
@@ -178,6 +178,11 @@ _INFINITIVE_RE = re.compile(r"(ać|eć|ić|yć|uć|ąć|[^oę]ść|źć|móc|bie
 _ENGLISH_FUNCTION_WORDS = {"the", "with", "for", "and", "from", "into", "one", "something"}
 
 
+def _lower_first(word: str) -> str:
+    """"Pistolet" -> "pistolet"; skróty ("CEO") bez zmian."""
+    return word[0].lower() + word[1:] if word[1:2].islower() else word
+
+
 def _normalize_tag(tag: str) -> str:
     tag = tag.lower().replace("_", " ")
     for kana, latin in (("の", "no"), ("な", "na"), ("い", "i"), ("する", "suru")):
@@ -220,6 +225,10 @@ def part_of_speech_problem(polish: str, target: str | None, english: str) -> str
     english_words = {w for w in re.findall(r"[a-z]{3,}", english.lower())}
     if not words:
         return "puste tłumaczenie"
+    # DeepL przepisał gloss (行: „go”). Zapożyczenia ("film") też tu trafią, ale nic nie
+    # tracimy - WaniKani sam przyjmuje swoje angielskie znaczenie.
+    if polish.lower() == english.lower():
+        return "zostało angielskie słowo"
     # jedno wspólne słowo to zwykle zapożyczenie ("weekend", "były partner"); dwa angielskie
     # słowa albo angielskie "the", "with" ("Mountain Stream", "Część „With”") - resztki
     shared = set(re.findall(r"[a-z]{3,}", polish.lower())) & english_words
@@ -316,7 +325,6 @@ class TranslationPipeline:
         self.wk = wk
         self.deepl = deepl
         self.applied = applied_cache
-        self._deepl_outputs: set[str] | None = None  # _auto_outputs
 
     @staticmethod
     def _join_explanation(*parts: str | None) -> str:
@@ -499,8 +507,8 @@ class TranslationPipeline:
 
         def ask(extra: str = "") -> str:
             polish = self.deepl.translate_one(request, source_lang="EN", context=ctx + extra).strip()
-            if request is text:
-                return polish
+            if request is text:  # sam wyraz DeepL zaczyna wielką literą jak zdanie
+                return _lower_first(polish)
             quoted = _QUOTED_RE.search(polish)
             return quoted.group(1).strip() if quoted else ""
 
@@ -535,9 +543,8 @@ class TranslationPipeline:
         diff: dict[str, Any] = {}
 
         if update_synonyms and translated.meaning_synonyms:
-            stale = [*translated.stale_synonyms, *(s for s in existing_synonyms if s in self._auto_outputs())]
             merged = self._merge_synonyms(
-                existing_synonyms, translated.meaning_synonyms, synonym_strategy, stale,
+                existing_synonyms, translated.meaning_synonyms, synonym_strategy, translated.stale_synonyms,
             )
             if merged != existing_synonyms:
                 kwargs["meaning_synonyms"] = merged
@@ -573,14 +580,6 @@ class TranslationPipeline:
                 }
 
         return kwargs, diff
-
-    def _auto_outputs(self) -> set[str]:
-        """Krótkie teksty, które kiedyś zwrócił DeepL (z cache). Synonim równy któremuś z nich
-        wstawił dawniej tłumacz, nie Ty - strategia "fix" może go zastąpić nowym."""
-        if self._deepl_outputs is None:
-            outputs = getattr(self.deepl, "cached_outputs", None)
-            self._deepl_outputs = outputs(WANIKANI_SYNONYM_MAX) if outputs else set()
-        return self._deepl_outputs
 
     def _check_deepl_quota(self) -> None:
         """Loguje zużycie DeepL, ustala budżet przebiegu (limit minus rezerwa na gramatykę)

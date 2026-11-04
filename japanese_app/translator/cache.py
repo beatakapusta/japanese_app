@@ -36,10 +36,6 @@ class JsonCache:
     def get(self, key: str) -> Any | None:
         return self._data.get(key)
 
-    def values(self) -> list[Any]:
-        with self._lock:
-            return list(self._data.values())
-
     def set(self, key: str, value: Any) -> None:
         with self._lock:
             self._data[key] = value

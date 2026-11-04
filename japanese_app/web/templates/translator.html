@@ -120,7 +120,7 @@
       <div>
         <span class="text-sm font-medium text-slate-700">Twoje synonimy</span>
         <div class="mt-1 space-y-2">
-          {{ choice('synonym_strategy', 'fix', 'Popraw automatyczne', 'Stare tłumaczenia z tej aplikacji i angielskie resztki są zastępowane nowymi, Twoje własne zostają (zalecane).', checked=true) }}
+          {{ choice('synonym_strategy', 'fix', 'Usuń angielskie resztki', 'Angielskie synonimy są zastępowane polskimi, wszystkie polskie zostają (zalecane).', checked=true) }}
           {{ choice('synonym_strategy', 'merge', 'Dołóż do moich', 'Wszystko, co masz, zostaje, dochodzą nowe.') }}
           {{ choice('synonym_strategy', 'only_if_empty', 'Tylko gdy nie mam żadnych', '') }}
           {{ choice('synonym_strategy', 'replace', 'Zastąp moje', 'Twoje synonimy zostaną usunięte.') }}

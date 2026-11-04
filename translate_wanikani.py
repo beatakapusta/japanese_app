@@ -85,8 +85,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--synonym-strategy",
         choices=("merge", "fix", "replace", "only_if_empty"),
         default="fix",
-        help="Co zrobić z istniejącymi synonimami (domyślnie fix - stare automatyczne tłumaczenia "
-             "zastąp nowymi, Twoje zostają; merge - zachowaj wszystko).",
+        help="Co zrobić z istniejącymi synonimami (domyślnie fix - usuń angielskie resztki, "
+             "polskie zostają; merge - zachowaj wszystko).",
     )
     p.add_argument(
         "--note-strategy",
