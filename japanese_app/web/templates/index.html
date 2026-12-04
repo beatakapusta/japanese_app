@@ -7,16 +7,39 @@
 <section class="mb-8 rounded-2xl bg-white border border-sakura-200 shadow p-5 sm:p-6">
   {% if recs %}
     {% set first = recs.ready[0].point if recs.ready else (recs.almost_ready[0].point if recs.almost_ready else none) %}
+    {% set plan_today = goal_plan.grammar.days[0] if goal_plan and goal_plan.grammar else none %}
+    {% if plan_today and plan_today.new %}{% set first = plan_today.new[0] %}{% endif %}
     <div class="flex flex-wrap items-center justify-between gap-5">
       <div>
-        <div class="text-sm text-slate-500">Gramatyka na teraz</div>
-        <div class="mt-0.5 text-2xl font-semibold">
-          <span class="text-sakura-600">{{ recs.level }}</span>
-          <span class="text-base font-normal text-slate-600">
-            · {{ recs.ready|length|plural('punkt', 'punkty', 'punktów') }} możesz zacząć już teraz
-            {% if recs.almost_ready %}· {{ recs.almost_ready|length|plural('kolejny', 'kolejne', 'kolejnych') }} odblokujesz, gdy poznasz 1–2 nowe kanji{% endif %}
-          </span>
-        </div>
+        {% if plan_today %}
+          {# Z celem JLPT: plan dnia w skrócie (szczegóły w "Moim planie"). #}
+          <div class="text-sm text-slate-500">Plan na teraz</div>
+          <div class="mt-0.5 text-2xl font-semibold">
+            <span class="text-sakura-600" title="Twój cel: JLPT {{ goal_plan.goal.target }}">{{ goal_plan.goal.target }}</span>
+            <span class="text-base font-normal text-slate-600">
+              {% if goal_plan.day_done %}
+                · <span class="text-emerald-700">Na dziś zrobione - świetnie! &#10003;</span>
+              {% else %}
+                {% if goal_plan.wk_complete %}· WaniKani na dziś zrobione &#10003;
+                {% elif goal_plan.wk_reviews_done %}· WaniKani {{ goal_plan.wk_reviews_done }} z ok. {{ goal_plan.wk_reviews_today }} recenzji
+                {% elif goal_plan.wk_reviews_today is not none %}· WaniKani ok. {{ goal_plan.wk_reviews_today|plural('recenzja', 'recenzje', 'recenzji') }}{% endif %}
+                {% if reviews_due %}· gramatyka: {{ reviews_due|plural('powtórka', 'powtórki', 'powtórek') }}{% if plan_today.new %} +{% endif %}
+                {% else %}· powtórki gramatyki zrobione &#10003;{% if plan_today.new %} ·{% endif %}{% endif %}
+                {% if plan_today.new %}{{ plan_today.new|length|plural('nowy punkt', 'nowe punkty', 'nowych punktów') }} gramatyki
+                {% elif plan_today.added %}· nowa gramatyka na dziś zrobiona &#10003;{% endif %}
+              {% endif %}
+            </span>
+          </div>
+        {% else %}
+          <div class="text-sm text-slate-500">Gramatyka na teraz</div>
+          <div class="mt-0.5 text-2xl font-semibold">
+            <span class="text-sakura-600">{{ recs.level }}</span>
+            <span class="text-base font-normal text-slate-600">
+              · {{ recs.ready|length|plural('punkt', 'punkty', 'punktów') }} możesz zacząć już teraz
+              {% if recs.almost_ready %}· {{ recs.almost_ready|length|plural('kolejny', 'kolejne', 'kolejnych') }} odblokujesz, gdy poznasz 1–2 nowe kanji{% endif %}
+            </span>
+          </div>
+        {% endif %}
         <div class="mt-4 flex flex-wrap gap-2">
           {% if reviews_due %}
             <a href="{{ url_for('review_session') }}"
@@ -25,11 +48,13 @@
             </a>
           {% endif %}
           {% if first %}
-            <a href="{{ url_for('grammar_detail', level=recs.level, point_id=first.id) }}"
+            <a href="{{ url_for('grammar_detail', level=first.level, point_id=first.id) }}"
                class="px-4 py-2 rounded-md {% if reviews_due %}border border-sakura-300 text-sakura-700 hover:bg-sakura-50{% else %}bg-sakura-500 hover:bg-sakura-600 text-white{% endif %} font-semibold transition">
               Ucz się: <span class="font-jp">{{ first.label }}</span> &rarr;
             </a>
           {% endif %}
+          <a href="https://www.wanikani.com/dashboard" target="_blank" rel="noopener"
+             class="px-4 py-2 rounded-md border border-slate-300 hover:bg-slate-50 font-medium transition">WaniKani</a>
           <a href="{{ url_for('plan') }}"
              class="px-4 py-2 rounded-md border border-slate-300 hover:bg-slate-50 font-medium transition">Mój plan</a>
           <a href="{{ url_for('kanji_list', level=recs.level) }}"

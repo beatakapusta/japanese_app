@@ -75,6 +75,19 @@ def build_dashboard(
     return out
 
 
+def daily_reviews(store: ProgressStore, now: datetime, days: int = 30) -> list[int | None]:
+    """Recenzje WaniKani w każdym z ostatnich `days` dni (bez dziś), jak na wykresie "Recenzje dziennie".
+
+    None = dzień bez danych. Do tempa WaniKani w planie dnia ("Mój plan").
+    """
+    today = _local_date(now.isoformat())
+    history = store.snapshots_since((now - timedelta(days=days + 2)).isoformat(), limit=10_000)
+    if not history:
+        return []
+    day_list = _calendar(today - timedelta(days=days), today - timedelta(days=1))
+    return _reviews_chart(_last_per_day(history), day_list, history, today)["values"]
+
+
 # --- KPI ---
 
 

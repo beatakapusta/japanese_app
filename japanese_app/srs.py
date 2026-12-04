@@ -177,6 +177,14 @@ class GrammarSrs:
             )
         return self.get(level, point_id)
 
+    def added_since(self, since: datetime) -> set[tuple[str, str]]:
+        """(poziom, id) punktów dodanych do powtórek od `since` - "Zrób dziś" w Moim planie."""
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT level, point_id FROM grammar_srs WHERE added_at >= ?", (since.astimezone(timezone.utc).isoformat(),)
+            ).fetchall()
+        return {(r["level"], r["point_id"]) for r in rows}
+
     def learned_ids(self) -> set[tuple[str, str]]:
         """(poziom, id) wszystkich punktów w powtórkach - plan ich już nie poleca."""
         with self._conn() as conn:

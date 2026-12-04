@@ -45,6 +45,24 @@ Serwer odpowiada w 5-100 ms; czas idzie głównie na rysowanie w przeglądarce.
 - [ ] **Słówka w powtórkach**: dodawanie słów z listy do powtórek (jak gramatyka).
 - [ ] **Eksport do Anki / CSV** (gramatyka, sprawdzane znaki).
 - [ ] **Tryb czytelności** w „Moim planie” - zdecydować, czy przełącznik zostaje.
+- [x] **Cel JLPT w „Moim planie”** (4.12.2026): poziom, termin z kalendarza, zaliczone poziomy,
+  progi kanji WaniKani z tempem, gramatyka na tygodnie.
+- [x] **Plan dnia w celu JLPT** (4.12.2026): „Zrób dziś / Jutro / Dalej” na 7 dni, „Nauczone → powtórki”
+  z planu, nowy formularz celu (przyciski poziomów, chipy zaliczonych, kalendarz).
+- [x] **WaniKani w planie dnia i „Plan na teraz”** (4.12.2026) - kopia sprzed zmiany:
+  `../kopia-przed-plan-na-teraz/` (do usunięcia, gdy nowa wersja się sprawdzi).
+- [x] **Poprawki planu** (4.12.2026): poziom celu zamiast „Dziś”, przycisk „WaniKani”,
+  tempo kanji „1 poziom co ok. N dni”, ile recenzji WK dziś także przy starym pomiarze.
+- [x] **Odhaczanie WaniKani na dziś** (4.12.2026): „Zrobione dziś: X z ok. N recenzji”, ✓ po zrobieniu
+  (plan i strona główna), „Sprawdź teraz” z automatycznym odświeżeniem.
+- [x] **„Na dziś zrobione - świetnie!”** (4.12.2026): dopiero gdy zrobione WaniKani, powtórki
+  i nowa gramatyka; każda część z osobnym ✓.
+- [x] **Kanji razem z niższymi poziomami** (4.12.2026): cel N3 = 612 kanji (N5+N4+N3), progi
+  80/90/100% bez rozwijania, „Mój cel” i „Zrób dziś” obok siebie.
+- [x] **Czytelniejsze kanji JLPT i karta celu** (5.12.2026): „znasz X z 612” + „dochodzi nowych”,
+  poziom WaniKani na niebiesko, „Zmień cel” na dole karty.
+- [ ] **Cel JLPT - do sprawdzenia w przeglądarce**: wygląd formularza i kalendarza (różowe terminy,
+  dzisiejszy dzień, strzałki, skróty, „Anuluj”), karty dni na telefonie.
 
 ## 4. Porządki (wymagają Twojej zgody - usuwanie jest nieodwracalne)
 

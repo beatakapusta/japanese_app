@@ -2,6 +2,7 @@
 import html
 import re
 import time
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -9,9 +10,10 @@ from fakes import FakeDeepL, FakeWaniKani, kanji_subject
 
 import japanese_app.translator_runner as translator_runner
 import japanese_app.wk_progress as wk_progress
+from japanese_app.goal import Goal, exam_dates, format_date_pl
 from japanese_app.translator.cache import JsonCache
 from japanese_app.translator.pipeline import TranslationPipeline
-from japanese_app.web.app import plural_pl
+from japanese_app.web.app import days_pl, plural_pl
 
 PAGES = ["/", "/plan", "/jlpt/N5", "/jlpt/N5/kanji", "/jlpt/N5/grammar", "/jlpt/N5/grammar/n5-001",
          "/kanji/日", "/translator", "/grammar/import", "/search?q=xyz"]
@@ -129,9 +131,292 @@ def test_readability_mode_switch_is_remembered(client, set_progress):
     assert "czytelnosc" not in bad.headers.get("Set-Cookie", "") and bad.headers["Location"] == "/plan"
 
 
+# --- mój cel JLPT ---
+
+def test_plan_without_goal_shows_form(client):
+    page = client.get("/plan").get_data(as_text=True)
+    assert "data-exam-dates" in page and "plan-goal.js" in page
+    assert exam_dates(date.today(), 1)[0].isoformat() in page
+    text = visible_text(client.get("/plan"))
+    assert "Wybierz cel" in text and "Mój cel: JLPT" not in text and "Zrób dziś" not in text
+    assert "Do jakiego poziomu się przygotowujesz?" in text and "Które poziomy masz zaliczone?" in text
+    assert "Kiedy egzamin?" in text and "Anuluj" not in text
+
+
+def test_save_goal_and_show_countdown(app, client, set_progress):
+    set_progress({"日": "known"}, user_level=8)
+    exam = exam_dates(date.today() + timedelta(days=1), 2)[1]
+    r = client.post("/plan/cel", data={"target": "N3", "done": ["N5"], "exam_date": exam.isoformat()})
+    assert r.status_code == 302 and r.headers["Location"] == "/plan"
+    assert app.config["GOAL"].load() == Goal("N3", exam, ["N5"])
+    text = visible_text(client.get("/plan"))
+    assert "Zapisano cel" in text
+    assert "Mój cel: JLPT N3" in text and f"egzamin {format_date_pl(exam)}" in text
+    assert "Zrób dziś" in text and "Jutro" in text
+    page = client.get("/plan").get_data(as_text=True)
+    chips = page[page.index("Mój cel: JLPT N3"):page.index("Kanji do N3")]
+    assert re.search(r'title="zaliczone">\s*&#10003; N5\s*</span>', chips.replace("✓", "&#10003;"))
+    assert re.search(r'title="Twój cel">\s*N3\s*</span>', chips)
+    assert "zaliczone<" not in chips and " cel<" not in chips  # same plakietki, bez słów
+    assert "Twoje tempo: za mało danych - pokaże się po ukończeniu poziomu 8." in text
+    assert "Więcej: gramatyka wg znanych kanji" in text and "Anuluj" in text
+    assert not re.search(r"WaniKani: \d+ recenzj", text)  # bez pomiaru nie zgadujemy
+
+
+def test_kanji_coverage_stays_visible_with_goal(app, client, set_progress):
+    set_progress({"日": "known"})
+    app.config["GOAL"].save(Goal("N3", None, []))
+    page = client.get("/plan").get_data(as_text=True)
+    collapsed = page[page.index("Więcej: gramatyka wg znanych kanji"):]
+    assert "Kanji JLPT, które znasz" in page and "Kanji JLPT, które znasz" not in collapsed
+    assert "Gramatyka na teraz" in collapsed
+
+
+def test_kanji_counts_include_lower_levels(app, client, set_progress):
+    """Listy JLPT mają tylko nowe kanji poziomu (N3: 367); na egzamin N3 potrzeba też N5 i N4 (razem 612)."""
+    set_progress({"日": "known"})  # kanji z N5
+    kanji = app.config["KANJI"]
+    upto_n3 = sum(len(kanji.list_for_level(lv)) for lv in ("N5", "N4", "N3"))
+    app.config["GOAL"].save(Goal("N3", None, []))
+    text = visible_text(client.get("/plan"))
+    assert f"Kanji do N3 (z N5 i N4): znasz 1 z {upto_n3}" in text
+    coverage = text[text.index("Kanji JLPT, które znasz"):]
+    n3 = coverage[coverage.index(" N3 "):coverage.index(" N2 ")]
+    assert f"znasz 1 z {upto_n3}" in n3  # razem z niższymi - tyle na egzaminie
+    assert f"dochodzi nowych: {len(kanji.list_for_level('N3'))}, znasz z nich 0" in n3
+    assert "razem z niższymi:" not in coverage
+
+
+def test_kanji_section_without_now_badge_marks_goal(app, client, set_progress):
+    """Bez "na teraz" w sekcji kanji; poziom celu oznaczony jak w karcie celu."""
+    set_progress({"日": "known"})
+    app.config["GOAL"].save(Goal("N3", None, []))
+    text = visible_text(client.get("/plan"))
+    section = text[text.index("Kanji JLPT, które znasz"):text.index("Więcej: gramatyka")]
+    assert "na teraz" not in section and " cel " not in section
+    page = client.get("/plan").get_data(as_text=True)
+    assert re.search(r'<span class="font-bold text-sakura-600"[^>]*>\s*N3\s*</span>', page)  # cel na różowo
+
+
+def test_goal_card_highlights_wanikani_level_and_keeps_change_goal_at_bottom(app, client, set_progress):
+    set_progress({"日": "known"})
+    app.config["GOAL"].save(Goal("N3", exam_dates(date.today() + timedelta(days=8), 1)[0], []))
+    page = client.get("/plan").get_data(as_text=True)
+    level = app.config["WK_PROGRESS"].public_state()["user_level"]
+    assert re.search(rf'jesteś na poziomie\s*<span class="[^"]*bg-sky-100[^"]*">{level}</span>\s*WaniKani', page)
+    card = page[page.index('id="cel-i-dzis"'):page.index('id="dzis"')]
+    assert "flex flex-col" in card and 'id="zmien-cel" class="mt-auto' in card
+
+
+def test_goal_and_today_sit_side_by_side(app, client):
+    app.config["GOAL"].save(Goal("N3", exam_dates(date.today() + timedelta(days=8), 1)[0], []))
+    page = client.get("/plan").get_data(as_text=True)
+    grid = page[page.index('id="cel-i-dzis"'):]
+    assert "lg:grid-cols-2" in grid[:200] and grid.index("Mój cel: JLPT N3") < grid.index('id="dzis"')
+    assert grid.index('id="dzis"') < grid.index("Jutro")
+
+
+def test_save_goal_drops_target_from_done(app, client):
+    client.post("/plan/cel", data={"target": "N3", "done": ["N5", "N3"], "exam_date": ""})
+    assert app.config["GOAL"].load() == Goal("N3", None, ["N5"])
+
+
+def test_day_plan_learn_button_keeps_point_in_today(app, client):
+    exam = exam_dates(date.today() + timedelta(days=8), 1)[0]
+    app.config["GOAL"].save(Goal("N4", exam, ["N5"]))
+    page = client.get("/plan").get_data(as_text=True)
+    first = app.config["GRAMMAR"].by_level("N4")[0]
+    assert 'action="/powtorki/dodaj"' in page and f'value="{first.id}"' in page
+    r = client.post("/powtorki/dodaj", data={"level": "N4", "point_id": first.id, "next": "/plan#dzis"})
+    assert r.headers["Location"] == "/plan#dzis"
+    today_card = visible_text(client.get("/plan")).split("Zrób dziś")[1].split("Jutro")[0]
+    assert first.title in today_card and "w powtórkach" in today_card
+
+
+def test_day_plan_shows_wanikani_from_last_measurement(app, client):
+    app.config["SNAPSHOTS"].store.insert_snapshot({
+        "taken_at": datetime.now(timezone.utc).isoformat(), "level": 8,
+        "reviews_available": 36, "lessons_available": 20, "apprentice_count": 126})
+    app.config["GOAL"].save(Goal("N3", exam_dates(date.today() + timedelta(days=1), 1)[0], []))
+    text = visible_text(client.get("/plan"))
+    assert "WaniKani: ok. 36 recenzji" in text and "nowe lekcje: do 5 z 20 dostępnych" in text
+
+
+def test_day_plan_says_how_many_wanikani_reviews_today_before_new_measurement(app, client, set_progress):
+    """Pomiar bez kolejki (sprzed rozpisania WK): dziś Twoja średnia, nie wszystkie 436 naraz."""
+    set_progress({"私": "known"})
+    today = date.today()
+    app.config["SNAPSHOTS"].store.insert_snapshot({
+        "taken_at": datetime.now(timezone.utc).isoformat(), "level": 8,
+        "reviews_available": 436, "lessons_available": 20, "apprentice_count": 126,
+        "raw": {"reviews_by_day": {"since": (today - timedelta(days=13)).isoformat(),
+                                   "days": {(today - timedelta(days=1)).isoformat(): 102}}}})
+    app.config["GOAL"].save(Goal("N3", exam_dates(today + timedelta(days=8), 1)[0], []))
+    today_card = visible_text(client.get("/plan")).split("Zrób dziś")[1].split("Jutro")[0]
+    assert "WaniKani: ok. 102 recenzje z 436 zaległych" in today_card
+    assert "bez nowych lekcji - najpierw zaległe" in today_card and "do 5" not in today_card
+    assert "Twoja średnia: 102 recenzje" in today_card and "po nowym pomiarze" in today_card
+    home = visible_text(client.get("/"))
+    assert "WaniKani ok. 102 recenzje" in home and "436" not in home
+
+
+def test_full_coverage_milestone_is_only_information(app, client):
+    """100% kanji to informacja - bez potrzebnego tempa i bez ostrzeżenia "nie da się"."""
+    progress = app.config["WK_PROGRESS"]
+    chars = app.config["KANJI"].list_for_level("N3")
+    progress._kanji = {ch: wk_progress.KanjiProgress(ch, 60 if i == 0 else 1, "locked", None)
+                       for i, ch in enumerate(chars)}
+    progress._user_level = 8
+    progress._updated_at = datetime.now(timezone.utc)
+    app.config["GOAL"].save(Goal("N3", exam_dates(date.today() + timedelta(days=1), 1)[0], []))
+    text = visible_text(client.get("/plan"))
+    assert "100% kanji znasz po ukończeniu poziomu 60 WaniKani" in text and "Szybciej, niż się da" not in text
+
+
+def seed_wanikani_measurement(app, overdue: int, yesterday_reviews: int, today_reviews: int = 0,
+                              today_lessons: int = 0):
+    today = date.today()
+    since = (today - timedelta(days=13)).isoformat()
+    reviews = {(today - timedelta(days=1)).isoformat(): yesterday_reviews}
+    if today_reviews:
+        reviews[today.isoformat()] = today_reviews
+    app.config["SNAPSHOTS"].store.insert_snapshot({
+        "taken_at": datetime.now(timezone.utc).isoformat(), "level": 8,
+        "reviews_available": overdue, "lessons_available": 20, "apprentice_count": 126,
+        "raw": {"wk_queue": {"overdue": {"5": overdue}, "upcoming": {}}, "level_items_total": 140,
+                "reviews_by_day": {"since": since, "days": reviews},
+                "lessons_by_day": {"since": since, "days": {today.isoformat(): today_lessons}}}})
+
+
+def test_day_plan_checks_off_wanikani_done_today(app, client, set_progress):
+    """Jak przy gramatyce: z pomiaru widać, ile z planu WaniKani na dziś już zrobione."""
+    set_progress({"私": "known"})
+    seed_wanikani_measurement(app, overdue=120, yesterday_reviews=50, today_reviews=20)
+    app.config["GOAL"].save(Goal("N3", exam_dates(date.today() + timedelta(days=8), 1)[0], []))
+    page = client.get("/plan").get_data(as_text=True)
+    today_card = visible_text(client.get("/plan")).split("Zrób dziś")[1].split("Powtórki gramatyki")[0]
+    assert "Zrobione dziś: 20 z ok. 50 recenzji" in today_card and "na dziś zrobione" not in today_card
+    assert "WaniKani →" in today_card and "Sprawdź teraz" in today_card
+    assert 'action="/postep/zmierz"' in page
+    assert "WaniKani 20 z ok. 50 recenzji" in visible_text(client.get("/"))
+
+    seed_wanikani_measurement(app, overdue=100, yesterday_reviews=50, today_reviews=50)  # nowszy pomiar
+    today_card = visible_text(client.get("/plan")).split("Zrób dziś")[1].split("Powtórki gramatyki")[0]
+    assert "WaniKani: 50 recenzji" in today_card and "na dziś zrobione" in today_card
+    assert "WaniKani na dziś zrobione ✓" in visible_text(client.get("/"))
+
+
+def test_day_done_only_when_wanikani_and_grammar_are_done(app, client, set_progress):
+    """Każda część z ✓ osobno, a "Na dziś zrobione - świetnie!" - dopiero gdy zrobione wszystko."""
+    set_progress({"私": "known"})
+    seed_wanikani_measurement(app, overdue=0, yesterday_reviews=50, today_reviews=30, today_lessons=20)
+    app.config["GOAL"].save(Goal("N4", exam_dates(date.today() + timedelta(days=300), 1)[0], ["N5"]))
+    home = visible_text(client.get("/"))
+    assert "WaniKani na dziś zrobione ✓" in home and "powtórki gramatyki zrobione ✓" in home
+    assert "1 nowy punkt gramatyki" in home and "Na dziś zrobione" not in home
+
+    first = app.config["GRAMMAR"].by_level("N4")[0]
+    client.post("/powtorki/dodaj", data={"level": "N4", "point_id": first.id, "next": "/plan#dzis"})
+    home = visible_text(client.get("/"))
+    assert "gramatyka: 1 powtórka" in home and "nowa gramatyka na dziś zrobiona ✓" in home
+    today_card = visible_text(client.get("/plan")).split("Zrób dziś")[1].split("Jutro")[0]
+    assert "Na dziś zrobione" not in today_card and "na dziś zrobiona" in today_card
+    assert "Zacznij →" in today_card
+
+    app.config["SRS"].record("N4", first.id, correct=True)
+    home = visible_text(client.get("/"))
+    assert "Na dziś zrobione - świetnie! ✓" in home and "WaniKani na dziś zrobione" not in home
+    today_card = visible_text(client.get("/plan")).split("Zrób dziś")[1].split("Jutro")[0]
+    assert "Na dziś zrobione - świetnie!" in today_card and "Zacznij →" not in today_card
+    reviews_row = today_card.split("Powtórki gramatyki")[1].split("Nowa gramatyka")[0]
+    assert "zrobione" in reviews_row
+
+
+def test_day_plan_reloads_after_measurement(app, client):
+    """"Sprawdź teraz" mierzy w tle - strona sama się odświeża, gdy pomiar się skończy."""
+    seed_wanikani_measurement(app, overdue=120, yesterday_reviews=50)
+    app.config["GOAL"].save(Goal("N3", exam_dates(date.today() + timedelta(days=8), 1)[0], []))
+    app.config["SNAPSHOTS"]._running = True
+    page = client.get("/plan").get_data(as_text=True)
+    assert "Sprawdzam WaniKani" in page and "data-measuring-url" in page and "js/measuring.js" in page
+
+
+def test_day_plan_spreads_wanikani_backlog_at_your_pace(app, client):
+    seed_wanikani_measurement(app, overdue=120, yesterday_reviews=50)
+    app.config["GOAL"].save(Goal("N3", exam_dates(date.today() + timedelta(days=8), 1)[0], []))
+    text = visible_text(client.get("/plan"))
+    today_card = text.split("Zrób dziś")[1].split("Jutro")[0]
+    assert "WaniKani: ok. 50 recenzji z 120 zaległych" in today_card
+    assert "bez nowych lekcji - najpierw zaległe" in today_card
+    clear = date.today() + timedelta(days=2)
+    assert f"Zaległe znikną ok. {clear.day}.{clear.month:02d}" in today_card and "Twoja średnia: 50 recenzji" in today_card
+    assert "WaniKani: ok. 50 recenzji" in text.split("Jutro")[1]
+
+
+def test_home_shows_plan_for_now(app, client, set_progress):
+    set_progress({"私": "known"})
+    assert "Gramatyka na teraz" in visible_text(client.get("/"))  # bez celu - jak dotąd
+    seed_wanikani_measurement(app, overdue=120, yesterday_reviews=50)
+    app.config["GOAL"].save(Goal("N4", exam_dates(date.today() + timedelta(days=8), 1)[0], ["N5"]))
+    first = app.config["GRAMMAR"].by_level("N4")[0]
+    page = client.get("/").get_data(as_text=True)
+    text = visible_text(client.get("/"))
+    assert "Plan na teraz" in text and "Gramatyka na teraz" not in text
+    assert "Plan na teraz N4 · WaniKani ok. 50 recenzji" in text and "Dziś" not in text
+    assert re.search(r"\d+ now(y punkt|e punkty) gramatyki", text)
+    assert f"/jlpt/N4/grammar/{first.id}" in page and "Ucz się:" in text
+
+
+def test_home_links_to_wanikani(client, set_progress):
+    set_progress({"私": "known"})
+    page = client.get("/").get_data(as_text=True)
+    assert re.search(r'<a href="https://www\.wanikani\.com/dashboard"[^>]*target="_blank"[^>]*>\s*WaniKani\s*</a>', page)
+    assert "↗" not in page and "&nearr;" not in page  # bez strzałki-emoji
+
+
+def test_kanji_goal_says_pace_needed_before_exam_plainly(app, client):
+    """Zamiast "potrzeba ok. 11,8 dni na poziom": ile poziomów, w ile dni, czyli poziom co ile dni."""
+    progress = app.config["WK_PROGRESS"]
+    chars = app.config["KANJI"].list_for_level("N3")
+    progress._kanji = {ch: wk_progress.KanjiProgress(ch, 25, "locked", None) for ch in chars}
+    progress._user_level = 8
+    progress._updated_at = datetime.now(timezone.utc)
+    exam = date.today() + timedelta(days=212)  # data nie musi być niedzielą - liczy się liczba dni
+    app.config["GOAL"].save(Goal("N3", exam, []))
+    text = visible_text(client.get("/plan"))
+    assert "jesteś na poziomie 8 WaniKani" in text
+    assert "80% kanji znasz po ukończeniu poziomu 25 WaniKani" in text  # 80, 90 i 100% od razu, bez rozwijania
+    assert "90% kanji znasz po ukończeniu poziomu 25 WaniKani" in text
+    assert "zostało 18 poziomów w 212 dni, czyli 1 poziom co ok. 12 dni" in text
+    assert "dni na poziom" not in text and "Kanji i tempo - szczegóły" not in text
+
+
+def test_save_goal_rejects_bad_input(app, client):
+    for data in ({"target": "N9", "exam_date": ""},
+                 {"target": "N3", "exam_date": "2020-01-01"},
+                 {"target": "N3", "exam_date": "jutro"}):
+        assert client.post("/plan/cel", data=data).headers["Location"] == "/plan"
+    assert app.config["GOAL"].load() is None
+    client.post("/plan/cel", data={"target": "N2", "exam_date": ""})  # bez daty też można
+    assert app.config["GOAL"].load() == Goal("N2", None, [])
+
+
+def test_plan_on_exam_day_and_after(app, client):
+    app.config["GOAL"].save(Goal("N3", date.today(), []))
+    assert "Egzamin dziś - powodzenia!" in visible_text(client.get("/plan"))
+    app.config["GOAL"].save(Goal("N3", date.today() - timedelta(days=1), []))
+    text = visible_text(client.get("/plan"))
+    assert "za Tobą" in text and "Zrób dziś" not in text
+
+
 def test_polish_plural():
     forms = [plural_pl(n, "punkt", "punkty", "punktów") for n in (1, 2, 5, 12, 22, 25)]
     assert forms == ["1 punkt", "2 punkty", "5 punktów", "12 punktów", "22 punkty", "25 punktów"]
+
+
+def test_polish_days():
+    """Od 10 dni w górę bez ułamka; ułamek dnia: "6,6 dnia"."""
+    assert [days_pl(x) for x in (11.78, 7.0, 6.6, 1, 0.11)] == ["12 dni", "7 dni", "6,6 dnia", "1 dzień", "0,1 dnia"]
 
 
 # --- translator ---

@@ -1,0 +1,420 @@
+{# Mój cel JLPT w "Moim planie": nagłówek celu, plan dnia (dziś, jutro, dalej), formularz z kalendarzem. #}
+{% import "_wanikani.html" as wkui with context %}
+
+{% macro goal_section(gp, goal, exam_dates, calendar_dates, today) %}
+<section id="moj-cel" class="mb-8">
+  {% if goal %}
+    {# Na szerokim ekranie "Mój cel" i "Zrób dziś" obok siebie, jutro i dalej pod nimi. #}
+    <div id="cel-i-dzis" class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
+    <div class="bg-white rounded-xl shadow border border-slate-200 p-5 flex flex-col{% if not gp.grammar %} lg:col-span-2{% endif %}">
+      <div class="pb-6">
+      <div class="flex items-start justify-between flex-wrap gap-3">
+        <div>
+          <h2 class="text-2xl font-semibold">Mój cel: JLPT {{ goal.target }}</h2>
+          <p class="text-slate-600 mt-1">
+            {% if gp.days_left is none %}
+              Bez terminu egzaminu - wybierz datę, a plan rozpisze naukę na dni.
+            {% elif gp.days_left == 0 %}
+              <strong class="text-sakura-600">Egzamin dziś - powodzenia!</strong>
+            {% elif gp.exam_passed %}
+              Egzamin {{ goal.exam_date|pl_date }} za Tobą - gdy przyjdą wyniki, zaznacz poziom jako
+              zaliczony i wybierz kolejny termin.
+            {% else %}
+              egzamin {{ goal.exam_date|pl_date }}
+              (za {{ gp.days_left|plural('dzień', 'dni', 'dni') }}{% if gp.days_left >= 7 %}, {{ gp.days_left // 7 }} tyg.{% endif %})
+            {% endif %}
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+          {% for lv in JLPT_LEVELS %}
+            {% if lv in goal.done %}
+              <span class="text-sm px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200" title="zaliczone">&#10003; {{ lv }}</span>
+            {% elif lv == goal.target %}
+              <span class="text-sm px-2 py-0.5 rounded-full bg-sakura-600 text-white font-semibold" title="Twój cel">{{ lv }}</span>
+            {% else %}
+              <span class="text-sm px-2 py-0.5 rounded-full bg-slate-100 text-slate-400">{{ lv }}</span>
+            {% endif %}
+          {% endfor %}
+        </div>
+      </div>
+
+      {{ kanji_summary(gp) }}
+      </div>
+
+      {# "Zmień cel" zawsze na dole karty (karta ma wysokość "Zrób dziś" obok). #}
+      <details id="zmien-cel" class="mt-auto pt-5 border-t border-slate-100">
+        <summary class="inline-block cursor-pointer text-sm font-semibold text-sakura-600 hover:text-sakura-700">Zmień cel</summary>
+        <div class="mt-4">{{ goal_form(goal, exam_dates, calendar_dates, today, compact=gp.grammar) }}</div>
+      </details>
+    </div>
+    {% if gp.grammar %}{{ today_card(gp) }}{% endif %}
+    </div>
+
+    {% if gp.grammar %}
+      {{ next_days(gp, goal) }}
+    {% endif %}
+  {% else %}
+    <div class="bg-white rounded-xl shadow border border-slate-200 p-5">
+      <h2 class="text-2xl font-semibold">Wybierz cel</h2>
+      <p class="text-slate-600 mt-1 mb-5">
+        Poziom JLPT i termin egzaminu - plan rozpisze kanji z WaniKani i gramatykę na każdy dzień.
+      </p>
+      {{ goal_form(goal, exam_dates, calendar_dates, today) }}
+    </div>
+  {% endif %}
+</section>
+{% endmacro %}
+
+
+{# Kanji celu - razem z niższymi poziomami - i progi 80/90/100% od razu, bez rozwijania. #}
+{% macro kanji_summary(gp) %}
+  {% if gp.kanji %}
+    {% set k = gp.kanji %}
+    {% set lower = JLPT_LEVELS[:JLPT_LEVELS.index(k.level)] %}
+    <div class="mt-4 text-sm text-slate-700">
+      <p>
+        <span class="font-semibold">Kanji do {{ k.level }}</span>
+        {%- if lower|length == 1 %} (z {{ lower[0] }}){% elif lower|length == 2 %} (z {{ lower[0] }} i {{ lower[1] }}){% elif lower %} (z {{ lower[0] }}–{{ lower[-1] }}){% endif %}:
+        znasz {{ k.known }} z {{ k.total }} &middot; jesteś na poziomie
+        <span class="inline-block px-2 rounded-full bg-sky-100 text-sky-800 font-semibold">{{ gp.user_level }}</span>
+        WaniKani
+      </p>
+      {% if k.milestones %}
+        <ul class="mt-3 space-y-2">
+          {% for m in k.milestones %}
+            <li>
+              <strong class="{% if m.reached %}text-emerald-700{% elif m.pct == 100 %}text-slate-500{% else %}text-sakura-600{% endif %}">{{ m.pct }}%</strong>
+              kanji znasz po ukończeniu poziomu {{ m.wk_level }} WaniKani
+              {% if m.reached %}
+                <span class="text-emerald-700">&#10003; osiągnięte</span>
+              {% else %}
+                <span class="block text-xs text-slate-500">
+                  zostało {{ m.levels_left|plural('poziom', 'poziomy', 'poziomów') }}
+                  {%- if m.days_per_level and m.pct != 100 %} w {{ gp.days_left|plural('dzień', 'dni', 'dni') }}, czyli 1 poziom co ok. {{ m.days_per_level|days }}{% endif %}
+                  {%- if m.eta %} &middot; przy Twoim tempie: {{ m.eta|pl_date }}{% if gp.goal.exam_date and not gp.exam_passed and m.eta > gp.goal.exam_date %}
+                    <span class="text-amber-700">(po egzaminie)</span>{% endif %}{% endif %}
+                  {%- if m.pct == 100 %} &middot; ostatnie kanji to zwykle kilka rzadkich znaków{% endif %}
+                </span>
+                {% if not m.possible and m.pct != 100 %}
+                  <span class="block text-xs text-amber-700">Szybciej, niż się da w WaniKani (najszybciej 1 poziom w ok. 7 dni) - rozważ późniejszy termin.</span>
+                {% endif %}
+              {% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="mt-1 text-slate-500">Tych kanji nie ma w WaniKani.</p>
+      {% endif %}
+      <p class="text-xs text-slate-500 mt-3">
+        {% if gp.pace %}Twoje tempo: 1 poziom w ok. {{ gp.pace|days }} (średnia z ostatnich ukończonych poziomów, bez przerw).
+        {% else %}Twoje tempo: za mało danych - pokaże się po ukończeniu poziomu {{ gp.user_level }}.{% endif %}
+        {% if k.not_in_wk %}{{ k.not_in_wk }} kanji nie ma w WaniKani - nie wchodzą do progów.{% endif %}
+      </p>
+    </div>
+  {% elif wk_progress.enabled %}
+    <p class="mt-4 text-sm text-slate-500">Progi kanji pojawią się po pobraniu danych z WaniKani.</p>
+  {% else %}
+    <p class="mt-4 text-sm text-slate-500">
+      Progi kanji liczą się z Twojego postępu w WaniKani - dodaj <code>WANIKANI_API_TOKEN</code> do <code>.env</code>.
+    </p>
+  {% endif %}
+{% endmacro %}
+
+
+{# Punkt gramatyki w planie dnia: tytuł, znaczek czytelności, opcjonalnie przycisk "Nauczone". #}
+{% macro point_row(gp, p, button=false, added=false) %}
+  <li class="flex items-center gap-3 py-2">
+    {{ check(added) }}
+    <a href="{{ url_for('grammar_detail', level=p.level, point_id=p.id) }}" class="min-w-0 flex-1 hover:text-sakura-600">
+      <span class="text-xs text-slate-400 mr-1">{{ p.level }}</span><span class="font-jp {% if added %}text-slate-500{% endif %}">{{ p.title }}</span>
+      {% if p.meaning %}<span class="block text-xs text-slate-500 truncate">{{ p.meaning }}</span>{% endif %}
+    </a>
+    {% if added %}
+      <span class="text-xs text-emerald-700 whitespace-nowrap">w powtórkach</span>
+    {% else %}
+      {% if p.id in gp.readability %}<span class="hidden sm:inline">{{ wkui.readability_badge(gp.readability[p.id]) }}</span>{% endif %}
+      {% if button %}
+        <form method="post" action="{{ url_for('review_add') }}">
+          <input type="hidden" name="level" value="{{ p.level }}">
+          <input type="hidden" name="point_id" value="{{ p.id }}">
+          <input type="hidden" name="next" value="{{ url_for('plan') }}#dzis">
+          <button class="text-xs px-2.5 py-1 rounded-md border border-sakura-300 text-sakura-700 hover:bg-sakura-50 whitespace-nowrap">
+            Nauczone &rarr; powtórki
+          </button>
+        </form>
+      {% endif %}
+    {% endif %}
+  </li>
+{% endmacro %}
+
+
+{# Kółko w planie dnia: puste - do zrobienia, zielone z ✓ - zrobione. #}
+{% macro check(done, extra="") %}
+  {% if done %}
+    <span class="w-5 h-5 shrink-0 rounded-full bg-emerald-500 text-white text-xs flex items-center justify-center {{ extra }}">&#10003;</span>
+  {% else %}
+    <span class="w-5 h-5 shrink-0 rounded-full border-2 border-slate-300 {{ extra }}"></span>
+  {% endif %}
+{% endmacro %}
+
+
+{# WaniKani w "Zrób dziś": plan na dziś i ile z niego już zrobione (z ostatniego pomiaru).
+   "Sprawdź teraz" mierzy w tle, a strona odświeża się sama (js/measuring.js).
+   Pomiar bez kolejki (sprzed rozpisania): dziś Twoja średnia, kolejne dni po nowym pomiarze. #}
+{% macro wk_row(gp, day) %}
+  {% set w = gp.wk_today %}
+  {% set wk = gp.wk %}
+  {% set total = gp.wk_reviews_today %}
+  {% set done = gp.wk_reviews_done %}
+  {% set lessons = wk.days[0].lessons if wk else 0 %}
+  <li class="py-2 flex items-start gap-3 text-sm">
+    {{ check(gp.wk_complete, "mt-0.5") }}
+    <div class="min-w-0 flex-1">
+      {% if gp.wk_complete %}
+        <strong class="text-slate-500">WaniKani: {{ done|plural('recenzja', 'recenzje', 'recenzji') }}{% if gp.wk_lessons_done %}
+          i {{ gp.wk_lessons_done|plural('lekcja', 'lekcje', 'lekcji') }}{% endif %}</strong>
+      {% elif wk %}
+        <strong>WaniKani: ok. {{ total|plural('recenzja', 'recenzje', 'recenzji') }}</strong>{% if wk.backlog %} z {{ wk.backlog }} zaległych{% endif %}
+        &middot;
+        {% if lessons %}lekcje: {{ lessons }}{% else %}bez nowych lekcji - najpierw zaległe{% endif %}
+      {% else %}
+        {% set behind = w.reviews > total - done %}
+        <strong>WaniKani: ok. {{ total|plural('recenzja', 'recenzje', 'recenzji') }}</strong>{% if behind %} z {{ w.reviews }} zaległych{% endif %}
+        &middot;
+        {% if behind %}bez nowych lekcji - najpierw zaległe
+        {% elif w.recommended %}nowe lekcje: do {{ w.recommended }}{% if w.lessons > w.recommended %} z {{ w.lessons }} dostępnych{% endif %}
+        {% elif w.lessons %}bez nowych lekcji - najpierw zmniejsz liczbę Apprentice
+        {% else %}brak nowych lekcji{% endif %}
+      {% endif %}
+      <div class="text-xs text-slate-500 mt-0.5">
+        {% if not gp.wk_complete %}Zrobione dziś: {{ done }} z ok. {{ total }} recenzji{% if lessons %},
+          {{ gp.wk_lessons_done }} z {{ lessons }} lekcji{% endif %} &middot;{% endif %}
+        pomiar {{ w.taken_at }} &middot;
+        {% if wk_measuring %}
+          <span data-measuring-url="{{ url_for('progress_status_api') }}">Sprawdzam WaniKani… strona odświeży się sama.</span>
+        {% else %}
+          <form method="post" action="{{ url_for('progress_collect') }}" class="inline">
+            <input type="hidden" name="next" value="{{ url_for('plan') }}#dzis">
+            <button type="submit" class="text-sakura-600 hover:underline">Sprawdź teraz</button>
+          </form>
+        {% endif %}
+      </div>
+      <div class="text-xs text-slate-500">
+        {% if wk %}
+          {% if not wk.backlog %}
+          {% elif wk.clear_day and wk.clear_day == day %}Dziś zejdziesz z zaległych - od jutra lekcje: {{ wk.lessons_after }} dziennie.
+          {% elif wk.clear_day %}Zaległe znikną ok. {{ wk.clear_day.day }}.{{ '%02d'|format(wk.clear_day.month) }} ({{ wk.clear_day|weekday }}) - potem lekcje: {{ wk.lessons_after }} dziennie.
+          {% else %}Przy Twojej średniej zaległe nie znikną, bo nowe recenzje dochodzą szybciej{% if wk.needed %} - żeby zejść z nich w 2 tygodnie, rób ok. {{ wk.needed }} dziennie{% endif %}.
+          {% endif %}
+          Twoja średnia: {{ wk.capacity|plural('recenzja', 'recenzje', 'recenzji') }} w dni nauki (ostatnie 30 dni).
+        {% else %}
+          {% if gp.wk_capacity %}Twoja średnia: {{ gp.wk_capacity|plural('recenzja', 'recenzje', 'recenzji') }} w dni nauki (ostatnie 30 dni).{% endif %}
+          WaniKani na kolejne dni rozpiszę po nowym pomiarze.
+        {% endif %}
+      </div>
+    </div>
+    {% if gp.wk_complete %}
+      <span class="text-xs text-emerald-700 whitespace-nowrap">na dziś zrobione</span>
+    {% else %}
+      <a href="https://www.wanikani.com/dashboard" target="_blank" rel="noopener"
+         class="text-sm font-semibold text-sakura-600 hover:underline whitespace-nowrap">WaniKani &rarr;</a>
+    {% endif %}
+  </li>
+{% endmacro %}
+
+
+{% macro day_label(d, short=false) -%}
+  {{ d|weekday(short) }} {{ d.day }}.{{ '%02d'|format(d.month) }}
+{%- endmacro %}
+
+
+{# "Zrób dziś": WaniKani, powtórki i nowa gramatyka z kółkami do odhaczenia. #}
+{% macro today_card(gp) %}
+  {% set g = gp.grammar %}
+  {% set today = g.days[0] %}
+  <div id="dzis" class="bg-white rounded-xl shadow border-2 border-sakura-200 p-5">
+    <div class="flex items-baseline justify-between gap-2 mb-3">
+      <h3 class="text-xl font-semibold">Zrób dziś</h3>
+      <span class="text-sm text-slate-500">{{ day_label(today.day) }}</span>
+    </div>
+    {% if gp.day_done %}
+      <p class="mb-3 rounded-lg bg-emerald-50 text-emerald-800 font-semibold px-3 py-2">Na dziś zrobione - świetnie! &#10003;</p>
+    {% endif %}
+    <ul class="divide-y divide-slate-100">
+      {% if gp.wk_today %}{{ wk_row(gp, today.day) }}{% endif %}
+      <li class="py-2 flex items-start gap-3 text-sm">
+        {{ check(gp.grammar_reviews_done, "mt-0.5") }}
+        <div class="min-w-0 flex-1">
+          {% if gp.grammar_reviews_done %}
+            <strong class="text-slate-500">Powtórki gramatyki</strong>
+            {% if gp.next_review_today %}<div class="text-xs text-slate-500 mt-0.5">Kolejne dziś o {{ gp.next_review_today }}.</div>{% endif %}
+          {% else %}
+            <strong>Powtórki gramatyki:</strong>
+            {{ gp.due_now }} czeka teraz{% if today.reviews > gp.due_now %} &middot; ok. {{ today.reviews }} dziś{% endif %}
+          {% endif %}
+        </div>
+        {% if gp.grammar_reviews_done %}
+          <span class="text-xs text-emerald-700 whitespace-nowrap">{% if gp.next_review_today %}zrobione{% else %}na dziś zrobione{% endif %}</span>
+        {% else %}
+          <a href="{{ url_for('review_session') }}" class="text-sm font-semibold text-sakura-600 hover:underline whitespace-nowrap">Zacznij &rarr;</a>
+        {% endif %}
+      </li>
+      <li class="pt-3">
+        <div class="flex items-center justify-between gap-3">
+          <strong class="text-sm">Nowa gramatyka</strong>
+          {% if today.added and not today.new %}<span class="text-xs text-emerald-700 whitespace-nowrap">na dziś zrobiona</span>{% endif %}
+        </div>
+        {% if today.added or today.new %}
+          <ul>
+            {% for p in today.added %}{{ point_row(gp, p, added=true) }}{% endfor %}
+            {% for p in today.new %}{{ point_row(gp, p, button=true) }}{% endfor %}
+          </ul>
+        {% elif g.total == 0 %}
+          <p class="text-sm text-slate-600 mt-1">Cała gramatyka do celu jest już w powtórkach albo na zaliczonych poziomach.</p>
+        {% else %}
+          <p class="text-sm text-slate-600 mt-1">Dziś bez nowych punktów.</p>
+        {% endif %}
+      </li>
+    </ul>
+  </div>
+{% endmacro %}
+
+
+{# "Jutro" i "Dalej" (do 7 dni, nie dalej niż do egzaminu) + podsumowanie gramatyki. #}
+{% macro next_days(gp, goal) %}
+  {% set g = gp.grammar %}
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+    {% if g.days|length > 1 %}
+      {% set tomorrow = g.days[1] %}
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+        <div class="flex items-baseline justify-between gap-2 mb-2">
+          <h3 class="text-lg font-semibold">Jutro</h3>
+          <span class="text-sm text-slate-500">{{ day_label(tomorrow.day) }}</span>
+        </div>
+        {% if tomorrow.exam %}
+          <p class="text-sakura-600 font-semibold">Egzamin JLPT {{ goal.target }} - powodzenia!</p>
+        {% else %}
+          {% set wkd = gp.wk_by_day.get(tomorrow.day) %}
+          {% if wkd %}
+            <p class="text-sm text-slate-600">
+              WaniKani: ok. {{ wkd.reviews|plural('recenzja', 'recenzje', 'recenzji') }}{% if wkd.lessons %} &middot; lekcje: {{ wkd.lessons }}{% endif %}
+            </p>
+          {% endif %}
+          <p class="text-sm text-slate-600">Powtórki gramatyki: ok. {{ tomorrow.reviews }}</p>
+          {% if tomorrow.new %}
+            <ul class="mt-1">{% for p in tomorrow.new %}{{ point_row(gp, p) }}{% endfor %}</ul>
+          {% else %}
+            <p class="text-sm text-slate-600">Bez nowej gramatyki.</p>
+          {% endif %}
+        {% endif %}
+      </div>
+    {% endif %}
+
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+      <h3 class="text-lg font-semibold mb-2">Dalej</h3>
+      {% if g.days|length > 2 %}
+        <ul class="divide-y divide-slate-100">
+          {% for d in g.days[2:] %}
+            <li class="py-1.5">
+              {% if d.exam %}
+                <span class="text-sm"><span class="inline-block w-16 text-slate-500">{{ day_label(d.day, true) }}</span>
+                <strong class="text-sakura-600">Egzamin JLPT {{ goal.target }} - powodzenia!</strong></span>
+              {% else %}
+                {% set n = d.new|length %}
+                <details>
+                  <summary class="cursor-pointer text-sm">
+                    <span class="inline-block w-16 text-slate-500">{{ day_label(d.day, true) }}</span>
+                    {{ n }} {{ 'nowy punkt' if n == 1 else 'nowe punkty' if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14) else 'nowych punktów' }}
+                    &middot; ok. {{ d.reviews|plural('powtórka', 'powtórki', 'powtórek') }}
+                    {% set wkd = gp.wk_by_day.get(d.day) %}
+                    {% if wkd %}&middot; WK ok. {{ wkd.reviews }}{% if wkd.lessons %} + {{ wkd.lessons }} lekcji{% endif %}{% endif %}
+                  </summary>
+                  {% if d.new %}<ul class="pl-4">{% for p in d.new %}{{ point_row(gp, p) }}{% endfor %}</ul>{% endif %}
+                </details>
+              {% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="text-sm text-slate-600">To już ostatnie dni przed egzaminem.</p>
+      {% endif %}
+      <p class="text-xs text-slate-500 mt-3">
+        {{ g.total|plural('punkt', 'punkty', 'punktów') }} gramatyki do egzaminu &middot;
+        ok. {{ g.per_day }} dziennie ({{ g.per_week }} tygodniowo)
+        {%- if g.later %} &middot; potem: {% for level, count in g.later %}{{ level }} ({{ count }}){% if not loop.last %}, {% endif %}{% endfor %}{% endif %}
+      </p>
+      {% if g.too_many %}
+        <p class="text-xs text-amber-700 mt-1">
+          To ponad 25 punktów tygodniowo - rozważ późniejszy termin albo oznacz poznane poziomy jako zaliczone.
+        </p>
+      {% endif %}
+      <p class="text-xs text-slate-400 mt-1">Powtórki to prognoza przy dobrych odpowiedziach.</p>
+    </div>
+  </div>
+{% endmacro %}
+
+
+{# Formularz celu w trzech krokach; bez JavaScriptu działa jako zwykłe radio, checkboxy i pole daty. #}
+{% macro goal_form(goal, exam_dates, calendar_dates, today, compact=false) %}
+<form method="post" action="{{ url_for('save_goal') }}" id="goal-form" class="grid grid-cols-1 {% if not compact %}md:grid-cols-2 {% endif %}gap-6">
+  <div class="space-y-6">
+    <fieldset>
+      <legend class="text-sm font-semibold text-slate-700 mb-2">Do jakiego poziomu się przygotowujesz?</legend>
+      <div class="inline-flex rounded-lg border border-slate-200 overflow-hidden">
+        {% for lv in JLPT_LEVELS %}
+          <label class="cursor-pointer">
+            <input type="radio" name="target" value="{{ lv }}" class="sr-only peer" required
+                   {% if goal and goal.target == lv %}checked{% endif %}>
+            <span class="block px-4 py-2 text-sm font-semibold text-slate-600 {% if not loop.last %}border-r border-slate-200{% endif %} peer-checked:bg-sakura-600 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-inset peer-focus-visible:ring-sakura-300">{{ lv }}</span>
+          </label>
+        {% endfor %}
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend class="text-sm font-semibold text-slate-700 mb-2">Które poziomy masz zaliczone?</legend>
+      <div class="flex flex-wrap gap-2">
+        {% for lv in JLPT_LEVELS %}
+          <label class="group cursor-pointer">
+            <input type="checkbox" name="done" value="{{ lv }}" class="sr-only peer"
+                   {% if goal and lv in goal.done %}checked{% endif %}
+                   {% if goal and goal.target == lv %}disabled{% endif %}>
+            <span class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-slate-200 text-sm text-slate-600 peer-checked:bg-emerald-50 peer-checked:border-emerald-300 peer-checked:text-emerald-800 peer-disabled:opacity-40 peer-disabled:cursor-not-allowed peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-300"><span class="hidden group-has-[:checked]:inline">&#10003;</span>{{ lv }}</span>
+          </label>
+        {% endfor %}
+      </div>
+      <p class="text-xs text-slate-500 mt-2">Gramatyka zaliczonych poziomów nie wchodzi do planu.</p>
+    </fieldset>
+
+    <div class="flex items-center gap-3">
+      <button type="submit" class="px-5 py-2 rounded-lg bg-sakura-600 text-white font-semibold hover:bg-sakura-700">Zapisz cel</button>
+      {% if goal %}
+        <button type="button" data-close-goal class="px-4 py-2 rounded-lg text-slate-600 hover:bg-slate-100">Anuluj</button>
+      {% endif %}
+    </div>
+  </div>
+
+  <fieldset>
+    <legend class="text-sm font-semibold text-slate-700 mb-2">Kiedy egzamin?</legend>
+    <input type="date" name="exam_date" id="exam-date" min="{{ today.isoformat() }}"
+           value="{{ goal.exam_date.isoformat() if goal and goal.exam_date and goal.exam_date >= today else '' }}"
+           data-exam-dates="{{ calendar_dates|map('string')|join(',') }}"
+           aria-label="Termin egzaminu"
+           class="border border-slate-300 rounded px-2 py-1">
+    <div id="exam-calendar" class="hidden max-w-xs rounded-lg border border-slate-200 p-3"></div>
+    <div class="flex flex-wrap gap-2 mt-3">
+      {% for d in exam_dates %}
+        <button type="button" data-exam-date="{{ d.isoformat() }}"
+                class="text-left px-3 py-1.5 rounded-lg border border-sakura-200 hover:bg-sakura-50">
+          <span class="block text-sm font-semibold text-sakura-700">{{ d|pl_date }}</span>
+          <span class="block text-xs text-slate-500">{{ (d - today).days|until }}</span>
+        </button>
+      {% endfor %}
+    </div>
+    <p class="text-xs text-slate-500 mt-2 flex items-center gap-2">
+      <span class="inline-block w-3 h-3 rounded-full bg-sakura-100 ring-1 ring-sakura-300"></span>
+      różowe dni: pierwsza niedziela lipca i grudnia - termin JLPT
+    </p>
+  </fieldset>
+</form>
+{% endmacro %}

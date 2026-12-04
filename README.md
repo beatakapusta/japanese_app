@@ -24,6 +24,25 @@ Co umie:
   przeczytasz w calosci. Sekcja "prawie gotowe" pokazuje punkty, ktorym brakuje
   1-2 kanji, razem z poziomem WaniKani tych znakow. Na liscie gramatyki kazdy
   punkt ma znaczek "czytasz X%".
+  - **Mój cel** (góra strony): wybierasz poziom JLPT, termin egzaminu w kalendarzu
+    (pierwsze niedziele lipca i grudnia na różowo) i zaznaczasz poziomy zaliczone.
+    Plan pokazuje odliczanie, poziom WaniKani, na którym znasz 80% / 90% / 100% kanji celu
+    (razem z niższymi poziomami - egzamin N3 obejmuje kanji N5 i N4, razem 612),
+    potrzebne tempo (1 poziom co ile dni, żeby zdążyć; poniżej 7 - ostrzeżenie) i Twoje tempo z ostatnich
+    ukończonych poziomów (bez przerw dłuższych niż 60 dni).
+  - **Zrób dziś / Jutro / Dalej** – plan na 7 dni (nie dalej niż do egzaminu): WaniKani na dziś
+    z ostatniego pomiaru (recenzje, ile nowych lekcji wg liczby Apprentice), powtórki gramatyki
+    (czekające teraz i prognoza na każdy dzień przy dobrych odpowiedziach) i nowa gramatyka -
+    równo rozłożona do egzaminu, od najniższego niezaliczonego poziomu, w kolejności lekcji.
+    „Nauczone → powtórki” dodaje punkt prosto z planu; dodane dziś zostają w „Zrób dziś” z ✓.
+    WaniKani dzień po dniu: Twoja średnia recenzji z dni nauki (ostatnie 30 dni, jak w panelu
+    Postęp) i kolejka recenzji z pomiaru (zaległe + nadchodzące) - plan liczy, kiedy znikną
+    zaległe (nowe recenzje dochodzą codziennie), do tego czasu bez nowych lekcji, potem lekcje
+    w tempie celu. Pokrycie kanji JLPT zostaje widoczne, dobór gramatyki wg znanych kanji jest
+    zwinięty niżej. Na stronie głównej karta „Plan na teraz” streszcza dzisiejszy plan
+    (z przyciskiem „WaniKani”). Plan odhacza WaniKani na dziś (zrobione recenzje i lekcje z pomiaru,
+    „Sprawdź teraz”); otwarcie planu lub strony głównej robi nowy pomiar, gdy ostatni ma ponad godzinę.
+    Ustawienia: `data/cache/plan_goal.json`.
 - **Powtorki gramatyki** (`/powtorki`) – na stronie punktu klikasz "Nauczone -
   dodaj do powtorek". Punkt wraca w odstepach jak w WaniKani (od razu, 4 h, 8 h,
   1 dzien, 2 dni, tydzien, 2 tygodnie, miesiac, 4 miesiace; blad cofa o 2 etapy)

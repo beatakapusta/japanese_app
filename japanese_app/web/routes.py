@@ -26,6 +26,7 @@ from ..official_jlpt import BOOKLETS, SOURCE_PAGE, VOLUMES, OfficialWorkbooks, W
 from ..official_jlpt import LEVELS as OFFICIAL_LEVELS
 from ..jlptsuccess import JlptSuccess, JlptSuccessUnavailable
 from ..furigana import has_japanese
+from ..goal import Goal, GoalPlan, GoalStore, build_goal_plan, exam_dates
 from ..grammar import TIER_EXACT, TIER_MEANING, TIER_PATTERN, GrammarService, end_sentence
 from ..grammar_importer import (
     BUNPRO_DETAIL_URL_TPL,
@@ -42,7 +43,7 @@ from ..lookups import LookupResolver
 from ..openjlpt import ATTRIBUTION as OPENJLPT_ATTRIBUTION
 from ..openjlpt import OpenJlpt, OpenJlptUnavailable
 from ..progress.collector import FRESH_FOR, SnapshotCollector
-from ..progress.dashboard import build_dashboard
+from ..progress.dashboard import build_dashboard, daily_reviews
 from ..recommend import (
     MODE_SENTENCES,
     READABILITY_MODES,
@@ -109,6 +110,22 @@ def _lookups() -> LookupResolver:
 
 def _snapshots() -> SnapshotCollector:
     return current_app.config["SNAPSHOTS"]
+
+
+def _goal() -> GoalStore:
+    return current_app.config["GOAL"]
+
+
+def _goal_plan(now: datetime) -> tuple[Goal | None, GoalPlan | None]:
+    """Cel JLPT i plan dnia ("Mój plan", "Plan na teraz" na stronie głównej); bez celu - (None, None)."""
+    goal = _goal().load()
+    if not goal:
+        return None, None
+    store = _snapshots().store
+    return goal, build_goal_plan(
+        goal, _grammar(), _kanji(), _wk(), _srs(), store.levels_history(), now,
+        readability_mode(), store.latest_snapshot(), daily_reviews(store, now),
+    )
 
 
 def _plan() -> Recommendations | None:
@@ -231,6 +248,9 @@ def _validate_level(level: str) -> str:
 def register_routes(app: Flask) -> None:
     @app.route("/")
     def home():
+        goal_plan = _goal_plan(datetime.now().astimezone())[1]
+        if goal_plan:  # "Plan na teraz" pokazuje, ile WaniKani zrobione - pomiar starszy niż godzina: nowy w tle
+            _snapshots().collect_if_due(FRESH_FOR)
         grammar_stats = _grammar().stats()
         kanji_by_level = {lvl: _kanji().list_for_level(lvl) for lvl in JLPT_LEVELS}
         return render_template(
@@ -240,15 +260,51 @@ def register_routes(app: Flask) -> None:
             kanji_counts={lvl: len(k) for lvl, k in kanji_by_level.items()},
             kanji_summaries={lvl: _wk().summary(k) for lvl, k in kanji_by_level.items()},
             recs=_plan(),
+            goal_plan=goal_plan,
             wk_state=_wk().public_state(),
             known_kanji=_wk().known_total(),
         )
 
     @app.route("/plan")
     def plan():
+        now = datetime.now().astimezone()  # granice dni w czasie lokalnym
+        today = now.date()
+        goal, goal_plan = _goal_plan(now)
+        collector = _snapshots()
+        if goal_plan:  # jak w Postępie: pomiar ma ponad godzinę - nowy w tle (rozpisanie WaniKani)
+            collector.collect_if_due(FRESH_FOR)
         return render_template(
-            "plan.html", recs=_plan()
+            "plan.html",
+            recs=_plan(),
+            goal=goal,
+            goal_plan=goal_plan,
+            wk_measuring=collector.running,
+            today=today,
+            exam_dates=exam_dates(today, 4),
+            calendar_dates=exam_dates(today, 10),
         )
+
+    @app.route("/plan/cel", methods=["POST"])
+    def save_goal():
+        target = request.form.get("target", "")
+        raw_date = request.form.get("exam_date", "").strip()
+        if target not in JLPT_LEVELS:
+            flash("Wybierz poziom JLPT, do którego się przygotowujesz.", "error")
+            return redirect(url_for("plan"))
+        exam = None
+        if raw_date:
+            try:
+                exam = date.fromisoformat(raw_date)
+            except ValueError:
+                exam = None
+            if exam is None or exam < date.today():
+                flash("Wybierz termin egzaminu od dziś w przód.", "error")
+                return redirect(url_for("plan"))
+        # Poziom celu nie może być już zaliczony.
+        done = [lv for lv in request.form.getlist("done") if lv in JLPT_LEVELS and lv != target]
+        _goal().save(Goal(target, exam, done))
+        flash("Zapisano cel.", "success")
+        return redirect(url_for("plan"))
 
     @app.route("/plan/tryb/<mode>", methods=["POST"])
     def set_readability_mode(mode: str):

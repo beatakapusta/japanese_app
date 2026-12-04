@@ -21,10 +21,10 @@ def level_10_account() -> FakeWaniKani:
     Zablokowany kanji 8 ma klucz 100 (już Guru), kanji 9 - klucz 101 (Apprentice 2).
     """
     subjects = [
-        {"id": i, "data": {"level": 10, "component_subject_ids": [100 if i < 9 else 101]}}
+        {"id": i, "object": "kanji", "data": {"level": 10, "component_subject_ids": [100 if i < 9 else 101]}}
         for i in range(10)
     ]
-    subjects.append({"id": 50, "data": {"level": 10, "hidden_at": iso(NOW)}})
+    subjects.append({"id": 50, "object": "kanji", "data": {"level": 10, "hidden_at": iso(NOW)}})
     passed = {"srs_stage": 5, "unlocked_at": iso(NOW), "started_at": iso(NOW), "passed_at": iso(NOW)}
     assignments = [{"subject_id": i, "subject_type": "kanji", **passed} for i in range(5)]
     assignments += [
@@ -68,6 +68,44 @@ def test_snapshot_counts_level_kanji_and_cumulative_totals():
     assert snap.reviews_total == 40
     assert snap.lessons_total == 10
     assert abs(snap.accuracy - (0.8 + 0.75) / 2) < 1e-9
+
+
+def test_snapshot_saves_wanikani_queue_and_level_items():
+    """Kolejka do planu dnia: zaległe wg etapu, nadchodzące wg dnia (lokalnie) i etapu."""
+    started = {"unlocked_at": iso(NOW), "started_at": iso(NOW), "passed_at": None}
+    tomorrow = NOW.astimezone().replace(hour=12, minute=0, second=0, microsecond=0) + timedelta(days=1)
+    assignments = [
+        {"subject_id": 1, "srs_stage": 1, "available_at": iso(NOW - timedelta(days=3)), **started},
+        {"subject_id": 2, "srs_stage": 1, "available_at": iso(NOW - timedelta(hours=1)), **started},
+        {"subject_id": 3, "srs_stage": 4, "available_at": iso(tomorrow), **started},
+        {"subject_id": 4, "srs_stage": 6, "available_at": iso(NOW + timedelta(days=40)), **started},  # poza 30 dniami
+        {"subject_id": 5, "srs_stage": 9, "available_at": None, **started},  # spalone
+        {"subject_id": 6, "srs_stage": 0, "available_at": None, "unlocked_at": iso(NOW),
+         "started_at": None, "passed_at": None},  # lekcja
+    ]
+    subjects = [{"id": 1, "object": "kanji", "data": {"level": 3}},
+                {"id": 2, "object": "radical", "data": {"level": 3}},
+                {"id": 3, "object": "vocabulary", "data": {"level": 3}},
+                {"id": 7, "object": "vocabulary", "data": {"level": 3, "hidden_at": iso(NOW)}}]
+    snap = take_snapshot(FakeWaniKani(subjects=subjects, assignments=assignments, user_level=3))
+    queue = snap.raw["wk_queue"]
+    assert queue["overdue"] == {"1": 2}
+    assert queue["upcoming"] == {tomorrow.date().isoformat(): {"4": 1}}
+    assert snap.raw["level_items_total"] == 3 and snap.level_kanji_total == 1
+
+
+def test_snapshot_counts_lessons_started_per_day():
+    """Lekcje dzień po dniu (czas lokalny) - do sprawdzania, czy plan WaniKani na dziś zrobiony."""
+    def started(i, when):
+        return {"subject_id": i, "srs_stage": 1, "available_at": iso(NOW + timedelta(hours=4)),
+                "unlocked_at": iso(when), "started_at": iso(when), "passed_at": None}
+    assignments = [started(1, NOW), started(2, NOW), started(3, NOW - timedelta(days=2)),
+                   started(4, NOW - timedelta(days=40))]  # poza oknem 14 dni
+    snap = take_snapshot(FakeWaniKani(subjects=[], assignments=assignments, user_level=3))
+    days = snap.raw["lessons_by_day"]["days"]
+    today = NOW.astimezone().date()
+    assert days[today.isoformat()] == 2
+    assert days[(NOW - timedelta(days=2)).astimezone().date().isoformat()] == 1 and len(days) == 2
 
 
 def make_old_database(path):

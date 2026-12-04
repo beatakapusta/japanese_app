@@ -16,8 +16,11 @@ GURU_STAGES = {5, 6}
 MASTER_STAGE = 7
 ENLIGHTENED_STAGE = 8
 BURNED_STAGE = 9
-# Tyle dni wstecz zapisujemy w pomiarze recenzje dzień po dniu (raw["reviews_by_day"]).
+# Tyle dni wstecz zapisujemy w pomiarze recenzje i lekcje dzień po dniu
+# (raw["reviews_by_day"], raw["lessons_by_day"]).
 REVIEW_DAYS_WINDOW = 14
+# Tyle dni do przodu zapisujemy kolejkę recenzji (raw["wk_queue"]) - do planu dnia w "Moim planie".
+QUEUE_DAYS_AHEAD = 30
 
 
 @dataclass
@@ -83,11 +86,29 @@ def take_snapshot(wk: WaniKaniClient) -> Snapshot:
     counts = {"apprentice": 0, "guru": 0, "master": 0, "enlightened": 0, "burned": 0}
     lessons_total = 0
     passed_ids: set[int] = set()
+    # Kolejka recenzji: zaległe wg etapu i nadchodzące wg dnia (czas lokalny) i etapu.
+    now = datetime.now(timezone.utc)
+    queue_until = now + timedelta(days=QUEUE_DAYS_AHEAD)
+    overdue: Counter[str] = Counter()
+    upcoming: dict[str, Counter[str]] = {}
+    # Recenzje i lekcje dzień po dniu (czas lokalny) z ostatnich REVIEW_DAYS_WINDOW dni.
+    since = datetime.now().astimezone().date() - timedelta(days=REVIEW_DAYS_WINDOW - 1)
+    started_on: Counter[str] = Counter()  # lekcje: dzień rozpoczęcia elementu
 
     for asg in wk.iter_assignments():
         data = asg.get("data", {})
+        if data.get("available_at") and 1 <= (data.get("srs_stage") or 0) < BURNED_STAGE:
+            due = parse_iso(data["available_at"])
+            if due <= now:
+                overdue[str(data["srs_stage"])] += 1
+            elif due < queue_until:
+                day = due.astimezone().date().isoformat()
+                upcoming.setdefault(day, Counter())[str(data["srs_stage"])] += 1
         if data.get("started_at"):
             lessons_total += 1
+            started = parse_iso(data["started_at"]).astimezone().date()
+            if started >= since:
+                started_on[started.isoformat()] += 1
         if data.get("passed_at"):
             passed_ids.add(data.get("subject_id"))
         stage = data.get("srs_stage")
@@ -104,18 +125,14 @@ def take_snapshot(wk: WaniKaniClient) -> Snapshot:
         elif stage == BURNED_STAGE:
             counts["burned"] += 1
 
-    # Assignmenty nie mają pola "level" - kanji poziomu bierzemy z subjects
+    # Assignmenty nie mają pola "level" - elementy poziomu bierzemy z subjects
     # (też te jeszcze zablokowane, które nie mają assignmentu).
-    level_kanji_ids = {
-        s["id"]
-        for s in wk.iter_subjects(types=("kanji",), levels=[level])
-        if not s.get("data", {}).get("hidden_at")
-    }
+    level_subjects = [s for s in wk.iter_subjects(levels=[level]) if not s.get("data", {}).get("hidden_at")]
+    level_kanji_ids = {s["id"] for s in level_subjects if s.get("object") == "kanji"}
 
     # Statystyka elementu zmienia się przy każdej jego recenzji - data ostatniej zmiany mówi,
     # którego dnia (czas lokalny) element był ostatnio powtarzany. Dzięki temu dni bez
     # pomiaru (aplikacja wyłączona) też dostają swoje recenzje.
-    since = datetime.now().astimezone().date() - timedelta(days=REVIEW_DAYS_WINDOW - 1)
     reviewed_on: Counter[str] = Counter()
     correct_m = total_m = correct_r = total_r = 0
     for stat in wk.iter_review_statistics():
@@ -160,5 +177,9 @@ def take_snapshot(wk: WaniKaniClient) -> Snapshot:
                 "started_at": user.get("started_at"),
             },
             "reviews_by_day": {"since": since.isoformat(), "days": dict(reviewed_on)},
+            "lessons_by_day": {"since": since.isoformat(), "days": dict(started_on)},
+            "wk_queue": {"overdue": dict(overdue),
+                         "upcoming": {day: dict(c) for day, c in sorted(upcoming.items())}},
+            "level_items_total": len(level_subjects),
         },
     )

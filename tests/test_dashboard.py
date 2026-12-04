@@ -245,3 +245,16 @@ def test_progress_page_takes_fresh_snapshot_when_last_is_older_than_an_hour(tmp_
     assert collector.collect_if_due(FRESH_FOR) is True  # 2 godziny - mierzymy przy otwarciu strony
     assert collector.collect_if_due() is False  # zegar w tle (co 6 h) jeszcze czeka
     assert started == [1]
+
+
+def test_daily_reviews_for_plan(tmp_path):
+    """Recenzje dzień po dniu z ostatnich dni (bez dziś) - do tempa WaniKani w planie dnia."""
+    from japanese_app.progress.dashboard import daily_reviews
+
+    today = datetime.now().astimezone().date()
+    store = ProgressStore(tmp_path / "p.db")
+    days = {(today - timedelta(days=n)).isoformat(): count for n, count in ((0, 7), (1, 40), (3, 20), (5, 1))}
+    store.insert_snapshot(snap(local_noon(0), 100, raw={"reviews_by_day": {
+        "since": (today - timedelta(days=13)).isoformat(), "days": days}}))
+    values = daily_reviews(store, datetime.now().astimezone(), days=30)
+    assert sorted(v for v in values if v) == [1, 20, 40]  # dzisiejsze 7 się nie liczy

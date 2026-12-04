@@ -16,6 +16,7 @@ from ..jobs import STATUS_LABELS as JOB_STATUS_LABELS
 from ..jisho import JishoClient
 from ..kanji import KanjiService
 from ..furigana import is_kanji
+from ..goal import GoalStore, format_date_pl, until_text, weekday_pl
 from ..jlptsuccess import JlptSuccess
 from ..lookups import LookupResolver, LookupStore
 from ..official_jlpt import OfficialWorkbooks
@@ -73,6 +74,8 @@ def create_app(data_dir: Path = DATA_DIR) -> Flask:
         LookupStore(cache_dir / "lookups.db"), app.config["KANJI"], app.config["JISHO"], deepl
     )
     app.config["EXAMS"] = ExamStore(cache_dir / "exams.db")
+    # Mój cel JLPT (poziom, termin egzaminu, zaliczone poziomy) - zakładka "Mój plan".
+    app.config["GOAL"] = GoalStore(cache_dir / "plan_goal.json")
     app.config["JLPT_LEVELS"] = JLPT_LEVELS
 
     @app.before_request
@@ -95,7 +98,11 @@ def create_app(data_dir: Path = DATA_DIR) -> Flask:
 
     app.jinja_env.globals["KANJI_BATCH"] = 240  # kafelki w partii (makro kanji_grid); dzieli się przez 6, 10, 12 i 16 kolumn
     app.add_template_filter(plural_pl, "plural")
+    app.add_template_filter(format_date_pl, "pl_date")
+    app.add_template_filter(until_text, "until")
+    app.add_template_filter(weekday_pl, "weekday")
     app.add_template_filter(number_pl, "pl_num")
+    app.add_template_filter(days_pl, "days")
     app.add_template_filter(polish_grammar_terms, "pl_terms")
     app.add_template_filter(polish_structure, "pl_structure")
     app.add_template_filter(polish_detail, "pl_detail")
@@ -120,6 +127,14 @@ def number_pl(value: float, digits: int = 1) -> str:
     """Liczba po polsku, z przecinkiem i bez zbędnego ",0": 34,3 · 12 · 500 000 (twarda spacja)."""
     text = f"{value:,.{digits}f}".replace(",", " ").replace(".", ",")
     return text.rstrip("0").rstrip(",") if "," in text else text
+
+
+def days_pl(value: float) -> str:
+    """Dni po polsku: "12 dni", "1 dzień", ułamek "6,6 dnia" (od 10 dni w górę bez ułamka)."""
+    value = round(value) if value >= 10 else round(value, 1)
+    if value != int(value):
+        return f"{number_pl(value)} dnia"
+    return "1 dzień" if value == 1 else f"{int(value)} dni"
 
 
 def plural_pl(n: int, one: str, few: str, many: str) -> str:

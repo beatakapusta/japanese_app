@@ -160,6 +160,16 @@ class Recommendations:
     almost_ready: list[PointReadability]
     total_points: int
 
+    @property
+    def cumulative(self) -> dict[str, LevelCoverage]:
+        """Pokrycie razem z niższymi poziomami (egzamin N3 obejmuje kanji N5 i N4): poziom -> suma."""
+        out: dict[str, LevelCoverage] = {}
+        known = total = 0
+        for cov in self.coverages:
+            known, total = known + cov.known, total + cov.total
+            out[cov.level] = LevelCoverage(cov.level, known, total)
+        return out
+
 
 def recommend(
     grammar: GrammarService,
