@@ -22,6 +22,8 @@ from .srs import DONE_STAGE, INTERVALS
 log = logging.getLogger(__name__)
 
 EXAM_MONTHS = (7, 12)
+CONFIDENCE_LEVELS = (80, 90)  # pod który próg liczy się plan: kanji (lekcje WaniKani) i część gramatyki
+DEFAULT_CONFIDENCE = 80
 
 
 @dataclass
@@ -29,6 +31,7 @@ class Goal:
     target: str
     exam_date: date | None = None
     done: list[str] = field(default_factory=list)  # zaliczone poziomy, w kolejności N5 -> N1
+    confidence: int = DEFAULT_CONFIDENCE
 
 
 class GoalStore:
@@ -51,13 +54,15 @@ class GoalStore:
         except (TypeError, ValueError):
             exam = None
         done = raw.get("done") if isinstance(raw.get("done"), list) else []
-        return Goal(raw["target"], exam, [lv for lv in JLPT_LEVELS if lv in done])
+        confidence = raw.get("confidence") if raw.get("confidence") in CONFIDENCE_LEVELS else DEFAULT_CONFIDENCE
+        return Goal(raw["target"], exam, [lv for lv in JLPT_LEVELS if lv in done], confidence)
 
     def save(self, goal: Goal) -> None:
         data = {
             "target": goal.target,
             "exam_date": goal.exam_date.isoformat() if goal.exam_date else None,
             "done": [lv for lv in JLPT_LEVELS if lv in goal.done],
+            "confidence": goal.confidence,
         }
         self._path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self._path.with_suffix(".tmp")
@@ -102,6 +107,8 @@ def weekday_pl(d: date, short: bool = False) -> str:
 
 MILESTONES = (80, 90, 100)
 MIN_DAYS_PER_LEVEL = 7  # najszybsze tempo WaniKani od poziomu 3 (ok. 6 dni 20 h)
+CALM_DAYS_PER_LEVEL = 14  # od tylu dni na poziom - "spokojnie"
+REAL_DAYS_PER_LEVEL = 10  # od tylu - "realnie", niżej (do 7) - "na granicy"
 
 
 @dataclass
@@ -111,6 +118,7 @@ class Milestone:
     levels_left: int  # 0 = już osiągnięte
     days_per_level: float | None  # potrzebne tempo do egzaminu (None: osiągnięte albo bez daty)
     eta: date | None  # kiedy dojdziesz przy obecnym tempie (None: osiągnięte albo bez tempa)
+    verdict: str | None = None  # czy zdążysz: spokojnie / realnie / na granicy / trzeba przyspieszyć / nie da się
 
     @property
     def reached(self) -> bool:
@@ -128,6 +136,10 @@ class KanjiGoal:
     known: int
     not_in_wk: int
     milestones: list[Milestone]
+
+    @property
+    def pct(self) -> int:
+        return round(100 * self.known / self.total) if self.total else 0
 
 
 def kanji_up_to(kanji_service, level: str) -> list[str]:
@@ -161,7 +173,8 @@ def kanji_goal(
         left = max(0, wk_level - user_level + 1)
         per_level = days_left / left if left and days_left and days_left > 0 else None
         eta = today + timedelta(days=round(left * pace)) if left and pace else None
-        milestones.append(Milestone(pct, wk_level, left, per_level, eta))
+        verdict = pace_verdict(per_level, pace) if pct != 100 else None
+        milestones.append(Milestone(pct, wk_level, left, per_level, eta, verdict))
     return KanjiGoal(
         level=level,
         total=len(chars),
@@ -169,6 +182,25 @@ def kanji_goal(
         not_in_wk=len(chars) - len(progress),
         milestones=milestones,
     )
+
+
+def pace_verdict(days_per_level: float | None, pace: float | None) -> str | None:
+    """Czy zdążysz z progiem przed egzaminem (None: osiągnięty albo bez daty egzaminu).
+
+    Z Twoim tempem (dni na poziom) - porównanie z potrzebnym; bez niego - z tempem WaniKani:
+    najszybciej ok. 7 dni na poziom, 10-14 dni to dobre, regularne tempo.
+    """
+    if days_per_level is None:
+        return None
+    if days_per_level < MIN_DAYS_PER_LEVEL:
+        return "nie da się"
+    if pace is not None:
+        if pace > days_per_level:
+            return "trzeba przyspieszyć"
+        return "spokojnie" if pace <= 0.8 * days_per_level else "realnie"
+    if days_per_level >= CALM_DAYS_PER_LEVEL:
+        return "spokojnie"
+    return "realnie" if days_per_level >= REAL_DAYS_PER_LEVEL else "na granicy"
 
 
 # --- Twoje tempo w WaniKani ---
@@ -336,14 +368,20 @@ class DayPlan:
 
 @dataclass
 class GrammarSchedule:
-    total: int  # punkty do egzaminu, razem z dodanymi dziś
-    per_day: int  # nowe punkty dziennie
+    total: int  # punkty do egzaminu (pod wybrany próg), razem z dodanymi dziś
+    rate: float  # nowe punkty dziennie, średnio
     days: list[DayPlan]
-    later: list[tuple[str, int]]  # (poziom, liczba punktów) po dniach z `days`
+    later: list[tuple[str, int]]  # (poziom, liczba punktów) po dniach z `days`, do egzaminu
+    beyond: list[tuple[str, int]] = field(default_factory=list)  # poza progiem - po egzaminie
+
+    @property
+    def per_day(self) -> int:
+        """Najwięcej nowych punktów jednego dnia."""
+        return max(1, math.ceil(self.rate)) if self.total else 0
 
     @property
     def per_week(self) -> int:
-        return self.per_day * 7
+        return int(max(self.rate, 1 if self.total else 0) * 7 + 0.5)
 
     @property
     def too_many(self) -> bool:
@@ -353,30 +391,57 @@ class GrammarSchedule:
 PLAN_HORIZON_DAYS = 7
 
 
+def _day_share(day: date) -> float:
+    """Liczba z [0, 1) stała dla dnia, kolejne dni rozłożone równo (ciąg złotego podziału) -
+    decyduje, którego dnia ułamek normy (np. 1,4 dziennie) daje punkt więcej."""
+    return (day.toordinal() * 0.6180339887498949) % 1
+
+
+def _count_by_level(points: list) -> list[tuple[str, int]]:
+    counts: dict[str, int] = {}
+    for p in points:
+        counts[p.level] = counts.get(p.level, 0) + 1
+    return list(counts.items())
+
+
 def grammar_schedule(queue: list, added_today: list, days_left: int, today: date,
-                     exam_date: date, horizon: int = PLAN_HORIZON_DAYS) -> GrammarSchedule:
+                     exam_date: date, horizon: int = PLAN_HORIZON_DAYS,
+                     goal_count: int | None = None) -> GrammarSchedule:
     """Plan nowej gramatyki dzień po dniu (`days_left` > 0), najdalej `horizon` dni i do egzaminu.
 
-    Norma dzienna liczy się od stanu z początku dnia (kolejka + dodane dziś), więc punkty
-    dodane dziś do powtórek zostają w "dziś" i lista nie dolewa kolejnych.
+    Do egzaminu `goal_count` punktów ze stanu z początku dnia (kolejka + dodane dziś; None = wszystkie),
+    reszta kolejki to "po egzaminie". Każdego dnia norma = zostało / dni do egzaminu; ułamek
+    (np. 1,4) daje raz 1, raz 2 punkty, średnio tyle, ile trzeba - ale co najmniej 1. Punkty dodane
+    dziś do powtórek zostają w "dziś" i lista nie dolewa kolejnych.
     """
-    total = len(queue) + len(added_today)
-    per_day = -(-total // days_left)
+    start = len(queue) + len(added_today)
+    total = start if goal_count is None else max(0, min(start, goal_count))
+    need_queue = max(0, total - len(added_today))  # ile z kolejki do egzaminu
     days: list[DayPlan] = []
     pos = 0
+    remaining = total
     for offset in range(horizon):
         day = today + timedelta(days=offset)
         if day >= exam_date:
             if day == exam_date:
                 days.append(DayPlan(day, [], exam=True))
             break
-        take = max(0, per_day - len(added_today)) if offset == 0 else per_day
+        rate = remaining / (exam_date - day).days
+        # co najmniej 1 dziennie, dopóki coś zostało (codzienny nawyk; przy małej normie skończysz wcześniej)
+        norm = min(remaining, max(1, math.floor(rate) + (1 if rate % 1 > _day_share(day) else 0)))
+        take = max(0, norm - len(added_today)) if offset == 0 else norm
+        take = min(take, need_queue - pos)
         days.append(DayPlan(day, queue[pos:pos + take], list(added_today) if offset == 0 else []))
         pos += take
-    later: dict[str, int] = {}
-    for p in queue[pos:]:
-        later[p.level] = later.get(p.level, 0) + 1
-    return GrammarSchedule(total=total, per_day=per_day, days=days, later=list(later.items()))
+        remaining -= max(norm, len(added_today)) if offset == 0 else take
+        remaining = max(0, remaining)
+    return GrammarSchedule(
+        total=total,
+        rate=total / days_left,
+        days=days,
+        later=_count_by_level(queue[pos:need_queue]),
+        beyond=_count_by_level(queue[need_queue:]),
+    )
 
 
 NEW_POINTS_HOUR = 12  # o której (w przybliżeniu) dodasz zaplanowane punkty w kolejnych dniach
@@ -529,7 +594,10 @@ def build_goal_plan(goal: Goal, grammar, kanji_service, wk, srs, levels_history:
         added_ids = srs.added_since(datetime.combine(today, time(0), tzinfo=now.tzinfo))
         added = [pt for level in scope_levels(goal.target, goal.done) for pt in grammar.by_level(level)
                  if (level, pt.id) in added_ids]
-        schedule = grammar_schedule(queue, added, days_left, today, goal.exam_date)
+        scope_total = sum(len(grammar.by_level(level)) for level in scope_levels(goal.target, goal.done))
+        learned_before = scope_total - len(queue) - len(added)  # w powtórkach sprzed dzisiaj
+        goal_count = math.ceil(goal.confidence * scope_total / 100) - learned_before
+        schedule = grammar_schedule(queue, added, days_left, today, goal.exam_date, goal_count=goal_count)
         forecast = review_forecast(items, now, {d.day: len(d.new) for d in schedule.days})
         for d in schedule.days:
             d.reviews = 0 if d.exam else forecast.get(d.day, 0)
@@ -542,7 +610,7 @@ def build_goal_plan(goal: Goal, grammar, kanji_service, wk, srs, levels_history:
     upcoming = [it.next_review_at for it in items if not it.done and not it.is_due(now)]
     wk_days = None
     if raw.get("wk_queue") and capacity:
-        wk_days = wk_plan(raw["wk_queue"], round(capacity), _lessons_after(kanji, raw), today,
+        wk_days = wk_plan(raw["wk_queue"], round(capacity), _lessons_after(kanji, raw, goal.confidence), today,
                           done_reviews=reviews_done, done_lessons=lessons_done)
     return GoalPlan(
         goal=goal,
@@ -564,9 +632,11 @@ def build_goal_plan(goal: Goal, grammar, kanji_service, wk, srs, levels_history:
     )
 
 
-def _lessons_after(kanji: KanjiGoal | None, raw: dict) -> int:
-    """Lekcje dziennie bez zaległych: elementy poziomu / dni na poziom do progu 80% (najwyżej 20)."""
-    milestone = next((m for m in kanji.milestones if not m.reached and m.pct != 100), None) if kanji else None
+def _lessons_after(kanji: KanjiGoal | None, raw: dict, confidence: int = DEFAULT_CONFIDENCE) -> int:
+    """Lekcje dziennie bez zaległych: elementy poziomu / dni na poziom do wybranego progu
+    (80 albo 90%; osiągnięty - następny), najwyżej 20."""
+    milestone = next((m for m in kanji.milestones
+                      if m.pct >= confidence and not m.reached and m.pct != 100), None) if kanji else None
     if not milestone or not milestone.days_per_level:
         return WK_DEFAULT_LESSONS
     items = raw.get("level_items_total") or WK_ITEMS_PER_LEVEL

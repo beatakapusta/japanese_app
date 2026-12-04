@@ -30,6 +30,8 @@ Co umie:
     (razem z niższymi poziomami - egzamin N3 obejmuje kanji N5 i N4, razem 612),
     potrzebne tempo (1 poziom co ile dni, żeby zdążyć; poniżej 7 - ostrzeżenie) i Twoje tempo z ostatnich
     ukończonych poziomów (bez przerw dłuższych niż 60 dni).
+    Kafelki 80% i 90% mówią, czy zdążysz („spokojnie”, „realnie”, „na granicy”, „nie da się”);
+    kliknięcie jednego z nich liczy plan pod ten próg: lekcje WaniKani i 80% albo 90% gramatyki do egzaminu.
   - **Zrób dziś / Jutro / Dalej** – plan na 7 dni (nie dalej niż do egzaminu): WaniKani na dziś
     z ostatniego pomiaru (recenzje, ile nowych lekcji wg liczby Apprentice), powtórki gramatyki
     (czekające teraz i prognoza na każdy dzień przy dobrych odpowiedziach) i nowa gramatyka -

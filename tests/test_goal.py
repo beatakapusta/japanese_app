@@ -103,6 +103,7 @@ WK = FakeWk({ch: i + 1 for i, ch in enumerate(CHARS)}, known="一二")  # poziom
 def test_milestones_levels_and_needed_pace():
     g = kanji_goal("N3", CHARS, WK, user_level=3, days_left=70, pace=None, today=TODAY)
     assert (g.total, g.known, g.not_in_wk) == (10, 2, 0)
+    assert g.pct == 20
     assert [(m.pct, m.wk_level, m.levels_left) for m in g.milestones] == [(80, 8, 6), (90, 9, 7), (100, 10, 8)]
     assert g.milestones[0].days_per_level == pytest.approx(70 / 6) and g.milestones[0].possible
     assert g.milestones[0].eta is None  # bez tempa nie zgadujemy daty
@@ -304,9 +305,11 @@ def test_plan_with_date_and_progress():
     p = plan(Goal("N3", date(2027, 7, 4), ["N5"]), NOW, wk=wk, snapshot=snap)
     assert (p.today, p.days_left, p.exam_passed, p.user_level, p.pace) == (TODAY, 212, False, 3, None)
     assert p.kanji.milestones[0].wk_level == 8 and p.kanji.level == "N3"
-    assert p.grammar.total == 8 and p.grammar.per_day == 1 and p.grammar.days[0].new[0].id == "N4-0"
+    assert p.grammar.total == 7 and p.grammar.rate == pytest.approx(7 / 212)  # 80% z 8 punktów
     assert set(p.readability) == {pt.id for d in p.grammar.days for pt in d.new + d.added}
-    assert p.grammar.days[0].reviews == 3  # nowy punkt dziś: 10:00, 14:00, 22:00
+    near = plan(Goal("N5", date(2026, 12, 6), []), NOW)  # 4 punkty na 2 dni - dziś 2
+    assert len(near.grammar.days[0].new) == 2
+    assert near.grammar.days[0].reviews == 6  # 2 nowe punkty dziś: 10:00, 14:00, 22:00
     assert p.wk_today["reviews"] == 7 and p.due_now == 0
 
 
@@ -316,7 +319,7 @@ def test_plan_counts_only_in_scope_points_added_today():
                   added_today={("N4", "N4-0"), ("N5", "N5-0")})
     p = plan(Goal("N3", date(2027, 7, 4), ["N5"]), NOW, srs=srs)
     assert [pt.id for pt in p.grammar.days[0].added] == ["N4-0"]  # N5 zaliczone - poza zakresem
-    assert p.grammar.total == 8 and p.due_now == 2
+    assert p.grammar.total == 7 and p.due_now == 2  # 80% z 8
 
 
 def test_plan_on_exam_day_and_after():
@@ -411,6 +414,9 @@ def test_plan_with_wanikani_queue_and_pace():
     assert p.wk.capacity == 50 and p.wk.backlog == 120 and p.wk.days[0].reviews == 50
     assert p.wk.clear_day == TODAY + timedelta(days=2)
     assert p.wk.lessons_after == 3  # 100 elementów poziomu / (212 dni / 6 poziomów do progu 80%)
+    p90 = build_goal_plan(Goal("N3", date(2027, 7, 4), [], confidence=90), FakeGrammar({"N3": 4}), FakeKanji(),
+                          wk, FakeSrs(), [], NOW, MODE_SENTENCES, snap, [None, 50, 3, 50])
+    assert p90.wk.lessons_after == 4  # plan pod 90%: 7 poziomów do progu, 100 / (212 / 7)
     assert p.wk_by_day[TODAY + timedelta(days=1)].reviews == 50
     without_queue = build_goal_plan(Goal("N3", date(2027, 7, 4), []), FakeGrammar({"N3": 4}), FakeKanji(), wk,
                                     FakeSrs(), [], NOW, MODE_SENTENCES, {**snap, "raw_json": "{}"}, [50])
@@ -509,3 +515,53 @@ def test_wk_reviews_today_without_queue_follows_your_average():
     assert busy.wk is None and busy.wk_capacity == 50 and busy.wk_reviews_today == 50
     assert plan([200]).wk_reviews_today == 120  # wszystkie czekające mieszczą się w średniej
     assert plan([]).wk_capacity is None and plan([]).wk_reviews_today == 120  # bez historii - czekające
+
+
+def test_kanji_goal_pct_without_kanji():
+    assert kanji_goal("N1", [], FakeWk({}), 1, None, None, TODAY).pct == 0
+
+
+def test_goal_store_keeps_confidence(tmp_path):
+    path = tmp_path / "plan_goal.json"
+    assert Goal("N3").confidence == 80
+    GoalStore(path).save(Goal("N3", date(2027, 7, 4), ["N5"], confidence=90))
+    assert GoalStore(path).load() == Goal("N3", date(2027, 7, 4), ["N5"], confidence=90)
+    path.write_text('{"target": "N3", "confidence": 55}', encoding="utf-8")
+    assert GoalStore(path).load().confidence == 80  # tylko 80 albo 90
+
+
+def test_milestone_verdicts():
+    """Pewność progu: czy zdążysz przed egzaminem. Bez Twojego tempa - z tempa WaniKani."""
+    def verdicts(days_left, pace=None, user_level=3):
+        g = kanji_goal("N3", CHARS, WK, user_level=user_level, days_left=days_left, pace=pace, today=TODAY)
+        return [m.verdict for m in g.milestones]
+    assert verdicts(100) == ["spokojnie", "spokojnie", None]  # 16,7 i 14,3 dnia na poziom; 100% bez oceny
+    assert verdicts(70) == ["realnie", "realnie", None]  # 11,7 i 10 dni
+    assert verdicts(50) == ["na granicy", "na granicy", None]  # 8,3 i 7,1
+    assert verdicts(40) == ["nie da się", "nie da się", None]  # poniżej 7 dni na poziom
+    assert verdicts(70, pace=8.5) == ["spokojnie", "realnie", None]  # Twoje tempo z zapasem / prawie na styk
+    assert verdicts(70, pace=12.0) == ["trzeba przyspieszyć", "trzeba przyspieszyć", None]
+    assert verdicts(None) == [None, None, None]  # bez daty egzaminu
+    assert verdicts(70, user_level=9)[0] is None  # osiągnięte
+
+
+def test_schedule_for_part_of_points_spreads_evenly():
+    """Plan pod 80%: do egzaminu część punktów, dziennie raz 1, raz 2 - średnio tyle, ile trzeba."""
+    queue = [gp("N4", i) for i in range(40)]
+    exam = TODAY + timedelta(days=20)
+    s = grammar_schedule(queue, [], days_left=20, today=TODAY, exam_date=exam, goal_count=30)
+    assert (s.total, s.rate, s.per_week) == (30, 1.5, 11)
+    assert {len(d.new) for d in s.days} == {1, 2}
+    assert s.beyond == [("N4", 10)]  # poza progiem - po egzaminie
+    whole = grammar_schedule(queue, [], days_left=20, today=TODAY, exam_date=exam, horizon=20, goal_count=30)
+    assert [p.id for d in whole.days for p in d.new] == [f"N4-{i}" for i in range(30)]
+    assert whole.later == []
+
+
+def test_plan_confidence_sets_grammar_share():
+    """Pod 80% albo 90%: do egzaminu taka część gramatyki z zakresu, razem z już nauczoną."""
+    srs = FakeSrs([SrsItem("N4", "N4-0", 5, NOW + timedelta(days=3))])  # nauczony wcześniej
+    p80 = plan(Goal("N3", date(2027, 7, 4), ["N5"]), NOW, srs=srs)
+    p90 = plan(Goal("N3", date(2027, 7, 4), ["N5"], confidence=90), NOW, srs=srs)
+    assert (p80.grammar.total, p90.grammar.total) == (6, 7)  # ceil(80% z 8) - 1, ceil(90% z 8) - 1
+    assert p80.grammar.beyond == [("N3", 1)] and p90.grammar.beyond == []

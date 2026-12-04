@@ -26,7 +26,7 @@ from ..official_jlpt import BOOKLETS, SOURCE_PAGE, VOLUMES, OfficialWorkbooks, W
 from ..official_jlpt import LEVELS as OFFICIAL_LEVELS
 from ..jlptsuccess import JlptSuccess, JlptSuccessUnavailable
 from ..furigana import has_japanese
-from ..goal import Goal, GoalPlan, GoalStore, build_goal_plan, exam_dates
+from ..goal import CONFIDENCE_LEVELS, DEFAULT_CONFIDENCE, Goal, GoalPlan, GoalStore, build_goal_plan, exam_dates
 from ..grammar import TIER_EXACT, TIER_MEANING, TIER_PATTERN, GrammarService, end_sentence
 from ..grammar_importer import (
     BUNPRO_DETAIL_URL_TPL,
@@ -302,9 +302,23 @@ def register_routes(app: Flask) -> None:
                 return redirect(url_for("plan"))
         # Poziom celu nie może być już zaliczony.
         done = [lv for lv in request.form.getlist("done") if lv in JLPT_LEVELS and lv != target]
-        _goal().save(Goal(target, exam, done))
+        old = _goal().load()  # wybór progu 80/90% zostaje
+        _goal().save(Goal(target, exam, done, old.confidence if old else DEFAULT_CONFIDENCE))
         flash("Zapisano cel.", "success")
         return redirect(url_for("plan"))
+
+    @app.route("/plan/pewnosc", methods=["POST"])
+    def save_goal_confidence():
+        """Pod który próg (80 albo 90% kanji) liczy się plan: lekcje WaniKani i część gramatyki."""
+        goal = _goal().load()
+        try:
+            confidence = int(request.form.get("confidence", ""))
+        except ValueError:
+            confidence = 0
+        if goal and confidence in CONFIDENCE_LEVELS:
+            goal.confidence = confidence
+            _goal().save(goal)
+        return redirect(url_for("plan") + "#moj-cel")
 
     @app.route("/plan/tryb/<mode>", methods=["POST"])
     def set_readability_mode(mode: str):

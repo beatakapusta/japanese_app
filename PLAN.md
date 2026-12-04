@@ -61,6 +61,10 @@ Serwer odpowiada w 5-100 ms; czas idzie głównie na rysowanie w przeglądarce.
   80/90/100% bez rozwijania, „Mój cel” i „Zrób dziś” obok siebie.
 - [x] **Czytelniejsze kanji JLPT i karta celu** (5.12.2026): „znasz X z 612” + „dochodzi nowych”,
   poziom WaniKani na niebiesko, „Zmień cel” na dole karty.
+- [x] **Kafelki progów kanji i polskie nazwy punktów** (5.12.2026): progi 80/90/100% obok siebie
+  w karcie celu, „nowe kanji N3: znasz X z Y”, w planie „Czasownik” zamiast „Verb” z Bunpro.
+- [x] **Pewność 80/90% i plan pod wybrany próg** (5.12.2026): ocena „czy zdążysz” i zapas na kafelkach,
+  kliknięcie 80% albo 90% przelicza lekcje WaniKani i nową gramatykę do egzaminu.
 - [ ] **Cel JLPT - do sprawdzenia w przeglądarce**: wygląd formularza i kalendarza (różowe terminy,
   dzisiejszy dzień, strzałki, skróty, „Anuluj”), karty dni na telefonie.
 

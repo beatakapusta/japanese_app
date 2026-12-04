@@ -253,3 +253,27 @@ przycisk „Ucz się” prowadzi do pierwszego nowego punktu z planu dnia. Bez c
   zmian). Wiersz: poziom (cel – różowy), pasek, pod nim „dochodzi nowych: …”, po prawej
   „znasz X z 612 (Y%)”; cały wiersz klikalny (podświetlenie), krótszy opis.
 - Chipy poziomów bez słów „zaliczone” i „cel”: wystarczą ✓ i kolor, opis w podpowiedzi.
+
+## Zmiana 9 (5.12.2026): kafelki progów, polskie nazwy punktów
+
+- Karta „Mój cel”: „Kanji do N3 (z N5 i N4)” z paskiem „znasz X z 612 (Y%)”, pod nim poziom WaniKani,
+  a progi 80/90/100% jako trzy kafelki obok siebie („Po ukończeniu poziomu WaniKani znasz:” –
+  „80% kanji / poziom A / zostało N poziomów / żeby zdążyć: 1 poziom co ok. D dni”). Kafelki
+  wypełniają pustą przestrzeń karty; na wąskim ekranie jeden pod drugim.
+- „Kanji JLPT, które znasz”: zamiast „dochodzi nowych: …” – „nowe kanji N3: znasz Z z 367”.
+- Plan dnia, „Gramatyka na teraz” i karta przeglądarki punktu pokazują polską nazwę wzorca
+  (`label`: „Verb” → „Czasownik”) i krótkie znaczenie, a nie surowy tytuł z Bunpro.
+
+## Zmiana 10 (5.12.2026): pewność progów 80/90% i plan pod wybrany próg
+
+- Kafelki 80% i 90% mają opis zapasu („solidne minimum”, „z zapasem”) i ocenę, czy zdążysz:
+  bez Twojego tempa z potrzebnych dni na poziom – 14+ „spokojnie”, 10–14 „realnie”, 7–10 „na granicy”,
+  poniżej 7 „nie da się”; z Twoim tempem – „spokojnie” (tempo ≤ 80% potrzebnego), „realnie”,
+  „trzeba przyspieszyć”. 100% bez oceny (informacja).
+- Kliknięcie kafelka 80% albo 90% (`POST /plan/pewnosc`, `confidence` w `plan_goal.json`, domyślnie 80)
+  ustawia, pod który próg liczy się plan: lekcje WaniKani (tempo do poziomu z kafelka) i nowa gramatyka –
+  do egzaminu 80% albo 90% punktów z zakresu (razem z nauczonymi), reszta „po egzaminie”.
+  Zmiana celu w formularzu nie gubi wyboru.
+- Norma gramatyki z ułamkiem (np. 1,4 dziennie) daje raz 1, raz 2 punkty (stały dla dnia ciąg złotego
+  podziału), średnio tyle, ile trzeba; co najmniej 1 dziennie, dopóki coś zostało. Stopka „Dalej”:
+  „N punktów gramatyki do egzaminu (plan pod 80%) · ok. 1–2 dziennie (9 tygodniowo) · … · po egzaminie”.

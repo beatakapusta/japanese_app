@@ -49,7 +49,7 @@
                    style="width: {{ cum.pct }}%"></div>
             </div>
             {% if not loop.first %}
-              <div class="mt-1 text-xs text-slate-500">dochodzi nowych: {{ cov.total }}, znasz z nich {{ cov.known }}</div>
+              <div class="mt-1 text-xs text-slate-500">nowe kanji {{ cov.level }}: znasz {{ cov.known }} z {{ cov.total }}</div>
             {% endif %}
           </div>
           <span class="text-sm text-slate-700 text-right whitespace-nowrap tabular-nums">
@@ -86,7 +86,7 @@
           <a href="{{ url_for('grammar_detail', level=recs.level, point_id=r.point.id) }}"
              class="bg-white rounded-xl shadow-sm hover:shadow-md border border-slate-200 p-4 transition">
             <div class="flex items-start justify-between gap-2">
-              <div class="font-jp text-lg font-semibold">{{ r.point.title }}</div>
+              <div class="font-jp text-lg font-semibold">{{ r.point.label }}</div>
               {{ wkui.readability_badge(r) }}
             </div>
             <div class="text-sm text-slate-700 mt-1">{{ r.point.meaning }}</div>
@@ -122,7 +122,7 @@
           <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
             <div class="flex items-start justify-between gap-2 mb-1">
               <a href="{{ url_for('grammar_detail', level=recs.level, point_id=r.point.id) }}"
-                 class="font-jp text-lg font-semibold hover:text-sakura-600">{{ r.point.title }}</a>
+                 class="font-jp text-lg font-semibold hover:text-sakura-600">{{ r.point.label }}</a>
               {{ wkui.readability_badge(r) }}
             </div>
             <div class="text-sm text-slate-700 mb-3">{{ r.point.meaning }}</div>

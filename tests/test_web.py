@@ -1,5 +1,6 @@
 """Strony aplikacji: render, polskie teksty, postęp WaniKani, plan, nawigacja, translator."""
 import html
+import json
 import re
 import time
 from datetime import date, datetime, timedelta, timezone
@@ -179,11 +180,12 @@ def test_kanji_counts_include_lower_levels(app, client, set_progress):
     upto_n3 = sum(len(kanji.list_for_level(lv)) for lv in ("N5", "N4", "N3"))
     app.config["GOAL"].save(Goal("N3", None, []))
     text = visible_text(client.get("/plan"))
-    assert f"Kanji do N3 (z N5 i N4): znasz 1 z {upto_n3}" in text
+    assert f"Kanji do N3 (z N5 i N4) znasz 1 z {upto_n3} (0%)" in text
     coverage = text[text.index("Kanji JLPT, które znasz"):]
     n3 = coverage[coverage.index(" N3 "):coverage.index(" N2 ")]
     assert f"znasz 1 z {upto_n3}" in n3  # razem z niższymi - tyle na egzaminie
-    assert f"dochodzi nowych: {len(kanji.list_for_level('N3'))}, znasz z nich 0" in n3
+    assert f"nowe kanji N3: znasz 0 z {len(kanji.list_for_level('N3'))}" in n3
+    assert "dochodzi" not in coverage
     assert "razem z niższymi:" not in coverage
 
 
@@ -230,7 +232,7 @@ def test_day_plan_learn_button_keeps_point_in_today(app, client):
     r = client.post("/powtorki/dodaj", data={"level": "N4", "point_id": first.id, "next": "/plan#dzis"})
     assert r.headers["Location"] == "/plan#dzis"
     today_card = visible_text(client.get("/plan")).split("Zrób dziś")[1].split("Jutro")[0]
-    assert first.title in today_card and "w powtórkach" in today_card
+    assert first.label in today_card and "w powtórkach" in today_card
 
 
 def test_day_plan_shows_wanikani_from_last_measurement(app, client):
@@ -270,7 +272,8 @@ def test_full_coverage_milestone_is_only_information(app, client):
     progress._updated_at = datetime.now(timezone.utc)
     app.config["GOAL"].save(Goal("N3", exam_dates(date.today() + timedelta(days=1), 1)[0], []))
     text = visible_text(client.get("/plan"))
-    assert "100% kanji znasz po ukończeniu poziomu 60 WaniKani" in text and "Szybciej, niż się da" not in text
+    assert "100% kanji poziom 60" in text and "Szybciej, niż się da" not in text
+    assert "ostatnie to zwykle kilka rzadkich znaków" in text
 
 
 def seed_wanikani_measurement(app, overdue: int, yesterday_reviews: int, today_reviews: int = 0,
@@ -385,10 +388,13 @@ def test_kanji_goal_says_pace_needed_before_exam_plainly(app, client):
     app.config["GOAL"].save(Goal("N3", exam, []))
     text = visible_text(client.get("/plan"))
     assert "jesteś na poziomie 8 WaniKani" in text
-    assert "80% kanji znasz po ukończeniu poziomu 25 WaniKani" in text  # 80, 90 i 100% od razu, bez rozwijania
-    assert "90% kanji znasz po ukończeniu poziomu 25 WaniKani" in text
-    assert "zostało 18 poziomów w 212 dni, czyli 1 poziom co ok. 12 dni" in text
+    assert "Po ukończeniu poziomu WaniKani znasz:" in text
+    assert "80% kanji · solidne minimum poziom 25 zostało 18 poziomów żeby zdążyć: 1 poziom co ok. 12 dni" in text
+    assert "90% kanji · z zapasem poziom 25" in text  # 80, 90 i 100% od razu, bez rozwijania
+    page = client.get("/plan").get_data(as_text=True)
+    assert re.search(r'id="progi-kanji" class="[^"]*sm:grid-cols-3', page)  # kafelki obok siebie
     assert "dni na poziom" not in text and "Kanji i tempo - szczegóły" not in text
+    assert "realnie" in text  # 1 poziom co ok. 12 dni
 
 
 def test_save_goal_rejects_bad_input(app, client):
@@ -487,3 +493,62 @@ def test_summary_counts_every_tier_and_known(app, set_progress):
     assert summary["known"] == 3 and summary["total"] == 7
     assert {k: v for k, v in summary["counts"].items() if v} == {
         "burned": 1, "master": 1, "guru": 1, "apprentice": 1, "lesson": 1, "locked": 1, "not_in_wk": 1}
+
+
+def put_point_first(data_dir, level: str, entry: dict) -> None:
+    """Punkt na początku własnej listy poziomu - pierwszy w planie dnia."""
+    path = data_dir / "grammar" / f"{level.lower()}.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["points"].insert(0, entry)
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+
+def write_imported_point(data_dir, level: str, entry: dict) -> None:
+    path = data_dir / "grammar" / "imported" / f"{level.lower()}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"level": level, "points": [entry]}, ensure_ascii=False), encoding="utf-8")
+
+
+PASSIVE = {"id": "Verb[passive]", "title": "Verb［れる・られる］ (strona bierna)", "pattern": "Verb［れる・られる］",
+           "meaning": "strona bierna", "examples": [], "source": "bunpro"}
+
+
+def test_day_plan_shows_grammar_names_in_polish(app, client, data_dir):
+    """Punkty z Bunpro mają w tytule angielskie terminy ("Verb") - plan pokazuje je po polsku."""
+    put_point_first(data_dir, "N4", PASSIVE)
+    app.config["GRAMMAR"].reload()
+    app.config["GOAL"].save(Goal("N4", date.today() + timedelta(days=1), ["N5"]))  # wszystko na dziś
+    today_card = visible_text(client.get("/plan")).split("Zrób dziś")[1].split("Jutro")[0]
+    assert "Czasownik［れる・られる］ strona bierna" in today_card
+    assert "Verb" not in today_card
+
+
+def test_grammar_page_tab_title_in_polish(app, client, data_dir):
+    write_imported_point(data_dir, "N4", PASSIVE)
+    app.config["GRAMMAR"].reload()
+    page = client.get("/jlpt/N4/grammar/Verb%5Bpassive%5D").get_data(as_text=True)
+    title = page[page.index("<title>"):page.index("</title>")]
+    assert "Czasownik［れる・られる］" in title and "Verb" not in title
+
+
+def test_choose_confidence_by_clicking_milestone(app, client, set_progress):
+    set_progress({"日": "known"})
+    app.config["GOAL"].save(Goal("N3", exam_dates(date.today() + timedelta(days=8), 1)[0], ["N5"]))
+    page = client.get("/plan").get_data(as_text=True)
+    assert re.search(r'<button[^>]*name="confidence"[^>]*value="90"', page)
+    text = visible_text(client.get("/plan"))
+    assert "solidne minimum" in text and "z zapasem" in text
+    assert "plan pod ten próg" in text and "plan pod 80%" in text  # domyślnie 80%
+    r = client.post("/plan/pewnosc", data={"confidence": "90"})
+    assert r.status_code == 302 and r.headers["Location"] == "/plan#moj-cel"
+    assert app.config["GOAL"].load().confidence == 90
+    assert "plan pod 90%" in visible_text(client.get("/plan"))
+    client.post("/plan/pewnosc", data={"confidence": "55"})
+    assert app.config["GOAL"].load().confidence == 90  # tylko 80 albo 90
+    client.post("/plan/cel", data={"target": "N3", "done": ["N5"], "exam_date": ""})
+    assert app.config["GOAL"].load().confidence == 90  # zmiana celu nie gubi wyboru
+
+
+def test_choose_confidence_without_goal_does_nothing(app, client):
+    r = client.post("/plan/pewnosc", data={"confidence": "90"})
+    assert r.status_code == 302 and app.config["GOAL"].load() is None
