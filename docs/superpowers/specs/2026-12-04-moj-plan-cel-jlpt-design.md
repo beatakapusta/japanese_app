@@ -277,3 +277,14 @@ przycisk „Ucz się” prowadzi do pierwszego nowego punktu z planu dnia. Bez c
 - Norma gramatyki z ułamkiem (np. 1,4 dziennie) daje raz 1, raz 2 punkty (stały dla dnia ciąg złotego
   podziału), średnio tyle, ile trzeba; co najmniej 1 dziennie, dopóki coś zostało. Stopka „Dalej”:
   „N punktów gramatyki do egzaminu (plan pod 80%) · ok. 1–2 dziennie (9 tygodniowo) · … · po egzaminie”.
+
+## Zmiana 11 (7.12.2026): zaliczony poziom nie wyrzuca gramatyki z planu
+
+- „Zaliczony” = masz certyfikat, a nie „znasz całą gramatykę”. Gramatyka zaliczonych poziomów zostaje
+  w planie (zastępuje „pomijając zaliczone” z pierwszej wersji); ✓ przy poziomie to tylko informacja.
+  Kanji liczyły się z niższymi poziomami już wcześniej (Zmiana 7).
+- 80/90% dotyczy tylko gramatyki poziomu celu (pierwsze punkty w kolejności lekcji); niższe poziomy
+  w całości. „Po egzaminie” to ostatnie punkty poziomu celu. Stopka: „479 punktów gramatyki do egzaminu
+  (N5 i N4 w całości, N3 w 80%)”.
+- Ostrzeżenie „ponad 25 tygodniowo” podpowiada późniejszy termin (przy 90% także plan pod 80%), a nie
+  oznaczanie poziomów jako zaliczonych.

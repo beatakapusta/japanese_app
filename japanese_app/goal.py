@@ -343,18 +343,19 @@ def wk_plan(queue: dict, capacity: int, lessons_after: int, today: date,
 MAX_POINTS_PER_WEEK = 25
 
 
-def grammar_queue(grammar, target: str, done: list[str], learned: set[tuple[str, str]]) -> list:
-    """Punkty do nauki: od N5 do celu, bez zaliczonych poziomów i bez punktów w powtórkach.
+def grammar_queue(grammar, target: str, learned: set[tuple[str, str]]) -> list:
+    """Punkty do nauki: od N5 do celu, bez punktów w powtórkach.
 
+    Zaliczone poziomy też: zaliczony = masz certyfikat, nie znaczy, że znasz całą gramatykę.
     Kolejność jak na liście gramatyki (lekcje Bunpro).
     """
-    return [p for level in scope_levels(target, done) for p in grammar.by_level(level)
+    return [p for level in scope_levels(target) for p in grammar.by_level(level)
             if (level, p.id) not in learned]
 
 
-def scope_levels(target: str, done: list[str]) -> list[str]:
-    """Poziomy, których gramatyka jest w planie: od N5 do celu, bez zaliczonych."""
-    return [lv for lv in JLPT_LEVELS[: JLPT_LEVELS.index(target) + 1] if lv not in done]
+def scope_levels(target: str) -> list[str]:
+    """Poziomy, których gramatyka jest w planie: od N5 do celu (także zaliczone)."""
+    return list(JLPT_LEVELS[: JLPT_LEVELS.index(target) + 1])
 
 
 @dataclass
@@ -590,13 +591,18 @@ def build_goal_plan(goal: Goal, grammar, kanji_service, wk, srs, levels_history:
     items = srs.all_items()
     schedule = None
     if days_left and days_left > 0:
-        queue = grammar_queue(grammar, goal.target, goal.done, srs.learned_ids())
+        queue = grammar_queue(grammar, goal.target, srs.learned_ids())
         added_ids = srs.added_since(datetime.combine(today, time(0), tzinfo=now.tzinfo))
-        added = [pt for level in scope_levels(goal.target, goal.done) for pt in grammar.by_level(level)
+        added = [pt for level in scope_levels(goal.target) for pt in grammar.by_level(level)
                  if (level, pt.id) in added_ids]
-        scope_total = sum(len(grammar.by_level(level)) for level in scope_levels(goal.target, goal.done))
-        learned_before = scope_total - len(queue) - len(added)  # w powtórkach sprzed dzisiaj
-        goal_count = math.ceil(goal.confidence * scope_total / 100) - learned_before
+        # Niższe poziomy w całości, z poziomu celu 80 albo 90% (pierwsze w kolejności lekcji).
+        # Poziom celu jest na końcu kolejki, więc reszta "po egzaminie" to jego ostatnie punkty.
+        target_total = len(grammar.by_level(goal.target))
+        target_queue = sum(1 for pt in queue if pt.level == goal.target)
+        target_added = sum(1 for pt in added if pt.level == goal.target)
+        learned_before = target_total - target_queue - target_added  # w powtórkach sprzed dzisiaj
+        target_need = max(math.ceil(goal.confidence * target_total / 100) - learned_before, target_added)
+        goal_count = len(queue) - target_queue + len(added) - target_added + target_need
         schedule = grammar_schedule(queue, added, days_left, today, goal.exam_date, goal_count=goal_count)
         forecast = review_forecast(items, now, {d.day: len(d.new) for d in schedule.days})
         for d in schedule.days:

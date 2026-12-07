@@ -227,9 +227,9 @@ def test_day_plan_learn_button_keeps_point_in_today(app, client):
     exam = exam_dates(date.today() + timedelta(days=8), 1)[0]
     app.config["GOAL"].save(Goal("N4", exam, ["N5"]))
     page = client.get("/plan").get_data(as_text=True)
-    first = app.config["GRAMMAR"].by_level("N4")[0]
+    first = app.config["GRAMMAR"].by_level("N5")[0]  # zaliczone N5 też w planie - od niego start
     assert 'action="/powtorki/dodaj"' in page and f'value="{first.id}"' in page
-    r = client.post("/powtorki/dodaj", data={"level": "N4", "point_id": first.id, "next": "/plan#dzis"})
+    r = client.post("/powtorki/dodaj", data={"level": "N5", "point_id": first.id, "next": "/plan#dzis"})
     assert r.headers["Location"] == "/plan#dzis"
     today_card = visible_text(client.get("/plan")).split("Zrób dziś")[1].split("Jutro")[0]
     assert first.label in today_card and "w powtórkach" in today_card
@@ -361,13 +361,13 @@ def test_home_shows_plan_for_now(app, client, set_progress):
     assert "Gramatyka na teraz" in visible_text(client.get("/"))  # bez celu - jak dotąd
     seed_wanikani_measurement(app, overdue=120, yesterday_reviews=50)
     app.config["GOAL"].save(Goal("N4", exam_dates(date.today() + timedelta(days=8), 1)[0], ["N5"]))
-    first = app.config["GRAMMAR"].by_level("N4")[0]
+    first = app.config["GRAMMAR"].by_level("N5")[0]
     page = client.get("/").get_data(as_text=True)
     text = visible_text(client.get("/"))
     assert "Plan na teraz" in text and "Gramatyka na teraz" not in text
     assert "Plan na teraz N4 · WaniKani ok. 50 recenzji" in text and "Dziś" not in text
     assert re.search(r"\d+ now(y punkt|e punkty) gramatyki", text)
-    assert f"/jlpt/N4/grammar/{first.id}" in page and "Ucz się:" in text
+    assert f"/jlpt/N5/grammar/{first.id}" in page and "Ucz się:" in text
 
 
 def test_home_links_to_wanikani(client, set_progress):
@@ -538,11 +538,11 @@ def test_choose_confidence_by_clicking_milestone(app, client, set_progress):
     assert re.search(r'<button[^>]*name="confidence"[^>]*value="90"', page)
     text = visible_text(client.get("/plan"))
     assert "solidne minimum" in text and "z zapasem" in text
-    assert "plan pod ten próg" in text and "plan pod 80%" in text  # domyślnie 80%
+    assert "plan pod ten próg" in text and "(N5 i N4 w całości, N3 w 80%)" in text  # domyślnie 80%
     r = client.post("/plan/pewnosc", data={"confidence": "90"})
     assert r.status_code == 302 and r.headers["Location"] == "/plan#moj-cel"
     assert app.config["GOAL"].load().confidence == 90
-    assert "plan pod 90%" in visible_text(client.get("/plan"))
+    assert "(N5 i N4 w całości, N3 w 90%)" in visible_text(client.get("/plan"))
     client.post("/plan/pewnosc", data={"confidence": "55"})
     assert app.config["GOAL"].load().confidence == 90  # tylko 80 albo 90
     client.post("/plan/cel", data={"target": "N3", "done": ["N5"], "exam_date": ""})

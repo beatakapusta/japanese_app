@@ -66,6 +66,12 @@
 {% endmacro %}
 
 
+{# Lista poziomów po polsku: "N5", "N5 i N4", "N5–N3". #}
+{% macro levels_and(levels) -%}
+  {%- if levels|length == 1 %}{{ levels[0] }}{% elif levels|length == 2 %}{{ levels[0] }} i {{ levels[1] }}{% else %}{{ levels[0] }}–{{ levels[-1] }}{% endif -%}
+{%- endmacro %}
+
+
 {# Kanji celu - razem z niższymi poziomami: pasek "znasz X z Y" i progi 80/90/100% jako kafelki obok siebie. #}
 {% macro kanji_summary(gp) %}
   {% if gp.kanji %}
@@ -75,7 +81,7 @@
       <div class="flex items-baseline justify-between flex-wrap gap-x-3">
         <p>
           <span class="font-semibold">Kanji do {{ k.level }}</span>
-          {%- if lower %} <span class="text-slate-500">{% if lower|length == 1 %}(z {{ lower[0] }}){% elif lower|length == 2 %}(z {{ lower[0] }} i {{ lower[1] }}){% else %}(z {{ lower[0] }}–{{ lower[-1] }}){% endif %}</span>{% endif %}
+          {%- if lower %} <span class="text-slate-500">(z {{ levels_and(lower) }})</span>{% endif %}
         </p>
         <p class="tabular-nums">znasz <strong>{{ k.known }}</strong> z {{ k.total }} <span class="text-slate-400">({{ k.pct }}%)</span></p>
       </div>
@@ -123,7 +129,8 @@
         <p class="text-xs text-slate-500 mt-1">
           Czy zdążysz: 1 poziom co 14 dni i dłużej - spokojnie, 10-14 - realnie, 7-10 - na granicy
           (najszybciej w WaniKani ok. 7 dni){% if gp.pace %}; z Twoim tempem - porównanie z nim{% endif %}.
-          Kliknij 80% albo 90% - pod ten próg plan liczy lekcje WaniKani i nową gramatykę do egzaminu.
+          Kliknij 80% albo 90% - pod ten próg plan liczy lekcje WaniKani i gramatykę {{ k.level }} do egzaminu
+          {%- if lower %} ({{ levels_and(lower) }} w całości){% endif %}.
         </p>
       {% endif %}
     </div>
@@ -323,8 +330,8 @@
           </ul>
         {% elif g.total == 0 %}
           <p class="text-sm text-slate-600 mt-1">
-            {% if g.beyond %}Gramatyka pod {{ gp.goal.confidence }}% jest już w powtórkach - reszta po egzaminie.
-            {% else %}Cała gramatyka do celu jest już w powtórkach albo na zaliczonych poziomach.{% endif %}
+            {% if g.beyond %}Gramatyka do egzaminu ({{ gp.goal.target }} w {{ gp.goal.confidence }}%) jest już w powtórkach - reszta po egzaminie.
+            {% else %}Cała gramatyka do celu jest już w powtórkach.{% endif %}
           </p>
         {% else %}
           <p class="text-sm text-slate-600 mt-1">Dziś bez nowych punktów.</p>
@@ -394,18 +401,20 @@
         <p class="text-sm text-slate-600">To już ostatnie dni przed egzaminem.</p>
       {% endif %}
       <p class="text-xs text-slate-500 mt-3">
-        {{ g.total|plural('punkt', 'punkty', 'punktów') }} gramatyki do egzaminu (plan pod {{ goal.confidence }}%)
+        {% set lower = JLPT_LEVELS[:JLPT_LEVELS.index(goal.target)] %}
+        {{ g.total|plural('punkt', 'punkty', 'punktów') }} gramatyki do egzaminu
+        ({% if lower %}{{ levels_and(lower) }} w całości, {% endif %}{{ goal.target }} w {{ goal.confidence }}%)
         {%- if g.total %} &middot;
           {%- set lo = [g.rate|round(0, 'floor')|int, 1]|max %}{% set hi = [g.rate|round(0, 'ceil')|int, 1]|max %}
           ok. {% if lo == hi %}{{ lo }}{% else %}{{ lo }}–{{ hi }}{% endif %} dziennie ({{ g.per_week }} tygodniowo)
           {%- if g.rate < 1 %} - skończysz przed egzaminem{% endif %}
         {%- endif %}
         {%- if g.later %} &middot; potem: {% for level, count in g.later %}{{ level }} ({{ count }}){% if not loop.last %}, {% endif %}{% endfor %}{% endif %}
-        {%- if g.beyond %} &middot; po egzaminie (poza {{ goal.confidence }}%): {% for level, count in g.beyond %}{{ level }} ({{ count }}){% if not loop.last %}, {% endif %}{% endfor %}{% endif %}
+        {%- if g.beyond %} &middot; po egzaminie: {% for level, count in g.beyond %}{{ level }} ({{ count }}){% if not loop.last %}, {% endif %}{% endfor %}{% endif %}
       </p>
       {% if g.too_many %}
         <p class="text-xs text-amber-700 mt-1">
-          To ponad 25 punktów tygodniowo - rozważ późniejszy termin albo oznacz poznane poziomy jako zaliczone.
+          To ponad 25 punktów tygodniowo - rozważ późniejszy termin{% if goal.confidence > 80 %} albo plan pod 80%{% endif %}.
         </p>
       {% endif %}
       <p class="text-xs text-slate-400 mt-1">Powtórki to prognoza przy dobrych odpowiedziach.</p>
@@ -443,7 +452,7 @@
           </label>
         {% endfor %}
       </div>
-      <p class="text-xs text-slate-500 mt-2">Gramatyka zaliczonych poziomów nie wchodzi do planu.</p>
+      <p class="text-xs text-slate-500 mt-2">Zaliczony = masz certyfikat. Gramatyka tego poziomu i tak zostaje w planie.</p>
     </fieldset>
 
     <div class="flex items-center gap-3">

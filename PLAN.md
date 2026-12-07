@@ -65,6 +65,8 @@ Serwer odpowiada w 5-100 ms; czas idzie głównie na rysowanie w przeglądarce.
   w karcie celu, „nowe kanji N3: znasz X z Y”, w planie „Czasownik” zamiast „Verb” z Bunpro.
 - [x] **Pewność 80/90% i plan pod wybrany próg** (5.12.2026): ocena „czy zdążysz” i zapas na kafelkach,
   kliknięcie 80% albo 90% przelicza lekcje WaniKani i nową gramatykę do egzaminu.
+- [x] **Zaliczony poziom zostaje w planie gramatyki** (7.12.2026): ✓ = certyfikat; N5 i N4 w całości,
+  80/90% tylko z gramatyki poziomu celu.
 - [ ] **Cel JLPT - do sprawdzenia w przeglądarce**: wygląd formularza i kalendarza (różowe terminy,
   dzisiejszy dzień, strzałki, skróty, „Anuluj”), karty dni na telefonie.
 

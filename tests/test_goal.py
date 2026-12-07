@@ -171,11 +171,11 @@ class FakeKanji:
         return CHARS
 
 
-def test_queue_skips_done_levels_and_reviews():
+def test_queue_keeps_passed_levels_and_skips_reviews():
+    """Zaliczony poziom (certyfikat) nie znaczy, że znasz gramatykę - zostaje w planie."""
     grammar = FakeGrammar({"N5": 3, "N4": 2, "N3": 2, "N2": 5})
-    q = grammar_queue(grammar, "N3", ["N5"], {("N4", "N4-0")})
-    assert [p.id for p in q] == ["N4-1", "N3-0", "N3-1"]
-    assert grammar_queue(grammar, "N3", ["N5", "N4", "N3"], set()) == []  # cel zaliczony
+    q = grammar_queue(grammar, "N3", {("N4", "N4-0")})
+    assert [p.id for p in q] == ["N5-0", "N5-1", "N5-2", "N4-1", "N3-0", "N3-1"]
 
 
 LOCAL = timezone(timedelta(hours=1))
@@ -305,7 +305,7 @@ def test_plan_with_date_and_progress():
     p = plan(Goal("N3", date(2027, 7, 4), ["N5"]), NOW, wk=wk, snapshot=snap)
     assert (p.today, p.days_left, p.exam_passed, p.user_level, p.pace) == (TODAY, 212, False, 3, None)
     assert p.kanji.milestones[0].wk_level == 8 and p.kanji.level == "N3"
-    assert p.grammar.total == 7 and p.grammar.rate == pytest.approx(7 / 212)  # 80% z 8 punktów
+    assert p.grammar.total == 12 and p.grammar.rate == pytest.approx(12 / 212)  # N5 i N4 mimo zaliczonego N5
     assert set(p.readability) == {pt.id for d in p.grammar.days for pt in d.new + d.added}
     near = plan(Goal("N5", date(2026, 12, 6), []), NOW)  # 4 punkty na 2 dni - dziś 2
     assert len(near.grammar.days[0].new) == 2
@@ -318,8 +318,8 @@ def test_plan_counts_only_in_scope_points_added_today():
                          SrsItem("N5", "N5-0", 0, NOW - timedelta(hours=1))],
                   added_today={("N4", "N4-0"), ("N5", "N5-0")})
     p = plan(Goal("N3", date(2027, 7, 4), ["N5"]), NOW, srs=srs)
-    assert [pt.id for pt in p.grammar.days[0].added] == ["N4-0"]  # N5 zaliczone - poza zakresem
-    assert p.grammar.total == 7 and p.due_now == 2  # 80% z 8
+    assert [pt.id for pt in p.grammar.days[0].added] == ["N5-0", "N4-0"]  # zaliczone N5 też w planie
+    assert p.grammar.total == 12 and p.due_now == 2
 
 
 def test_plan_on_exam_day_and_after():
@@ -558,10 +558,24 @@ def test_schedule_for_part_of_points_spreads_evenly():
     assert whole.later == []
 
 
-def test_plan_confidence_sets_grammar_share():
-    """Pod 80% albo 90%: do egzaminu taka część gramatyki z zakresu, razem z już nauczoną."""
-    srs = FakeSrs([SrsItem("N4", "N4-0", 5, NOW + timedelta(days=3))])  # nauczony wcześniej
-    p80 = plan(Goal("N3", date(2027, 7, 4), ["N5"]), NOW, srs=srs)
-    p90 = plan(Goal("N3", date(2027, 7, 4), ["N5"], confidence=90), NOW, srs=srs)
-    assert (p80.grammar.total, p90.grammar.total) == (6, 7)  # ceil(80% z 8) - 1, ceil(90% z 8) - 1
-    assert p80.grammar.beyond == [("N3", 1)] and p90.grammar.beyond == []
+def plan_share(confidence, srs=None):
+    return build_goal_plan(Goal("N3", date(2027, 7, 4), ["N4"], confidence), FakeGrammar({"N5": 2, "N4": 3, "N3": 10}),
+                           FakeKanji(), WK, srs or FakeSrs(), [], NOW, MODE_SENTENCES).grammar
+
+
+def test_plan_confidence_cuts_only_target_level():
+    """Niższe poziomy w całości (także zaliczone), 80 albo 90% dotyczy gramatyki poziomu celu."""
+    p80, p90 = plan_share(80), plan_share(90)
+    assert (p80.total, p90.total) == (2 + 3 + 8, 2 + 3 + 9)
+    assert p80.beyond == [("N3", 2)] and p90.beyond == [("N3", 1)]
+    learned = FakeSrs([SrsItem("N3", f"N3-{i}", 5, NOW + timedelta(days=3)) for i in (7, 8)])  # nauczone wcześniej
+    assert plan_share(80, learned).total == 2 + 3 + 6  # 8 z N3 do egzaminu, 2 już są
+
+
+def test_points_added_today_beyond_share_stay_in_plan():
+    """Dziś dodane punkty celu ponad próg nie wypychają z planu niższych poziomów."""
+    srs = FakeSrs([SrsItem("N3", f"N3-{i}", 5, NOW + timedelta(days=3)) for i in range(8)]
+                  + [SrsItem("N3", "N3-8", 0, NOW)], added_today={("N3", "N3-8")})
+    s = plan_share(80, srs)
+    assert s.total == 2 + 3 + 1 and s.beyond == [("N3", 1)]
+    assert [p.id for d in s.days for p in d.new][:5] == ["N5-0", "N5-1", "N4-0", "N4-1", "N4-2"]

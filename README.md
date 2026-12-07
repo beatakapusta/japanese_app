@@ -31,11 +31,12 @@ Co umie:
     potrzebne tempo (1 poziom co ile dni, żeby zdążyć; poniżej 7 - ostrzeżenie) i Twoje tempo z ostatnich
     ukończonych poziomów (bez przerw dłuższych niż 60 dni).
     Kafelki 80% i 90% mówią, czy zdążysz („spokojnie”, „realnie”, „na granicy”, „nie da się”);
-    kliknięcie jednego z nich liczy plan pod ten próg: lekcje WaniKani i 80% albo 90% gramatyki do egzaminu.
+    kliknięcie jednego z nich liczy plan pod ten próg: lekcje WaniKani i 80% albo 90% gramatyki poziomu
+    celu do egzaminu (niższe poziomy w całości). Zaliczony poziom = certyfikat, jego gramatyka zostaje w planie.
   - **Zrób dziś / Jutro / Dalej** – plan na 7 dni (nie dalej niż do egzaminu): WaniKani na dziś
     z ostatniego pomiaru (recenzje, ile nowych lekcji wg liczby Apprentice), powtórki gramatyki
     (czekające teraz i prognoza na każdy dzień przy dobrych odpowiedziach) i nowa gramatyka -
-    równo rozłożona do egzaminu, od najniższego niezaliczonego poziomu, w kolejności lekcji.
+    równo rozłożona do egzaminu, od N5 (także z zaliczonych poziomów), w kolejności lekcji.
     „Nauczone → powtórki” dodaje punkt prosto z planu; dodane dziś zostają w „Zrób dziś” z ✓.
     WaniKani dzień po dniu: Twoja średnia recenzji z dni nauki (ostatnie 30 dni, jak w panelu
     Postęp) i kolejka recenzji z pomiaru (zaległe + nadchodzące) - plan liczy, kiedy znikną
