@@ -225,6 +225,9 @@ _JP_SENTENCE_END = "。．！？!?…～〜♪"
 _SENTENCE_END = ".!?…"
 _NOT_A_SENTENCE = ("→", "￫")
 
+# Bunpro trzyma inne formy zdania (np. zwykła i ます) w [[ … ]] - w powtórce są ukryte.
+_VARIANTS_RE = re.compile(r"\[\[(.*?)\]\]", re.S)
+
 
 def end_sentence(text: str, japanese: bool = False) -> str:
     """"Moja książka" -> "Moja książka.", "私の本" -> "私の本。" (z cudzysłowem: 'X' -> 'X'.)."""
@@ -252,10 +255,16 @@ class GrammarExample:
     tense: str = ""
     near_misses: dict[str, str] = field(default_factory=dict)
     audio: str = ""  # nagranie zdania z Bunpro (adres pliku)
+    variants: list[tuple[str, str]] = field(default_factory=list)  # inne formy zdania: (jp, kana)
 
     @property
     def translation(self) -> str:
         return self.pl or self.en
+
+    @property
+    def texts(self) -> list[str]:
+        """Zdanie i jego warianty (do szukania i liczenia kanji)."""
+        return [self.jp, self.kana, *(t for v in self.variants for t in v)]
 
 
 @dataclass
@@ -503,10 +512,44 @@ def _match_tier(
     if any(q in _normalize_jp(f"{p.structure} {p.explanation} {p.explanation_en}") for q in text_queries):
         return TIER_EXPLANATION
     example_queries = [q for q in japanese if len(q) >= examples_min]
-    if any(q in _normalize_jp(ex.jp) or q in _normalize_jp(ex.kana)
-           for ex in p.examples for q in example_queries):
+    if any(q in _normalize_jp(text) for ex in p.examples for text in ex.texts for q in example_queries):
         return TIER_EXAMPLES
     return None
+
+
+def _split_variants(text: str) -> tuple[str, list[str]]:
+    """"[[A。]]\n\nB。\n\n[[\nC。]]" -> ("B。", ["A。", "C。"]): zdanie spoza nawiasów i warianty."""
+    if "[[" not in text:
+        return text, []
+
+    def lines(t: str) -> list[str]:
+        return [line.strip() for line in t.split("\n") if line.strip()]
+
+    variants = [line for inside in _VARIANTS_RE.findall(text) for line in lines(inside)]
+    return "\n".join(lines(_VARIANTS_RE.sub("\n", text))), variants
+
+
+def _build_example(ex: dict) -> GrammarExample:
+    jp, jp_variants = _split_variants(ex.get("jp", ""))
+    kana, kana_variants = _split_variants(ex.get("kana", ""))
+    cloze, _ = _split_variants(ex.get("cloze", ""))
+    if len(kana_variants) != len(jp_variants):
+        kana_variants = [""] * len(jp_variants)
+    return GrammarExample(
+        jp=end_sentence(jp, japanese=True),
+        kana=end_sentence(kana, japanese=True),
+        pl=ex.get("pl", ""),
+        en=ex.get("en", ""),
+        cloze=end_sentence(cloze, japanese=True),
+        answers=list(ex.get("answers", [])),
+        prompt=ex.get("prompt", ""),
+        prompt_kana=ex.get("prompt_kana", ""),
+        tense=ex.get("tense", ""),
+        near_misses=dict(ex.get("near_misses", {})),
+        audio=ex.get("audio", "") if str(ex.get("audio", "")).startswith("https://") else "",
+        variants=[(end_sentence(j, japanese=True), end_sentence(k, japanese=True))
+                  for j, k in zip(jp_variants, kana_variants)],
+    )
 
 
 def _build_point(entry: dict, level: str) -> GrammarPoint:
@@ -517,22 +560,7 @@ def _build_point(entry: dict, level: str) -> GrammarPoint:
         structure=entry.get("structure", ""),
         meaning=entry.get("meaning", ""),
         explanation=entry.get("explanation", ""),
-        examples=[
-            GrammarExample(
-                jp=end_sentence(ex.get("jp", ""), japanese=True),
-                kana=end_sentence(ex.get("kana", ""), japanese=True),
-                pl=ex.get("pl", ""),
-                en=ex.get("en", ""),
-                cloze=end_sentence(ex.get("cloze", ""), japanese=True),
-                answers=list(ex.get("answers", [])),
-                prompt=ex.get("prompt", ""),
-                prompt_kana=ex.get("prompt_kana", ""),
-                tense=ex.get("tense", ""),
-                near_misses=dict(ex.get("near_misses", {})),
-                audio=ex.get("audio", "") if str(ex.get("audio", "")).startswith("https://") else "",
-            )
-            for ex in entry.get("examples", [])
-        ],
+        examples=[_build_example(ex) for ex in entry.get("examples", [])],
         bunpro_url=entry.get("bunpro_url", ""),
         lesson=entry.get("lesson", ""),
         source=entry.get("source", ""),

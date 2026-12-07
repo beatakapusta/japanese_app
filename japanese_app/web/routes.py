@@ -515,6 +515,7 @@ def register_routes(app: Flask) -> None:
                 translations[i] or end_sentence(ex.en),
                 bool(translations[i]),
                 aligned is not None,
+                [(v_jp, wk.annotate(v_jp, v_kana)) for v_jp, v_kana in ex.variants],
             ))
         prev_point, next_point, position, total = _grammar().neighbors(level, point_id)
         return render_template(
@@ -535,7 +536,7 @@ def register_routes(app: Flask) -> None:
             caution=caution or point.caution_en,
             related=related,
             examples=examples,
-            kanji_summary=wk.summary_for_texts([ex.jp for ex in point.examples]),
+            kanji_summary=wk.summary_for_texts([t for ex in point.examples for t in ex.texts]),
         )
 
     @app.route("/search")

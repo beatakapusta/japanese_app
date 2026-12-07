@@ -145,7 +145,7 @@
           <span class="text-xs text-slate-400">{{ point.examples|length }} {% if point.examples|length == 1 %}przykład{% elif point.examples|length < 5 %}przykłady{% else %}przykładów{% endif %}</span>
         </div>
         <ol class="space-y-4">
-          {% for ex, segments, translation, is_polish, aligned in examples %}
+          {% for ex, segments, translation, is_polish, aligned, variants in examples %}
             <li class="relative pl-12 pr-2 py-3 rounded-lg bg-gradient-to-r from-sakura-50/60 to-transparent border-l-4 border-sakura-500 group hover:from-sakura-50 transition">
               <span class="absolute left-3 top-3 w-7 h-7 flex items-center justify-center rounded-full bg-sakura-500 text-white text-xs font-bold">
                 {{ loop.index }}
@@ -153,7 +153,16 @@
 
               <div class="flex items-start gap-2 mb-1">
                 <span class="shrink-0 mt-1 text-[10px] font-bold uppercase tracking-wider text-sakura-600 bg-white border border-sakura-200 rounded px-1.5 py-0.5">JP</span>
-                <span class="font-jp text-xl text-slate-900 leading-loose">{{ wkui.sentence(ex.jp, segments) }}</span>
+                <div class="min-w-0">
+                  <span class="font-jp text-xl text-slate-900 leading-loose">{{ wkui.sentence(ex.jp, segments) }}</span>
+                  {# Bunpro: inne formy tego zdania (np. zwykła / ます) - każda w osobnej linii #}
+                  {% if variants %}
+                    <div class="mt-1 text-xs text-slate-400">Inne formy:</div>
+                    {% for v_jp, v_segments in variants %}
+                      <div class="font-jp text-lg text-slate-600 leading-loose">{{ wkui.sentence(v_jp, v_segments) }}</div>
+                    {% endfor %}
+                  {% endif %}
+                </div>
                 {% if ex.audio %}
                   <button type="button" class="example-audio shrink-0 mt-1 ml-auto w-8 h-8 inline-flex items-center justify-center rounded-full text-slate-500 hover:text-sakura-600 hover:bg-sakura-50"
                           data-audio="{{ ex.audio }}" aria-label="Odsłuchaj zdanie" title="Odsłuchaj zdanie">

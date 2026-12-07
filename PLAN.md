@@ -5,18 +5,10 @@ commitów (`git log`).
 
 ## 1. Najbliższe kroki (Twoja decyzja / sprawdzenie)
 
-- [ ] **Znaczenia słówek 1-8 na nowo**: przejrzyj listę `data/cache/translator/sprawdzenie_znaczen.txt`
-  (Twoje synonimy obok nowych, przetłumaczonych z zakładką Context i porównaniem z Jisho; 531 zgodnych,
-  293 różnice) i zdecyduj, co zapisać na WaniKani. Nowe nie są lepsze w całości - propozycja: dopisać
-  wybrane, nie podmieniać. Bez Twojej zgody nic się nie zmienia.
-- [ ] **Zapis poprawionych notatek na WaniKani** (czeka na Twoją zgodę; kopia robi się przed zapisem):
-  215 notatek „radykał” → „klucz” (darmowe konto DeepL nie przyjmuje drugiego glosariusza, więc
-  tłumacz zamienia to słowo sam) i 149 notatek uciętych w połowie zdania → do ostatniego pełnego
-  zdania. Bez DeepL.
-- [ ] **Uruchom aplikację od nowa** (`python run.py`): tłumacz w aplikacji zacznie porównywać
-  znaczenia z Jisho, porządkować notatki i pisać „klucz” zamiast „radykał”.
-- [ ] **Sprawdź na WaniKani kilka notatek**: uzupełnione brakujące (poziomy 1-8) i uporządkowane
-  (spacje, powtórzenia, HTML) - 7.12.2026.
+- [ ] **Sprawdź na WaniKani kilka notatek i znaczeń** (7.12.2026): uzupełnione notatki (poziomy 1-8),
+  uporządkowane, „klucz” zamiast „radykał”, ucięte do pełnego zdania; dopisane znaczenia 231 słówek
+  i poprawione 24 Twoje (lista: `data/cache/translator/dopisane_znaczenia.txt`; kopie sprzed zmian
+  w `data/cache/translator/`).
 - [ ] **Twoje zmiany czekają na commit**: bot Discord (`bot.py`, `japanese_app/discord_bot/runner.py`,
   `.env.example`, `requirements.txt`) i zabezpieczenia (`app.py`, `routes.py`, `tests/test_security.py`).
 - [ ] **Cel JLPT - do sprawdzenia w przeglądarce**: wygląd formularza i kalendarza (różowe terminy,

@@ -220,6 +220,44 @@ def structure_html(text: str, pattern: str = "") -> Markup:
 
 _TAG_RE = re.compile(r"<[^>]+>")
 _LABEL_MAX = 40  # "Grzecznie, przeszły, przeczenie" - etykieta, nie zdanie
+_INLINE_TAG_RE = re.compile(r"<(/?)(b|em|del|sup|a|ruby|rt)\b[^>]*>")
+
+
+def _scan_tags(line: str) -> tuple[list[str], list[str], set[str]]:
+    """(części linijki bez zbędnych zamknięć, znaczniki niezamknięte, nazwy zbędnych zamknięć)."""
+    out: list[str] = []
+    open_tags: list[str] = []
+    stray: set[str] = set()
+    pos = 0
+    for match in _INLINE_TAG_RE.finditer(line):
+        out.append(line[pos:match.start()])
+        pos = match.end()
+        closing, name = match.group(1), match.group(2)
+        if not closing:
+            open_tags.append(name)
+            out.append(match.group(0))
+        elif name in open_tags:
+            while open_tags:  # domyka też znaczniki otwarte w środku
+                top = open_tags.pop()
+                out.append(f"</{top}>")
+                if top == name:
+                    break
+        else:
+            stray.add(name)
+    out.append(line[pos:])
+    return out, open_tags, stray
+
+
+def _balanced(line: str, carried: list[str] = ()) -> tuple[str, list[str]]:
+    """Linijka z domkniętymi znacznikami i znaczniki, których sama nie zamknęła.
+
+    Bunpro zostawia czasem otwarte <em> (うverb--ない: "<em>あり<b>ません</b>") - przeglądarka
+    ciągnęła wtedy kursywę przez resztę strony i wkładała kolumnę z wyjaśnieniem do <em>, a ta
+    traciła szerokość. `carried` (otwarte w poprzedniej linijce) wracają tylko tam, gdzie linijka
+    je zamyka: "<b>が<br>+ いる</b>" (がいる) - pogrubienie obejmuje obie linijki."""
+    reopen = [name for name in carried if name in _scan_tags(line)[2]]
+    out, open_tags, _ = _scan_tags("".join(f"<{name}>" for name in reopen) + line)
+    return "".join(out) + "".join(f"</{name}>" for name in reversed(open_tags)), open_tags
 
 
 def _structure_layout(markup: str) -> str:
@@ -228,7 +266,9 @@ def _structure_layout(markup: str) -> str:
     "Grzecznie:" etykiety bez powtórzonego "Grzecznie, ..."."""
     out: list[str] = []
     section = ""
+    still_open: list[str] = []
     for line in markup.split("\n"):
+        line, still_open = _balanced(line, still_open)
         text = html.unescape(_TAG_RE.sub("", line)).strip()
         if not text:
             if out and not out[-1].startswith('<div class="st-gap"'):

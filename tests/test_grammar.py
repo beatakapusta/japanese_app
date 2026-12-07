@@ -46,6 +46,29 @@ def test_align_splits_kanji_blocks():
     assert align("お寺だ。", "まったくちがう") is None
 
 
+def test_align_keeps_spaces_and_line_breaks():
+    """Przykłady Bunpro z wariantami w nowych liniach i "見る → 見ます": czytania zostają, a tekst
+    się nie zmienia - inaczej strona punktu odrzucała czytania (うverb--ない: żadnej furigany)."""
+    jp = "お金はない。\n\n[[\nお金はないです。]]"
+    segments = align(jp, "おかねはない。\n\n[[\nおかねはないです。]]")
+    assert "".join(s.text for s in segments) == jp
+    assert [(s.text, s.reading) for s in segments if s.reading] == [("金", "かね"), ("金", "かね")]
+    segments = align("見る → 見ます", "みる → みます")
+    assert "".join(s.text for s in segments) == "見る → 見ます"
+    assert [s.reading for s in segments if s.reading] == ["み", "み"]
+    assert [s.text for s in align(" ありません\n", "ありません")] == [" ありません\n"]
+
+
+def test_grammar_highlight_keeps_readings_in_multiline_examples():
+    from japanese_app.reviews import mark_grammar
+    from japanese_app.wk_progress import AnnotatedSegment
+
+    jp = "木は歩かない。\n\n[[\n木は歩かないです。]]"
+    segments = [AnnotatedSegment(s.text, s.reading) for s in align(jp, "きはあるかない。\n\n[[\nきはあるかないです。]]")]
+    marked = mark_grammar(jp, segments, (jp.index("ない"), jp.index("ない") + 2))
+    assert [s.reading for s in marked if s.reading] == ["き", "ある", "き", "ある"]
+
+
 # --- import Bunpro: osobny folder, duplikaty, tłumaczenie przy otwarciu ---
 
 def bunpro_point(slug, level="N5", japanese=None, examples=None) -> BunproPoint:
@@ -285,6 +308,26 @@ def test_structure_html_filter_escapes_and_highlights():
         '<div class="st-line">Rzeczownik (A) + <b>の</b> + Rzeczownik (B)</div>'
 
 
+def test_structure_closes_tags_left_open_by_bunpro():
+    """うverb--ない: "ある ￫ <em>あり<b>ません</b>" bez </em>. Przeglądarka ciągnęła kursywę przez całą
+    stronę i wkładała kolumnę z wyjaśnieniem do <em> - traciła szerokość dwóch kolumn."""
+    from japanese_app.web.explanation import structure_html
+
+    html = str(structure_html("ある ￫ <em>あり<b>ません</b>\n<em>ない</b>です"))
+    assert html == ('<div class="st-line">ある ￫ <em>あり<b>ません</b></em></div>'
+                    '<div class="st-line"><em>ないです</em></div>')
+
+
+def test_structure_tag_closed_on_the_next_line_continues_there():
+    """がいる: Bunpro "<b>が<br>+ いる</b>" - pogrubienie (część wzorca) obejmuje też drugą linijkę."""
+    from japanese_app.web.explanation import structure_html
+
+    html = str(structure_html("Rzeczownik + <b>が\n+ いる</b>\nRzeczownik + が"))
+    assert html == ('<div class="st-line">Rzeczownik + <b>が</b></div>'
+                    '<div class="st-line"><b>+ いる</b></div>'
+                    '<div class="st-line">Rzeczownik + が</div>')
+
+
 def test_structure_conjugation_table_is_laid_out():
     """いい: nagłówki sekcji, etykieta / forma w wierszach, bez "Grzecznie, ..." pod "Grzecznie"."""
     from japanese_app.web.explanation import structure_html
@@ -408,3 +451,33 @@ def test_particle_is_not_a_review_hint():
 
     assert tense_pl("Particle") == ""
     assert tense_pl("Particle, Non-exhaustive") == "przykładowo (nie wszystko)"
+
+
+# --- warianty zdań z Bunpro: [[ … ]] ---
+
+VARIANT_EXAMPLE = {
+    "jp": "[[テレビを見ない。\n]]\n\nテレビを見ないです。\n\n[[\nテレビを見ません。]]",
+    "kana": "[[テレビをみない。\n]]\n\nテレビをみないです。\n\n[[\nテレビをみません。]]",
+    "cloze": "[[テレビを見ない。\n]]\n\nテレビを＿＿。\n\n[[\nテレビを見ません。]]",
+    "answers": ["見ないです", "みないです"], "en": "I do not watch TV.",
+}
+
+
+def test_bunpro_variants_are_separate_sentences(data_dir):
+    """W [[ … ]] Bunpro trzyma inne formy zdania (tu: zwykła i ません) - w powtórce ich nie widać.
+    Zdanie spoza nawiasów jest przykładem, a warianty osobnymi zdaniami, bez znaczników."""
+    merge_into_grammar_files([bunpro_point("ない-x", japanese="ない", examples=[VARIANT_EXAMPLE])],
+                             data_dir / "grammar")
+    ex = GrammarService(data_dir / "grammar").get("N5", "ない-x").examples[0]
+    assert (ex.jp, ex.kana, ex.cloze) == ("テレビを見ないです。", "テレビをみないです。", "テレビを＿＿。")
+    assert ex.variants == [("テレビを見ない。", "テレビをみない。"), ("テレビを見ません。", "テレビをみません。")]
+
+
+def test_grammar_page_lists_variants_with_readings(app, client, data_dir):
+    merge_into_grammar_files([bunpro_point("ない-x", japanese="ない", examples=[VARIANT_EXAMPLE])],
+                             data_dir / "grammar")
+    app.config["GRAMMAR"].reload()
+    page = client.get("/jlpt/N5/grammar/ない-x").get_data(as_text=True)
+    assert "[[" not in page and "]]" not in page
+    assert "Inne formy" in page
+    assert page.count("見<rt>み</rt></ruby>") == 3  # zdanie i oba warianty z czytaniem
