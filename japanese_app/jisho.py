@@ -7,16 +7,20 @@ Wspiera tagi w wyszukiwaniu, m.in. #jlpt-n5, #kanji, #common, #wanikani-1.
 """
 from __future__ import annotations
 
+import re
+import time
 from pathlib import Path
 from typing import Any
 
 import requests
 
+from .furigana import kanji_in
 from .throttle import Throttle
 from .translator.cache import JsonCache, NotCached, hash_key
 from .translator.deepl_client import DeepLClient
 
 JISHO_BASE = "https://jisho.org/api/v1/search/words"
+JISHO_RETRIES = 4  # przy 429 (za dużo zapytań): czekamy 5, 10, 20 s (albo Retry-After)
 
 JISHO_EXAMPLE_GLOSS_CONTEXT = (
     "Jisho.org English sense line for a Japanese word. Translate to Polish for a learner. "
@@ -95,6 +99,74 @@ def polish_jisho_search_entries(
             sense["polish_definitions"] = polish.strip()
 
 
+# Wpisy Jisho spoza JMdict (encyklopedia, nazwy własne) - nie mówią, co słowo znaczy.
+_NON_DICTIONARY_POS = {"Wikipedia definition", "Place", "Full name", "Surname", "Given name"}
+_PAREN_RE = re.compile(r"\([^)]*\)")
+_USUALLY_KANA = "Usually written using kana alone"
+
+
+def _entry_senses(entry: dict) -> list[str]:
+    lines = []
+    for sense in entry.get("senses") or []:
+        if _NON_DICTIONARY_POS & set(sense.get("parts_of_speech") or []):
+            continue
+        line = "; ".join(d for d in sense.get("english_definitions") or [] if d)
+        if line:
+            lines.append(line)
+    return lines
+
+
+def _usually_kana(entry: dict) -> bool:
+    return any(_USUALLY_KANA in (s.get("tags") or []) for s in entry.get("senses") or [])
+
+
+def dictionary_senses(entries: list[dict], word: str, readings: list[str]) -> list[str]:
+    """Znaczenia słowa ze słownika JMdict (z wyników Jisho), jedno na sens: "draw (in competition); tie".
+
+    Bierze tylko wpisy z tym samym zapisem i jednym z czytań WaniKani - wyszukiwanie zwraca
+    też słowa podobne (引き分け -> 引く). Słowo w samych kana (ここ) to w JMdict zwykle wpis
+    z rzadkim kanji (此処) i znacznikiem "zwykle pisane kaną"; Jisho daje wyżej inne słowa
+    o tym samym brzmieniu (個々). Wtedy bierzemy jeden wpis: ze znacznikiem, a bez niego pierwszy.
+    """
+    wanted = set(readings)
+    kana_only = not kanji_in(word)
+
+    def same_word(form: dict) -> bool:
+        written = (form.get("word") or form.get("reading")) == word
+        return ((written or (kana_only and form.get("reading") == word))
+                and (not wanted or form.get("reading") in wanted))
+
+    matching = [e for e in entries if any(same_word(f) for f in e.get("japanese") or [])]
+    if kana_only and matching:
+        matching = [next((e for e in matching if _usually_kana(e)), matching[0])]
+    senses: list[str] = []
+    for entry in matching:
+        senses.extend(line for line in _entry_senses(entry) if line not in senses)
+    return senses
+
+
+def _plain_gloss(text: str) -> str:
+    """'To Draw (a line)' -> 'draw': bez nawiasów, małe litery, bez 'to' przed czasownikiem."""
+    text = " ".join(_PAREN_RE.sub(" ", text).lower().split())
+    return text[3:] if text.startswith("to ") else text
+
+
+def matching_sense(senses: list[str], gloss: str) -> str:
+    """Pierwszy sens słownika, w którym jest gloss WaniKani ("" - żaden).
+
+    Najpierw dokładnie ("draw" = "draw (in competition)"), potem jako początek dłuższej
+    frazy ("tie" -> "tie game").
+    """
+    wanted = _plain_gloss(gloss)
+    if not wanted:
+        return ""
+    for same in (lambda d: d == wanted, lambda d: d.startswith(wanted + " ")):
+        for sense in senses:
+            if any(same(_plain_gloss(d)) for d in sense.split(";")):
+                return sense
+    return ""
+
+
 class JishoClient:
     def __init__(self, cache_dir: Path, timeout: float = 20.0):
         self._session = requests.Session()
@@ -112,16 +184,24 @@ class JishoClient:
         if cached_only:
             raise NotCached(f"Jisho: {keyword}")
 
-        self._throttle.wait()
-        resp = self._session.get(
-            JISHO_BASE, params={"keyword": keyword}, timeout=self._timeout
-        )
+        for attempt in range(JISHO_RETRIES):
+            self._throttle.wait()
+            resp = self._session.get(
+                JISHO_BASE, params={"keyword": keyword}, timeout=self._timeout
+            )
+            if resp.status_code != 429 or attempt == JISHO_RETRIES - 1:
+                break
+            time.sleep(float(resp.headers.get("Retry-After") or 5 * 2 ** attempt))
         if resp.status_code != 200:
             raise RuntimeError(f"Jisho {resp.status_code}: {resp.text[:200]}")
         data = resp.json().get("data", [])
         self._cache.set(key, data)
         self._cache.flush_if_due()  # cały plik - najwyżej co kilka sekund; reszta przy wyjściu
         return data if limit is None else data[:limit]
+
+    def senses(self, word: str, readings: list[str]) -> list[str]:
+        """Znaczenia słowa z JMdict (dictionary_senses) - do porównania z tłumaczeniem WaniKani."""
+        return dictionary_senses(self.search(word), word, readings)
 
     def lookup_kanji(self, character: str) -> dict[str, Any] | None:
         """Zwraca pierwszy wpis Jisho zawierający znak `character` w polu word/kanji.

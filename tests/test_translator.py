@@ -152,22 +152,6 @@ def test_deepl_429_pauses_all_threads(deepl_with_script):
     assert all(t - start >= 0.18 for t in calls[1:])
 
 
-def test_mnemonics_use_radical_glossary():
-    """Mnemoniki tłumaczymy z glosariuszem: "radical" -> "klucz" (nie "radykal")."""
-    from fakes import FakeDeepL
-
-    from japanese_app.translator.pipeline import WANIKANI_GLOSSARY, TranslationPipeline
-
-    assert dict(WANIKANI_GLOSSARY.entries)["radical"] == "klucz"
-    deepl = FakeDeepL()
-    pipeline = TranslationPipeline.__new__(TranslationPipeline)
-    pipeline.deepl = deepl
-    pipeline.translate_subject({"id": 1, "object": "kanji", "data": {
-        "characters": "大", "level": 1, "meanings": [], "meaning_mnemonic": "The radical big.",
-    }}, synonyms=False)
-    assert deepl.glossaries == [WANIKANI_GLOSSARY]
-
-
 def test_polish_part_of_speech_follows_japanese_word():
     from japanese_app.translator.pipeline import part_of_speech_problem, polish_part_of_speech
 

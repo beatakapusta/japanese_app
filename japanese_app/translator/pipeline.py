@@ -2,6 +2,7 @@
 zapisuje study_materials z różnymi strategiami merge/replace."""
 from __future__ import annotations
 
+import html
 import logging
 import re
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -13,12 +14,14 @@ from tqdm import tqdm
 
 from ..furigana import has_japanese
 from .cache import JsonCache, hash_key
-from .deepl_client import DeepLClient, DeepLQuotaExceeded, Glossary
+from .deepl_client import DeepLClient, DeepLQuotaExceeded
 from .wanikani import WaniKaniClient
 
 log = logging.getLogger(__name__)
 
 WANIKANI_NOTE_MAX = 500
+# Dawne cięcie: 499 znaków + "…" (po porządkach w spacjach bywa kilka mniej).
+CUT_NOTE_MIN_LEN = WANIKANI_NOTE_MAX - 20
 WANIKANI_SYNONYM_MAX = 64
 WANIKANI_SYNONYMS_MAX_COUNT = 8
 
@@ -46,6 +49,115 @@ _WK_MARKUP_RE = re.compile(r"</?(?:radical|kanji|vocabulary|meaning|reading|ja)>
 
 def _strip_wk_markup(text: str) -> str:
     return _WK_MARKUP_RE.sub("", text)
+
+
+# Mnemoniki WaniKani mają też zwykły HTML (link do filmu, kursywa) - w notatce, która jest
+# zwykłym tekstem, wyglądał jak '<a href="...">'. Zostaje sam tekst; tagi WaniKani zostają dla DeepL.
+_HTML_LINK_RE = re.compile(r"<a\b[^>]*>(.*?)</a>", re.S | re.I)
+_HTML_TAG_RE = re.compile(r"</?(?:em|strong|b|i|u|span|p|br)\b[^>]*>", re.I)
+
+
+# Błędy w samym WaniKani: "<reading>car</kanji>" (化) - DeepL z tag_handling=xml odrzucał całość.
+_MISMATCHED_TAG_RE = re.compile(r"<(radical|kanji|vocabulary|reading|ja)>([^<]*)</(?!\1>)\w+>")
+
+
+def plain_mnemonic(text: str) -> str:
+    """Mnemonika bez zwykłego HTML (linki, kursywa); tagi WaniKani (<kanji> itd.) zostają."""
+    text = _HTML_TAG_RE.sub("", _HTML_LINK_RE.sub(r"\1", text))
+    return _MISMATCHED_TAG_RE.sub(r"<\1>\2</\1>", text)
+
+
+_SPACE_BEFORE_PUNCT_RE = re.compile(r"[ \t]+([,.!?;:)…”])")
+_SPACE_AFTER_OPEN_RE = re.compile(r"([(„])[ \t]+")
+_MISSING_SPACE_RE = re.compile(r"(?<=[^\W\d_])([,;])(?=[^\W\d_])")  # "sprawia,wszystkie"
+# To samo słowo dwa razy pod rząd ("Rok rok koniec", "kanji kanji") - ślad tagów po DeepL.
+# Zostają: "to to samo", wyrazy dźwiękonaśladowcze i potrójne ("haha haha haha"), "liczysz i liczysz".
+_REPEAT_RE = re.compile(r"\b(\w+)\s+\1\b(?!\s+\1\b)", re.I)
+_KEEP_REPEATED = {"to", "ha", "haha", "hi", "mm", "mniam", "vroom", "baa", "gyo", "kuchi", "walla", "tam",
+                  "bum", "puk", "tik", "la"}
+# "remis lub remis." (draw or tie) - tylko na końcu zdania: "dzień piąty lub piąty dzień" zostaje.
+_OR_REPEAT_RE = re.compile(r"\b(\w+)\s+(?:lub|albo)\s+\1\b(?=\s*(?:[.,!?;:)”]|$))", re.I)
+
+
+def _drop_repeat(match: re.Match) -> str:
+    word = match.group(1)
+    return match.group(0) if word.lower() in _KEEP_REPEATED else word
+
+
+def tidy_note(text: str) -> str:
+    """Porządki po DeepL: encje HTML, spacje przy interpunkcji i cudzysłowach, powtórzone słowa,
+    puste linie. Tagi WaniKani zdejmuje _strip_wk_markup (przed tą funkcją)."""
+    text = html.unescape(text)
+    text = _SPACE_BEFORE_PUNCT_RE.sub(r"\1", text)
+    text = _SPACE_AFTER_OPEN_RE.sub(r"\1", text)
+    text = _MISSING_SPACE_RE.sub(r"\1 ", text)
+    text = _REPEAT_RE.sub(_drop_repeat, text)
+    text = _OR_REPEAT_RE.sub(r"\1", text)
+    text = re.sub(r"[ \t]{2,}", " ", text)
+    text = "\n".join(line.strip() for line in text.split("\n"))
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return text.strip()
+
+
+def _last_sentence_end(head: str) -> int:
+    """Indeks za ostatnim końcem zdania albo akapitu w `head` (-1 - nie ma)."""
+    ends = [head.rfind(mark) for mark in (". ", "! ", "? ", ".\n", "!\n", "?\n")]
+    cut = max(ends) + 1 if max(ends) >= 0 else -1
+    return max(cut, head.rfind("\n"))
+
+
+def fit_note(text: str, limit: int) -> str:
+    """Notatka w limicie WaniKani: ucięta na końcu zdania (albo akapitu), a gdy się nie da - na
+    słowie z "…". Wcześniej cięcie wypadało w środku słowa ("W tym przy")."""
+    if len(text) <= limit:
+        return text
+    head = text[:limit]
+    cut = _last_sentence_end(head)
+    if text[limit:limit + 1] in (" ", "\n") and head.endswith((".", "!", "?")):
+        cut = limit
+    if cut >= limit // 2:
+        return head[:cut].rstrip()
+    words = head[: limit - 1].rsplit(" ", 1)[0].rstrip(" ,;:-")
+    return words + "…"
+
+
+def finish_cut_note(note: str) -> str:
+    """Notatka ucięta dawniej w środku zdania (499 znaków + "…") - kończy się na ostatnim pełnym
+    zdaniu, tak jak dziś fit_note. Bez DeepL: dalszy ciąg i tak by się nie zmieścił.
+    Krótsze notatki z "…" na końcu ("dłoń… w pewnym sensie…") nie były ucięte - zostają."""
+    if not note.endswith("…") or len(note) < CUT_NOTE_MIN_LEN:
+        return note
+    body = note[:-1].rstrip()
+    cut = _last_sentence_end(body)
+    return body[:cut].rstrip() if cut >= len(body) // 2 else note
+
+
+# "radical" w mnemonikach WaniKani to składnik kanji - po polsku klucz. DeepL pisze "radykał"
+# (też "radykal", "radikal", "rodnik"), a glosariusza WaniKani darmowe konto DeepL nie przyjmuje
+# (ma jeden, na gramatykę). Oba słowa są męskie, więc przymiotniki dalej się zgadzają.
+_RADICAL_RE = re.compile(
+    r"\b([Rr])(?:ad[yi]ka[lł](owi|ami|ach|ów|om|em|e|u|a|y|i)?|odnik(owi|iem|ami|ach|ów|om|u|a|i)?)\b")
+_KEY_FORMS = {"": "klucz", "u": "klucza", "a": "klucza", "owi": "kluczowi", "em": "kluczem", "iem": "kluczem",
+              "y": "klucze", "ów": "kluczy", "om": "kluczom", "ami": "kluczami", "ach": "kluczach"}
+_LOCATIVE_BEFORE_RE = re.compile(r"\b(?:w|we|na|o|po|przy)\s+(?:\w+\s+)?$", re.I)
+
+
+def _key_form(match: re.Match) -> str:
+    radykal_end, rodnik_end = match.group(2), match.group(3)
+    if radykal_end is not None and radykal_end in ("e", "i"):
+        # radykale: "w tym radykale" (miejscownik) albo "radykale i kanji" (mnoga); radykali - dopełniacz mn.
+        locative = _LOCATIVE_BEFORE_RE.search(match.string[: match.start()])
+        word = "kluczy" if radykal_end == "i" else ("kluczu" if locative else "klucze")
+    elif rodnik_end is not None:
+        word = {"u": "kluczu", "i": "klucze"}.get(rodnik_end) or _KEY_FORMS[rodnik_end]
+    else:
+        word = _KEY_FORMS[radykal_end or ""]
+    return word.capitalize() if match.group(1) == "R" else word
+
+
+def radicals_as_keys(text: str) -> str:
+    """"radykał" w polskiej notatce -> "klucz" w tej samej formie ("w tym radykale" -> "w tym kluczu")."""
+    return _RADICAL_RE.sub(_key_form, text)
 
 
 # Czytelne opisy parts_of_speech dla DeepL kontekstu.
@@ -284,14 +396,24 @@ _ITEM_KINDS = {"kanji": "kanji", "radical": "kanji component (radical)",
                "vocabulary": "word", "kana_vocabulary": "word"}
 
 
+CONTEXT_SENTENCES_MAX = 2
+
+
 def _gloss_request(
     object_type: str,
     characters: str,
     parts_of_speech: list[str],
     all_meanings_en: list[str],
     gloss: str,
+    sentences: list[dict] = (),
+    senses: list[str] = (),
 ) -> tuple[str, str]:
-    """(tekst, kontekst) dla DeepL: 船: "ship" - polskie słowo wraca w cudzysłowie (_QUOTED_RE)."""
+    """(tekst, kontekst) dla DeepL: 船: "ship" - polskie słowo wraca w cudzysłowie (_QUOTED_RE).
+
+    Zdania z zakładki "Context" WaniKani (japońskie + angielskie) pokazują, w jakim sensie
+    słowo jest używane: 引き分け "draw" - 試合は引き分けに終わった, czyli remis, nie rysowanie.
+    `senses` - znaczenia ze słownika JMdict (Jisho); sens z tym glossem idzie do kontekstu.
+    """
     others = [m.lower() for m in all_meanings_en if m and m.lower() != gloss.lower()][:7]
     details = []
     if parts_of_speech:
@@ -304,12 +426,33 @@ def _gloss_request(
         + (f" ({'; '.join(details)})" if details else "")
         + ". Translate the meaning in quotes as a Polish dictionary headword."
         + (f" {POS_RULES[target]}" if target else "")
+        + _dictionary_hint(senses, gloss)
+        + _sentences_hint(sentences)
     )
     return f'{characters}: "{gloss}"', context
 
 
-# Stałe terminy w mnemonikach WaniKani: składnik kanji ("radical") to po polsku klucz.
-WANIKANI_GLOSSARY = Glossary.from_dict("wanikani", {"radical": "klucz", "radicals": "klucze"})
+DICTIONARY_SENSES_MAX = 3
+
+
+def _dictionary_hint(senses: list[str], gloss: str) -> str:
+    """Porównanie z Jisho: "draw" przy 引き分け to w JMdict "draw (in competition); tie"."""
+    if not senses:
+        return ""
+    from ..jisho import matching_sense  # tu, nie na górze: jisho importuje pakiet translator
+
+    match = matching_sense(senses, gloss)
+    if match:
+        return f" Dictionary (JMdict) sense of this meaning: «{match}»."
+    return " Dictionary (JMdict) senses of the word: " + " | ".join(
+        f"«{s}»" for s in senses[:DICTIONARY_SENSES_MAX]) + "."
+
+
+def _sentences_hint(sentences: list[dict]) -> str:
+    pairs = [f"{s['ja']} ({s['en']})" for s in sentences if s.get("ja") and s.get("en")][:CONTEXT_SENTENCES_MAX]
+    if not pairs:
+        return ""
+    return " The word is used like in these example sentences: " + " ".join(pairs) + " Pick the Polish sense that fits them."
 
 
 class TranslationPipeline:
@@ -321,10 +464,13 @@ class TranslationPipeline:
         wk: WaniKaniClient,
         deepl: DeepLClient,
         applied_cache: JsonCache,
+        dictionary: Callable[[str, list[str]], list[str]] | None = None,
     ):
+        """`dictionary(słowo, czytania)` - znaczenia ze słownika (JishoClient.senses) albo None."""
         self.wk = wk
         self.deepl = deepl
         self.applied = applied_cache
+        self.dictionary = dictionary
 
     @staticmethod
     def _join_explanation(*parts: str | None) -> str:
@@ -332,10 +478,7 @@ class TranslationPipeline:
 
     @staticmethod
     def _truncate(text: str, limit: int) -> str:
-        if len(text) <= limit:
-            return text
-        cut = text[: limit - 1].rstrip()
-        return cut + "…"
+        return fit_note(text, limit)
 
     @staticmethod
     def _dedupe_keep_order(values: list[str], max_len: int) -> list[str]:
@@ -403,8 +546,13 @@ class TranslationPipeline:
         synonyms: bool = True,
         meaning_note: bool = True,
         reading_note: bool = True,
+        known_synonyms: list[str] = (),
     ) -> TranslatedSubject:
-        """Tłumaczy wybrane części subjectu (pominięte części zostają puste)."""
+        """Tłumaczy wybrane części subjectu (pominięte części zostają puste).
+
+        `known_synonyms` - Twoje polskie znaczenia z WaniKani; gdy znaczeń nie tłumaczymy,
+        notatki używają tych słów (引き分け -> "remis" także w mnemonice).
+        """
         self._check_budget()
         sid: int = subject["id"]
         obj: str = subject["object"]
@@ -415,13 +563,15 @@ class TranslationPipeline:
         readings = [r.get("reading", "") for r in data.get("readings", []) if r.get("reading")]
 
         meanings_en = [m["meaning"] for m in data.get("meanings", []) if m.get("meaning")]
+        sentences = list(data.get("context_sentences") or [])
 
         synonyms_pl: list[str] = []
         if synonyms and meanings_en:
+            senses = self._dictionary_senses(obj, characters, readings)
             translated_meanings = [
                 pl for gloss in meanings_en if gloss.strip()
                 for pl in [self._translate_gloss(gloss.strip(), obj, characters, parts_of_speech,
-                                                 readings, meanings_en)] if pl
+                                                 readings, meanings_en, sentences, senses)] if pl
             ]
             synonyms_pl = self._dedupe_keep_order(
                 translated_meanings, WANIKANI_SYNONYM_MAX
@@ -436,19 +586,22 @@ class TranslationPipeline:
             data.get("reading_hint"),
         )
 
+        polish_meanings = synonyms_pl or [s for s in known_synonyms if s and s.strip()]
         notes_context = (
             f"Memorization mnemonic for Japanese {obj} '{characters}' (WaniKani). "
             "Translate to natural Polish for a learner. Keep XML tags and Japanese text inside tags unchanged. "
             "Use correct Polish diacritics (ą ę ł ó ś ć ń ż ź). "
             "Prefer everyday wording; verbs as infinitives or natural phrasing matching the English sense."
+            + (f" The Polish meaning(s) of '{characters}': {', '.join(polish_meanings)} - use these words "
+               "when the text names this item." if polish_meanings else "")
         )
 
         # Obie notatki mają ten sam kontekst - jedno zapytanie do DeepL zamiast dwóch.
         notes_en: dict[str, str] = {}
         if meaning_note and meaning_explanation_en:
-            notes_en["meaning"] = meaning_explanation_en
+            notes_en["meaning"] = plain_mnemonic(meaning_explanation_en)
         if reading_note and reading_explanation_en and obj != "radical":
-            notes_en["reading"] = reading_explanation_en
+            notes_en["reading"] = plain_mnemonic(reading_explanation_en)
         notes_pl: dict[str, str] = {}
         if notes_en:
             translated = self.deepl.translate_many(
@@ -456,10 +609,9 @@ class TranslationPipeline:
                 source_lang="EN",
                 tag_handling="xml",
                 context=notes_context,
-                glossary=WANIKANI_GLOSSARY,
             )
             notes_pl = {
-                key: self._truncate(_strip_wk_markup(text), WANIKANI_NOTE_MAX)
+                key: fit_note(tidy_note(radicals_as_keys(_strip_wk_markup(text))), WANIKANI_NOTE_MAX)
                 for key, text in zip(notes_en, translated)
             }
         meaning_note_pl = notes_pl.get("meaning", "")
@@ -478,6 +630,16 @@ class TranslationPipeline:
             stale_synonyms=meanings_en,
         )
 
+    def _dictionary_senses(self, obj: str, characters: str, readings: list[str]) -> list[str]:
+        """Znaczenia słówka z Jisho; błąd słownika nie zatrzymuje tłumaczenia (wtedy bez nich)."""
+        if self.dictionary is None or obj not in ("vocabulary", "kana_vocabulary") or not characters:
+            return []
+        try:
+            return list(self.dictionary(characters, readings) or [])
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Jisho: brak znaczeń dla %s (%s)", characters, exc)
+            return []
+
     def _translate_gloss(
         self,
         gloss: str,
@@ -486,6 +648,8 @@ class TranslationPipeline:
         parts_of_speech: list[str],
         readings: list[str],
         meanings_en: list[str],
+        sentences: list[dict] = (),
+        senses: list[str] = (),
     ) -> str:
         """Jedno znaczenie po polsku w tej samej części mowy co słówko; "" - nie wyszło.
 
@@ -498,7 +662,8 @@ class TranslationPipeline:
         proper = any(_normalize_tag(p) == "proper noun" for p in parts_of_speech)
         text = gloss if proper else gloss.lower()
         if has_japanese(characters):
-            request, ctx = _gloss_request(obj, characters, parts_of_speech, meanings_en, text)
+            request, ctx = _gloss_request(obj, characters, parts_of_speech, meanings_en, text, sentences,
+                                         senses)
         else:
             request, ctx = text, _build_single_meaning_context(
                 object_type=obj, characters=characters, parts_of_speech=parts_of_speech,
@@ -745,6 +910,7 @@ class TranslationPipeline:
                         synonyms=need_syn,
                         meaning_note=need_mnote,
                         reading_note=need_rnote,
+                        known_synonyms=list(((existing or {}).get("data") or {}).get("meaning_synonyms") or []),
                     )
                 else:
                     skip_reason = "wszystko już wypełnione"
@@ -927,11 +1093,20 @@ def _format_summary_lines(stats: dict[str, int], summary: dict[str, list[str]]) 
     return lines
 
 
-def build_pipeline(wk_token: str, deepl: DeepLClient, data_dir: Path) -> TranslationPipeline:
-    """`data_dir` trzyma applied.json (fingerprinty już wysłanych elementów)."""
+def build_pipeline(wk_token: str, deepl: DeepLClient, data_dir: Path,
+                   dictionary: Callable[[str, list[str]], list[str]] | None = None) -> TranslationPipeline:
+    """`data_dir` trzyma applied.json (fingerprinty już wysłanych elementów) i cache Jisho.
+
+    Bez `dictionary` znaczenia słówek porównujemy z Jisho (JMdict).
+    """
     data_dir.mkdir(parents=True, exist_ok=True)
+    if dictionary is None:
+        from ..jisho import JishoClient  # tu, nie na górze: jisho importuje pakiet translator
+
+        dictionary = JishoClient(data_dir).senses
     return TranslationPipeline(
         wk=WaniKaniClient(token=wk_token),
         deepl=deepl,
         applied_cache=JsonCache(data_dir / "applied.json"),
+        dictionary=dictionary,
     )

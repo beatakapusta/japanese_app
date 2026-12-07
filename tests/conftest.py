@@ -17,8 +17,12 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 @pytest.fixture(autouse=True)
 def offline(monkeypatch):
-    """Bez kluczy z .env i bez internetu."""
-    for key in ("WANIKANI_API_TOKEN", "DEEPL_API_KEY", "DISCORD_BOT_TOKEN"):
+    """Bez kluczy i ustawień z .env i bez internetu.
+
+    Puste zmienne nie są nadpisywane przez load_dotenv - Twój DEEPL_RESET_DAY zmieniał komunikaty
+    o limicie DeepL ("odnowi się 14.12" zamiast wskazówki), a test strony gramatyki na tym padał.
+    """
+    for key in ("WANIKANI_API_TOKEN", "DEEPL_API_KEY", "DISCORD_BOT_TOKEN", "DEEPL_RESET_DAY"):
         monkeypatch.setenv(key, "")
 
     def no_network(self, method, url, *args, **kwargs):

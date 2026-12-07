@@ -370,10 +370,22 @@ python translate_wanikani.py --usage                      # zuzycie DeepL
    ktore juz masz). Dla kazdego elementu tlumaczy DeepL-em:
    - listę `meanings` &rarr; `meaning_synonyms` (deduplikacja, max 8 × 64 zn.);
      kazde znaczenie idzie razem z japonskim zapisem (`船: "ship"`), zeby DeepL
-     wybral wlasciwy sens ("statek", nie "wysylac"). Strategia synonimow `fix`
+     wybral wlasciwy sens ("statek", nie "wysylac"). W kontekscie DeepL dostaje
+     tez dwa zdania z zakladki **Context** WaniKani i **porownanie z Jisho**:
+     sens ze slownika JMdict z tym samym angielskim slowem (引き分け "draw" ->
+     "draw (in competition); tie game", czyli remis, nie rysowanie). Blad Jisho
+     nie zatrzymuje tlumaczenia. Strategia synonimow `fix`
      (domyslna) usuwa tylko angielskie resztki, polskie synonimy zostaja,
    - `meaning_mnemonic` + `meaning_hint` &rarr; `meaning_note` (max 500 zn.),
    - `reading_mnemonic` + `reading_hint` &rarr; `reading_note` (max 500 zn.).
+   Notatki dostaja w kontekscie polskie znaczenia (nowe albo Twoje z WaniKani),
+   zeby mnemonika uzywala tych samych slow. Bez HTML z mnemonik, bez spacji przed
+   przecinkiem i powtorzen ("remis lub remis"); za dluga notatka jest ucinana na
+   koncu zdania. "Radical" to po polsku **klucz**: tlumacz sam zamienia "radykal"
+   (i "rodnik") na "klucz" w tej samej formie ("w tym radykale" -> "w tym kluczu") -
+   darmowe konto DeepL ma tylko jeden glosariusz (gramatyka), wiec osobnego dla
+   WaniKani nie da sie zalozyc. Zle znaczniki z WaniKani (`<reading>car</kanji>`)
+   sa poprawiane przed wyslaniem.
 4. DeepL: `tag_handling=xml`, `ignore_tags=ja,reading` – japonski tekst
    w mnemonikach nie jest tlumaczony, a angielskie nazwy w `<radical>`, `<kanji>`,
    `<vocabulary>` juz tak. Po tlumaczeniu znaczniki sa usuwane (notatki WaniKani
