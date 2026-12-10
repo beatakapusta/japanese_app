@@ -45,6 +45,16 @@ from .messages import (
 log = logging.getLogger(__name__)
 
 
+class OwnerOnlyTree(app_commands.CommandTree):
+    """Komendy pokazują postęp właścicielki i zużywają jej limit WaniKani - tylko dla niej."""
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id == interaction.client.owner_user_id:
+            return True
+        await interaction.response.send_message("Ten bot odpowiada tylko swojej właścicielce.", ephemeral=True)
+        return False
+
+
 class WaniKaniBot(commands.Bot):
     def __init__(
         self,
@@ -60,7 +70,7 @@ class WaniKaniBot(commands.Bot):
     ):
         intents = discord.Intents.default()
         intents.message_content = False
-        super().__init__(command_prefix="!", intents=intents)
+        super().__init__(command_prefix="!", intents=intents, tree_cls=OwnerOnlyTree)
         self.wk = wk
         self.store = store
         self.owner_user_id = owner_user_id

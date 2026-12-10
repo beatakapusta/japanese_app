@@ -4,8 +4,9 @@ from __future__ import annotations
 import os
 import secrets
 from pathlib import Path
+from urllib.parse import urlsplit
 
-from flask import Flask
+from flask import Flask, abort, request
 from markupsafe import Markup, escape
 
 from ..config import DATA_DIR, JLPT_LEVELS, load_config
@@ -31,6 +32,13 @@ from ..srs import GrammarSrs
 from .explanation import explanation_html, structure_html
 from .routes import readability_mode, register_routes
 
+SECURITY_HEADERS = {
+    # 'self' w ramkach: arkusze JLPT osadzają własne PDF-y.
+    "Content-Security-Policy": "frame-ancestors 'self'; form-action 'self'; base-uri 'self'",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "same-origin",
+}
+
 
 def create_app(data_dir: Path = DATA_DIR) -> Flask:
     """`data_dir` - folder z grammar/, kanji/ i cache/ (testy podają kopię tymczasową)."""
@@ -46,6 +54,8 @@ def create_app(data_dir: Path = DATA_DIR) -> Flask:
     # Podpisuje ciasteczko sesji (komunikaty flash). Bez FLASK_SECRET_KEY w .env
     # losujemy nowy przy każdym starcie - wtedy restart tylko gubi komunikaty.
     app.secret_key = os.getenv("FLASK_SECRET_KEY", "").strip() or secrets.token_hex(32)
+    # Inny Host to obca domena wskazująca na nasz adres (DNS rebinding) - Flask odpowiada 400.
+    app.config["TRUSTED_HOSTS"] = ["127.0.0.1", "localhost", cfg.flask_host]
     app.config["CFG"] = cfg
     app.config["DEEPL"] = deepl
     app.config["GRAMMAR"] = GrammarService(grammar_dir)
@@ -79,9 +89,20 @@ def create_app(data_dir: Path = DATA_DIR) -> Flask:
     app.config["JLPT_LEVELS"] = JLPT_LEVELS
 
     @app.before_request
+    def reject_foreign_post():
+        # Nie ma logowania, więc formularz z obcej strony działałby jak nasz (CSRF).
+        if request.method not in ("GET", "HEAD", "OPTIONS") and is_foreign_request():
+            abort(403)
+
+    @app.before_request
     def refresh_wanikani_progress():
         # Tani test daty; samo pobieranie idzie w tle i nie blokuje strony.
         app.config["WK_PROGRESS"].refresh_if_stale()
+
+    @app.after_request
+    def add_security_headers(response):
+        response.headers.update(SECURITY_HEADERS)
+        return response
 
     @app.context_processor
     def inject_globals():
@@ -112,6 +133,14 @@ def create_app(data_dir: Path = DATA_DIR) -> Flask:
 
     register_routes(app)
     return app
+
+
+def is_foreign_request() -> bool:
+    """Czy przeglądarka wysłała żądanie z innej strony. Bez tych nagłówków (curl) - nie."""
+    origin = request.headers.get("Origin")
+    if origin is not None and urlsplit(origin).netloc != request.host:
+        return True
+    return request.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none")
 
 
 def kanji_lookup(text: str) -> Markup:

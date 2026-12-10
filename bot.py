@@ -6,7 +6,7 @@ Użycie:
 Wymaga w .env:
     WANIKANI_API_TOKEN
     DISCORD_BOT_TOKEN
-    DISCORD_USER_ID  (twój userid Discord, do DM-ów)
+    DISCORD_USER_ID  (twój userid Discord, do DM-ów; tylko ono może używać komend)
 
 Opcjonalnie:
     DISCORD_GUILD_ID         - serwer, na którym rejestrujemy slash commandy (szybciej)

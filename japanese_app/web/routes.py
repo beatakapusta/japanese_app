@@ -233,7 +233,8 @@ def readability_mode() -> str:
 def _safe_next(default_endpoint: str = "home") -> str:
     """Adres powrotu z formularza - tylko ścieżki lokalne, bez przekierowań na inne domeny."""
     next_url = request.form.get("next", "")
-    if not next_url.startswith("/") or next_url.startswith("//"):
+    # Tabulator czy nowa linia znikają z adresu: "/\t/evil.example" staje się "//evil.example".
+    if not next_url.startswith("/") or next_url.startswith(("//", "/\\")) or not next_url.isprintable():
         return url_for(default_endpoint)
     return next_url
 

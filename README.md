@@ -489,6 +489,7 @@ Bot &rarr; Username**. Mozesz tam tez wgrac avatar.
 4. **Twoj Discord User ID**:
    - Discord &rarr; **Settings &rarr; Advanced** &rarr; włacz **Developer Mode**.
    - Klik prawym na Twoj awatar &rarr; **Copy User ID**.
+   - Bot pisze na to konto i tylko z niego przyjmuje komendy.
 5. **`.env`**:
 
    ```dotenv
